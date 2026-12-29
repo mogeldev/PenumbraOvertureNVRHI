@@ -65,6 +65,7 @@ cPlayer::cPlayer(cInit *apInit)  : iUpdateable("Player")
 	mpScene->SetCamera(mpCamera);
 	
 	//Get Debug variables
+	mbShowFPS = mpInit->mpConfig->GetBool("Debug","ShowFPS",false);
 	mbShowHealth = mpInit->mpConfig->GetBool("Debug","ShowHealth",false);
 	mbShowSoundsPlaying = mpInit->mpConfig->GetBool("Debug","ShowSoundsPlaying",false);
 
@@ -280,6 +281,7 @@ cPlayer::~cPlayer(void)
 	mpInit->mpConfig->SetFloat("Game","PlayerHeight",mvSize.y);
 	mpInit->mpConfig->SetFloat("Game","PlayerCrouchHeight",mfCrouchHeight);*/
 
+	mpInit->mpConfig->SetBool("Debug","ShowFPS",mbShowFPS);
 	mpInit->mpConfig->SetBool("Debug","ShowHealth",mbShowHealth);
 	mpInit->mpConfig->SetBool("Debug","ShowSoundsPlaying",mbShowSoundsPlaying);
 	
@@ -1604,6 +1606,13 @@ void cPlayer::OnDraw()
 	/*if(mpRayCallback->mpMaterial)
 	mpFont->Draw(cVector3f(5,17,0),12,cColor(1,1,1,1),eFontAlign_Left,"Material: %s",
 	mpGroundRayCallback->mpMaterial->GetName().c_str());*/
+
+	//DEBUG: fps
+	if(mbShowFPS)
+	{
+		mpFont->Draw(cVector3f(795,5,0),12,cColor(1,1,1,1),eFontAlign_Right,_W("FPS: %.0f"),
+								mpInit->mpGame->GetFPS());
+	}
 
 	//DEBUG: health
 	if(mbShowHealth)

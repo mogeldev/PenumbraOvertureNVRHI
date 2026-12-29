@@ -484,6 +484,7 @@ private:
 	tSoundEntityList mlstFootStepSounds;
 
 	//Debug
+	bool mbShowFPS;
 	bool mbShowHealth;
 	bool mbShowSoundsPlaying;
 
