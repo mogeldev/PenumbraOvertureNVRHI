@@ -47,3 +47,6 @@ Engine/Sources/.idea/
 /cmake_install.cmake
 /Makefile
 /CMakeUserPresets.json
+
+# Written by the game and the render test
+/hpl.log
