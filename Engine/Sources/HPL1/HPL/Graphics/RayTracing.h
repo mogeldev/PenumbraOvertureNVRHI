@@ -28,7 +28,7 @@ namespace hpl {
 	class iRayTracing
 	{
 	public:
-		iRayTracing() : mbSoftShadows(false), mbIndirectLight(false), mbModernLight(false), mbAntiAliasing(false) {}
+		iRayTracing() : mbSoftShadows(false), mbIndirectLight(false), mbModernLight(false), mbAntiAliasing(false), mbReflections(false) {}
 		virtual ~iRayTracing(){}
 
 		// The effects are off by default, then the picture is the same as without rays.
@@ -53,6 +53,10 @@ namespace hpl {
 		void SetAntiAliasing(bool abX){ mbAntiAliasing = abX;}
 		bool GetAntiAliasing() const { return mbAntiAliasing;}
 
+		/** Shiny materials and water reflect what is around them. */
+		void SetReflections(bool abX){ mbReflections = abX;}
+		bool GetReflections() const { return mbReflections;}
+
 		/** Has to be called before anything of the world is drawn. */
 		virtual void BeginWorld()=0;
 		/** Has to be called when the world is finished, before post effects and menus. */
@@ -72,6 +76,7 @@ namespace hpl {
 		bool mbIndirectLight;
 		bool mbModernLight;
 		bool mbAntiAliasing;
+		bool mbReflections;
 	};
 
 };

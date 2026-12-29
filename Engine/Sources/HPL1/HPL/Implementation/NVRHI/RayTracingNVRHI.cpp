@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 namespace hpl {
 
@@ -134,7 +135,7 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	bool cRayPassNVRHI::Draw(const cRayPassContextNVRHI &aContext, nvrhi::IFramebuffer *apTarget, nvrhi::IBindingSet *apPictures,
-							bool abKeepAlpha)
+							bool abKeepAlpha, bool abBlend)
 	{
 		const nvrhi::FramebufferInfoEx &info = apTarget->getFramebufferInfo();
 		if(!mpPipeline)
@@ -150,6 +151,8 @@ namespace hpl {
 			desc.renderState.depthStencilState.depthWriteEnable = false;
 			if(abKeepAlpha)
 				desc.renderState.blendState.targets[0].colorWriteMask = nvrhi::ColorMask::Red | nvrhi::ColorMask::Green | nvrhi::ColorMask::Blue;
+			if(abBlend)
+				desc.renderState.blendState.targets[0].enableBlend().setSrcBlend(nvrhi::BlendFactor::SrcAlpha).setDestBlend(nvrhi::BlendFactor::InvSrcAlpha);
 			mpPipeline = aContext.mpDevice->createGraphicsPipeline(desc, info);
 			if(!mpPipeline)
 			{
@@ -170,13 +173,20 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	/** Two pictures that a pass reads. NVRHI wants different numbers than in the layout of the scene. */
+	/** The pictures that a pass reads. NVRHI wants different numbers than in the layout of the scene. */
+	static nvrhi::BindingSetHandle CreatePictureSet(nvrhi::IDevice *apDevice, nvrhi::IBindingLayout *apLayout,
+													const std::array<nvrhi::ITexture*, 4> &avPictures)
+	{
+		nvrhi::BindingSetDesc desc;
+		for(size_t i=0; i<avPictures.size(); ++i) desc.addItem(nvrhi::BindingSetItem::Texture_SRV((uint32_t)i + 4, avPictures[i]));
+		return apDevice->createBindingSet(desc, apLayout);
+	}
+
+	/** For passes that only need two pictures */
 	static nvrhi::BindingSetHandle CreatePictureSet(nvrhi::IDevice *apDevice, nvrhi::IBindingLayout *apLayout,
 													nvrhi::ITexture *apFirst, nvrhi::ITexture *apSecond)
 	{
-		nvrhi::BindingSetDesc desc;
-		desc.bindings = { nvrhi::BindingSetItem::Texture_SRV(4, apFirst), nvrhi::BindingSetItem::Texture_SRV(5, apSecond) };
-		return apDevice->createBindingSet(desc, apLayout);
+		return CreatePictureSet(apDevice, apLayout, {{ apFirst, apSecond, apFirst, apSecond }});
 	}
 
 	static nvrhi::TextureHandle CreatePicture(nvrhi::IDevice *apDevice, int alWidth, int alHeight, const char *apName)
@@ -202,6 +212,7 @@ namespace hpl {
 
 	cIndirectLightNVRHI::cIndirectLightNVRHI()
 	{
+		mlFilterPasses = 1;
 		mlWidth = mlHeight = 0;
 		mlCurrent = 0;
 		mlLastFrame = 0;
@@ -210,9 +221,10 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool cIndirectLightNVRHI::Init(nvrhi::IDevice *apDevice)
+	bool cIndirectLightNVRHI::Init(nvrhi::IDevice *apDevice, const char *apTraceShader, int alFilterPasses)
 	{
-		return mTracePass.Create(apDevice, "RayIndirectTrace.frag") && mFilterPass.Create(apDevice, "RayIndirectFilter.frag");
+		mlFilterPasses = alFilterPasses;
+		return mTracePass.Create(apDevice, apTraceShader) && mFilterPass.Create(apDevice, "RayIndirectFilter.frag");
 	}
 
 	//-----------------------------------------------------------------------
@@ -270,9 +282,9 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cIndirectLightNVRHI::Trace(const cRayPassContextNVRHI &aContext)
+	void cIndirectLightNVRHI::Trace(const cRayPassContextNVRHI &aContext, nvrhi::IBindingSet *apPictures)
 	{
-		mTracePass.Draw(aContext, mvTraced[mlCurrent], mvInputs[1 - mlCurrent][0]);
+		mTracePass.Draw(aContext, mvTraced[mlCurrent], apPictures);
 	}
 
 	void cIndirectLightNVRHI::Filter(const cRayPassContextNVRHI &aContext, int alPass)
@@ -451,6 +463,7 @@ namespace hpl {
 		mConstants = cRayConstants();
 		mvJitter = cVector2f(0,0);
 		mbDrawn = false;
+		mbHasWater = false;
 		mpGraphics = apGraphics;
 		mlSceneCapacity = 0;
 		mInstanceBuffer = { nullptr, sizeof(cRayInstance), "Ray instances" };
@@ -473,7 +486,8 @@ namespace hpl {
 
 		if(!mVertexStage.Create(pDevice, "Present.vert", eGpuProgramType_Vertex) ||
 			!mLitPass.Create(pDevice, "RayLitObjects.frag") || !mModernLitPass.Create(pDevice, "RayLitObjects.frag") ||
-			!mIndirectLight.Init(pDevice) || !mModernLight.Init(pDevice) || !mAntiAliasing.Init(pDevice)) return false;
+			!mWaterPass.Create(pDevice, "RayWater.frag") || !mIndirectLight.Init(pDevice, "RayIndirectTrace.frag", 3) ||
+			!mReflections.Init(pDevice, "RayReflectionTrace.frag", 1) || !mModernLight.Init(pDevice) || !mAntiAliasing.Init(pDevice)) return false;
 
 		nvrhi::BindingLayoutDesc desc;
 		desc.visibility = nvrhi::ShaderType::Pixel;
@@ -488,12 +502,12 @@ namespace hpl {
 		mpLayout = pDevice->createBindingLayout(desc);
 		mpConstants = pDevice->createBuffer(nvrhi::utils::CreateVolatileConstantBufferDesc(sizeof(cRayConstants), "Ray constants", 64));
 
-		desc.bindings = { nvrhi::BindingLayoutItem::Texture_SRV(4), nvrhi::BindingLayoutItem::Texture_SRV(5) };
+		desc.bindings = {
+			nvrhi::BindingLayoutItem::Texture_SRV(4), nvrhi::BindingLayoutItem::Texture_SRV(5),
+			nvrhi::BindingLayoutItem::Texture_SRV(6), nvrhi::BindingLayoutItem::Texture_SRV(7)
+		};
 		mpPictureLayout = pDevice->createBindingLayout(desc);
-		if(!mpLayout || !mpPictureLayout || !mpConstants || !mTextures.Init(pDevice)) return false;
-
-		mpNoPictures = CreatePictureSet(pDevice, mpPictureLayout, mpGraphics->GetBlackTexture(), mpGraphics->GetBlackTexture());
-		return mpNoPictures != nullptr;
+		return mpLayout && mpPictureLayout && mpConstants && mTextures.Init(pDevice);
 	}
 
 	//-----------------------------------------------------------------------
@@ -564,33 +578,52 @@ namespace hpl {
 									mIndirectLight.BeginFrame(context, vScreenSize, mpGraphics->GetFrame());
 		const bool bModernLight = GetModernLight() && bIndirectLight &&
 									mModernLight.BeginFrame(context, vScreenSize, mpGraphics->GetFrame());
+		const bool bReflections = GetReflections() && mReflections.BeginFrame(context, vScreenSize, mpGraphics->GetFrame());
 		constants.mLastCamera = mLastCamera;
 		constants.mvEffects[0] = GetSoftShadows() ? 1 : 0;
 		constants.mvEffects[1] = bIndirectLight ? 1 : 0;
 		constants.mvEffects[2] = mpGraphics->GetFrame();
 		constants.mvEffects[3] = bIndirectLight && mIndirectLight.HasLast() ? 1 : 0;
-		constants.mvIndirectSize[0] = mIndirectLight.GetWidth();
-		constants.mvIndirectSize[1] = mIndirectLight.GetHeight();
+		const cIndirectLightNVRHI &pictures = bIndirectLight ? mIndirectLight : mReflections;
+		constants.mvIndirectSize[0] = pictures.GetWidth();
+		constants.mvIndirectSize[1] = pictures.GetHeight();
 		constants.mvLook[0] = bModernLight ? 1.0f : 0.0f;
 		constants.mvLook[1] = mModernLight.GetAdaptation();
 		constants.mvJitter[0] = mvJitter.x;
 		constants.mvJitter[1] = mvJitter.y;
 		constants.mvJitter[3] = GetAntiAliasing() ? 1.0f : 0.0f;
+		constants.mvMirror[0] = bReflections ? 1.0f : 0.0f;
+		constants.mvMirror[1] = bReflections && mReflections.HasLast() ? 1.0f : 0.0f;
+		constants.mvMirror[2] = (float)(GetApplicationTime() % 3600000) / 1000.0f;
 		mLastCamera = constants.mCamera;
 		PrepareShaders();
 
-		if(bIndirectLight)
+		auto filter = [&](cIndirectLightNVRHI &aPictures)
 		{
-			mIndirectLight.Trace(context);
-			for(int i=0; i<cIndirectLightNVRHI::klFilterPasses; ++i)
+			for(int i=0; i<aPictures.GetFilterPasses(); ++i)
 			{
 				constants.mvIndirectSize[2] = 1u << i;
 				pCommandList->writeBuffer(mpConstants, &constants, sizeof(constants));
-				mIndirectLight.Filter(context, i);
+				aPictures.Filter(context, i);
 			}
+		};
+		nvrhi::ITexture *pIndirect = NULL, *pIndirectSurfaces = NULL, *pReflections = NULL, *pReflectionSurfaces = NULL;
+		if(bIndirectLight)
+		{
+			mIndirectLight.Trace(context, GetPictureSet(mIndirectLight.GetLastLight(), mIndirectLight.GetLastSurfaces(), NULL, NULL));
+			filter(mIndirectLight);
+			pIndirect = mIndirectLight.GetLight();
+			pIndirectSurfaces = mIndirectLight.GetSurfaces();
+		}
+		if(bReflections)
+		{
+			mReflections.Trace(context, GetPictureSet(mReflections.GetLastLight(), mReflections.GetLastSurfaces(), pIndirect, pIndirectSurfaces));
+			filter(mReflections);
+			pReflections = mReflections.GetLight();
+			pReflectionSurfaces = mReflections.GetSurfaces();
 		}
 
-		nvrhi::IBindingSet *pPictures = bIndirectLight ? mIndirectLight.GetResult() : mpNoPictures.Get();
+		nvrhi::IBindingSet *pPictures = GetPictureSet(pIndirect, pIndirectSurfaces, pReflections, pReflectionSurfaces);
 		if(bModernLight)
 		{
 			if(!mModernLitPass.Draw(context, mModernLight.GetTarget(), pPictures) ||
@@ -642,11 +675,23 @@ namespace hpl {
 	void cRayTracingNVRHI::EndWorld()
 	{
 		mpGraphics->SetJitter(cVector2f(0,0));
-		if(!GetAntiAliasing() || !mbDrawn) return;
+		const bool bWater = mbHasWater && mConstants.mvMirror[0] != 0;
+		if(!mbDrawn || (!GetAntiAliasing() && !bWater)) return;
 
 		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
 		if(!pTextures) return;
 		const cRayPassContextNVRHI context = GetContext(pTextures);
+
+		if(bWater)
+		{
+			const bool bIndirectLight = mConstants.mvEffects[1] != 0;
+			PrepareShaders();
+			mWaterPass.Draw(context, mpGraphics->GetFramebuffer(), GetPictureSet(
+				bIndirectLight ? mIndirectLight.GetLight() : NULL, bIndirectLight ? mIndirectLight.GetSurfaces() : NULL,
+				mConstants.mvLook[0] != 0 ? mModernLight.GetExposure() : NULL, NULL), true, true);
+		}
+		if(!GetAntiAliasing()) return;
+
 		if(!mAntiAliasing.BeginFrame(context, mpGraphics->GetFinishedPicture(), mpGraphics->GetFrame())) return;
 		mConstants.mvJitter[2] = mAntiAliasing.HasLast() ? 1.0f : 0.0f;
 		PrepareShaders();
@@ -701,6 +746,21 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	nvrhi::IBindingSet* cRayTracingNVRHI::GetPictureSet(nvrhi::ITexture *apFirst, nvrhi::ITexture *apSecond,
+														nvrhi::ITexture *apThird, nvrhi::ITexture *apFourth)
+	{
+		std::array<nvrhi::ITexture*, 4> vPictures = {{ apFirst, apSecond, apThird, apFourth }};
+		for(nvrhi::ITexture *&pPicture : vPictures) if(pPicture == NULL) pPicture = mpGraphics->GetBlackTexture();
+
+		// The sets keep their pictures alive. After a change of the size there would be more and more.
+		if(m_mapPictureSets.size() > 16) m_mapPictureSets.clear();
+		nvrhi::BindingSetHandle &pSet = m_mapPictureSets[vPictures];
+		if(!pSet) pSet = CreatePictureSet(mpGraphics->GetDevice(), mpPictureLayout, vPictures);
+		return pSet;
+	}
+
+	//-----------------------------------------------------------------------
+
 	cRayPassContextNVRHI cRayTracingNVRHI::GetContext(nvrhi::IDescriptorTable *apTextures)
 	{
 		return {
@@ -733,6 +793,7 @@ namespace hpl {
 		mvInstances.clear();
 		mvSectorBits.clear();
 		m_mapMaterials.clear();
+		mbHasWater = false;
 		mSectors.Update(apWorld);
 		const int lSectorWords = mSectors.GetWordNum();
 
@@ -758,6 +819,11 @@ namespace hpl {
 				if(bMeshVisible && !bTransparent) lMask |= eRayMask_Visible;
 				if(bForceShadow || (pMesh->IsShadowCaster() && !bTransparent && !bAlphaTest))
 					lMask |= pMesh->IsStatic() ? eRayMask_StaticShadow : eRayMask_DynamicShadow;
+				if(bMeshVisible && bTransparent && GetReflections() && GetMaterial(pMaterial).mbWater)
+				{
+					lMask |= eRayMask_Water;
+					mbHasWater = true;
+				}
 				if(lMask == 0) continue;
 
 				cVertexBufferNVRHI *pBuffer = static_cast<cVertexBufferNVRHI*>(pSub->GetVertexBuffer());
@@ -784,6 +850,7 @@ namespace hpl {
 				instance.mlDiffuseMap = material.mlDiffuseMap;
 				instance.mlNormalMap = material.mlNormalMap;
 				instance.mlSpecularMap = material.mlSpecularMap;
+				instance.mlIlluminationMap = material.mlIlluminationMap;
 
 				cColor ambient = apSettings->mAmbientColor;
 				if(pSub->GetCurrentSector()) ambient = ambient * pSub->GetCurrentSector()->GetAmbientColor();
@@ -829,6 +896,25 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	static bool HasWord(const tString &asName, std::initializer_list<const char*> avWords)
+	{
+		for(const char *pWord : avWords) if(asName.find(pWord) != tString::npos) return true;
+		return false;
+	}
+
+	/** 0 for a mirror, 1 for no reflections. The game only says what something is made of. */
+	static float GetRoughness(const tString &asPhysicsMaterial)
+	{
+		if(HasWord(asPhysicsMaterial, { "glass", "ice" })) return 0.15f;
+		if(HasWord(asPhysicsMaterial, { "metal", "chain", "electronic" })) return 0.35f;
+		// The caves and mines are wet.
+		if(HasWord(asPhysicsMaterial, { "rock", "flesh", "organic", "meat" })) return 0.3f;
+		if(HasWord(asPhysicsMaterial, { "snow", "paper", "dirt", "dust", "soft", "book" })) return 1.0f;
+		return 0.55f;
+	}
+
+	//-----------------------------------------------------------------------
+
 	const cRayTracingNVRHI::cRayMaterial& cRayTracingNVRHI::GetMaterial(iMaterial *apMaterial)
 	{
 		auto it = m_mapMaterials.find(apMaterial);
@@ -837,10 +923,20 @@ namespace hpl {
 		cRayMaterial &material = m_mapMaterials[apMaterial];
 		material = cRayMaterial();
 		material.mlDiffuseMap = GetTextureNumber(apMaterial->GetTexture(eMaterialTexture_Diffuse));
+		const tString sName = cString::ToLowerCase(apMaterial->GetName());
+		material.mbWater = apMaterial->IsTransperant() && HasWord(sName, { "water" }) && !HasWord(sName, { "splash", "decal", "drop", "ripple", "halo" });
 		if(!apMaterial->UsesLights()) return material;
 
 		material.mlFlags = eRayInstanceFlag_Lit;
-		if(apMaterial->VertexProgramUsesEye(eMaterialRenderType_Light, 0, NULL)) material.mlFlags |= eRayInstanceFlag_Specular;
+		const tString sPhysics = cString::ToLowerCase(apMaterial->GetPhysicsMaterial());
+		float fRoughness = 1.0f;
+		if(apMaterial->VertexProgramUsesEye(eMaterialRenderType_Light, 0, NULL))
+		{
+			material.mlFlags |= eRayInstanceFlag_Specular;
+			fRoughness = GetRoughness(sPhysics);
+		}
+		if(HasWord(sPhysics, { "metal", "chain" })) material.mlFlags |= eRayInstanceFlag_Metal;
+		material.mlFlags |= (uint32_t)(fRoughness * 255.0f) << eRayInstanceFlag_RoughnessShift;
 
 		// Materials can have textures that their type does not use.
 		const tTextureTypeList lstTypes = apMaterial->GetTextureTypes();
@@ -853,6 +949,7 @@ namespace hpl {
 				material.mlFlags |= eRayInstanceFlag_NormalMap;
 				material.mlNormalMap = GetTextureNumber(pTexture);
 			}
+			if(type.mType == eMaterialTexture_Illumination) material.mlIlluminationMap = GetTextureNumber(pTexture);
 			if(type.mType == eMaterialTexture_Specular)
 			{
 				material.mlFlags |= eRayInstanceFlag_SpecularMap;

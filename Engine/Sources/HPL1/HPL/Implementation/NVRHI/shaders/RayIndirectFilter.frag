@@ -3,7 +3,7 @@
 #include "RayScene.glsl"
 #include "RayIndirect.glsl"
 
-// Takes the noise out of the indirect light without mixing different surfaces.
+// Takes the noise out of indirect light and reflections without mixing different surfaces.
 // Runs several times with growing distances between the pixels.
 
 layout(location = 0) in vec2 uv;
@@ -25,7 +25,7 @@ void main()
 		for(int x = -2; x <= 2; ++x)
 		{
 			ivec2 p = pixel + ivec2(x, y) * int(indirectSize.z);
-			float w = kernel[abs(x)] * kernel[abs(y)] * SurfaceWeight(camera, p, position, surface.xyz);
+			float w = kernel[abs(x)] * kernel[abs(y)] * SurfaceWeight(indirectSurface, camera, p, position, surface.xyz);
 			if(w <= 0.0) continue;
 			sum += texelFetch(indirectLight, p, 0).rgb * w;
 			weights += w;

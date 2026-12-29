@@ -3,6 +3,7 @@
 #include "RayScene.glsl"
 #include "RayLights.glsl"
 #include "RayIndirect.glsl"
+#include "RaySurface.glsl"
 
 // The solid objects with ambient light, all lights and shadows. Pixels without
 // a lit object keep what the normal renderer has drawn.
@@ -15,15 +16,6 @@ vec3 PixelRay(vec2 pixel)
 	return CameraRay(camera, (pixel - jitter.xy) / view.zw);
 }
 
-/** Barycentrics of the point where a ray hits the plane of a triangle */
-vec2 PlaneBarycentrics(vec3 a, vec3 ab, vec3 ac, vec3 origin, vec3 direction)
-{
-	vec3 p = cross(direction, ac);
-	float invDet = 1.0 / dot(ab, p);
-	vec3 t = origin - a;
-	return vec2(dot(t, p), dot(direction, cross(t, ab))) * invDet;
-}
-
 void main()
 {
 	vec3 ray = PixelRay(gl_FragCoord.xy);
@@ -32,47 +24,9 @@ void main()
 	Instance i = instances[hit.instance];
 	if((i.flags & INSTANCE_LIT) == 0) discard;
 
-	////////////////////////////////
-	// Surface
-	uvec3 tri = LoadTriangle(i, hit.triangle);
-	vec3 weights = vec3(1.0 - hit.barycentrics.x - hit.barycentrics.y, hit.barycentrics);
-	vec3 a = hit.objectToWorld * vec4(LoadPosition(i, tri.x), 1.0);
-	vec3 ab = hit.objectToWorld * vec4(LoadPosition(i, tri.y), 1.0) - a;
-	vec3 ac = hit.objectToWorld * vec4(LoadPosition(i, tri.z), 1.0) - a;
-	vec3 position = a + ab * weights.y + ac * weights.z;
-	vec3 toEye = normalize(-ray);
-	vec3 faceNormal = normalize(cross(ab, ac));
-	if(dot(faceNormal, toEye) < 0.0) faceNormal = -faceNormal;
-
-	// The neighbour pixels on the same triangle, for the filter of the textures
-	vec2 texCoord = LoadTexCoord(i, tri, hit.barycentrics);
-	vec2 dx = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, camera.position.xyz, PixelRay(gl_FragCoord.xy + vec2(1,0)))) - texCoord;
-	vec2 dy = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, camera.position.xyz, PixelRay(gl_FragCoord.xy + vec2(0,1)))) - texCoord;
-
-	// The pictures that are put together have more details than one of them.
-	if(jitter.w != 0.0) { dx *= 0.7; dy *= 0.7; }
-
-	vec3 diffuse = textureGrad(TEXTURE(i.diffuseMap), texCoord, dx, dy).rgb;
-
-	vec3 objectNormal = LoadVec3(i.normals, tri.x) * weights.x + LoadVec3(i.normals, tri.y) * weights.y +
-						LoadVec3(i.normals, tri.z) * weights.z;
-	vec3 normal = normalize(objectNormal * mat3(hit.worldToObject));
-	vec3 smoothNormal = normal;
-	vec3 specularColor = vec3(1.0);
-	if((i.flags & INSTANCE_NORMAL_MAP) != 0)
-	{
-		vec4 objectTangent = LoadVec4(i.tangents, tri.x) * weights.x + LoadVec4(i.tangents, tri.y) * weights.y +
-							LoadVec4(i.tangents, tri.z) * weights.z;
-		vec3 tangent = mat3(hit.objectToWorld) * objectTangent.xyz;
-		vec3 binormal = mat3(hit.objectToWorld) * cross(objectNormal, objectTangent.xyz) * objectTangent.w;
-		vec4 bump = textureGrad(TEXTURE(i.normalMap), texCoord, dx, dy);
-		bump.xyz = bump.xyz * 2.0 - 1.0;
-		// Without a map for it, the strength of the highlights is in the normal map.
-		specularColor = vec3(bump.w);
-		normal = normalize(tangent) * bump.x + normalize(binormal) * bump.y + normal * bump.z;
-	}
-	if((i.flags & INSTANCE_SPECULAR) == 0)			specularColor = vec3(0.0);
-	else if((i.flags & INSTANCE_SPECULAR_MAP) != 0)	specularColor = textureGrad(TEXTURE(i.specularMap), texCoord, dx, dy).rgb;
+	Surface surface = LoadSurface(hit, i, ray, PixelRay(gl_FragCoord.xy + vec2(1,0)), PixelRay(gl_FragCoord.xy + vec2(0,1)));
+	vec3 position = surface.position, toEye = surface.toEye, normal = surface.normal;
+	vec3 diffuse = surface.diffuse, specularColor = surface.specularColor;
 
 	////////////////////////////////
 	// Light
@@ -80,9 +34,12 @@ void main()
 	// The modern light has the ambient light in the indirect light.
 	vec3 color = modern ? vec3(0.0) : diffuse * i.ambient.rgb;
 	if(modern) diffuse = ToLinear(diffuse);
-	if(effects.y != 0) color += diffuse * ReadIndirectLight((gl_FragCoord.xy - jitter.xy) / view.zw, position, smoothNormal);
+	vec2 pictureUv = (gl_FragCoord.xy - jitter.xy) / view.zw;
+	if(effects.y != 0) color += diffuse * ReadLight(indirectLight, indirectSurface, pictureUv, position, surface.smoothNormal);
+	if(mirror.x != 0.0 && GetRoughness(i) < 1.0)
+		color += ReflectedPart(surface, i) * ReadLight(otherLight, otherSurface, pictureUv, position, surface.smoothNormal);
 
-	vec3 shadowStart = position + faceNormal * 0.002;
+	vec3 shadowStart = position + surface.faceNormal * 0.002;
 	// Interleaved gradient noise, the same in every picture so that nothing flickers
 	float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 	// With anti aliasing every picture has a different pattern, together they are smooth.

@@ -26,7 +26,9 @@
 
 #include <nvrhi/nvrhi.h>
 
+#include <array>
 #include <deque>
+#include <map>
 #include <unordered_map>
 #include <vector>
 
@@ -113,11 +115,12 @@ namespace hpl {
 	public:
 		bool Create(nvrhi::IDevice *apDevice, const char *apShader);
 		/**
-		 * \param apPictures The two pictures that the shader reads
+		 * \param apPictures The pictures that the shader reads
 		 * \param abKeepAlpha Some materials use the alpha channel of the real picture later.
+		 * \param abBlend The alpha of the shader says how much of its color there is.
 		 */
 		bool Draw(const cRayPassContextNVRHI &aContext, nvrhi::IFramebuffer *apTarget, nvrhi::IBindingSet *apPictures,
-					bool abKeepAlpha=false);
+					bool abKeepAlpha=false, bool abBlend=false);
 
 	private:
 		cShaderStageNVRHI mStage;
@@ -127,15 +130,17 @@ namespace hpl {
 	//---------------------------------------------------
 
 	/**
-	 * The pictures with the indirect light. They have half the size of the real
-	 * one. Two sets take turns, because every picture continues the last one.
+	 * The pictures with the indirect light, or with the reflections. They have half
+	 * the size of the real one. Two sets take turns, because every picture continues
+	 * the last one.
 	 */
 	class cIndirectLightNVRHI
 	{
 	public:
 		cIndirectLightNVRHI();
 
-		bool Init(nvrhi::IDevice *apDevice);
+		/** \param alFilterPasses Has to be odd */
+		bool Init(nvrhi::IDevice *apDevice, const char *apTraceShader, int alFilterPasses);
 
 		/** Has to be called before the constants are written. \return false if there are no pictures */
 		bool BeginFrame(const cRayPassContextNVRHI &aContext, const cVector2f &avScreenSize, unsigned int alFrame);
@@ -144,12 +149,17 @@ namespace hpl {
 		int GetWidth() const { return mlWidth; }
 		int GetHeight() const { return mlHeight; }
 
-		static const int klFilterPasses = 3;
-		void Trace(const cRayPassContextNVRHI &aContext);
+		int GetFilterPasses() const { return mlFilterPasses; }
+		/** \param apPictures The last light and its surfaces, and more if the shader needs it */
+		void Trace(const cRayPassContextNVRHI &aContext, nvrhi::IBindingSet *apPictures);
 		void Filter(const cRayPassContextNVRHI &aContext, int alPass);
 
-		/** What the shaders need to read the finished light */
-		nvrhi::IBindingSet* GetResult(){ return mvInputs[mlCurrent][1]; }
+		/** From the last picture, before the filter */
+		nvrhi::ITexture* GetLastLight() const { return mvTraced[1 - mlCurrent]->getDesc().colorAttachments[0].texture; }
+		nvrhi::ITexture* GetLastSurfaces() const { return mvTraced[1 - mlCurrent]->getDesc().colorAttachments[1].texture; }
+		/** The finished light and the surfaces that belong to it */
+		nvrhi::ITexture* GetLight() const { return mvFiltered[0]->getDesc().colorAttachments[0].texture; }
+		nvrhi::ITexture* GetSurfaces() const { return mvTraced[mlCurrent]->getDesc().colorAttachments[1].texture; }
 
 	private:
 		bool CreatePictures(const cRayPassContextNVRHI &aContext);
@@ -162,6 +172,7 @@ namespace hpl {
 		// The surfaces of set i with 0: its traced light, 1 and 2: the filtered light
 		nvrhi::BindingSetHandle mvInputs[2][3];
 
+		int mlFilterPasses;
 		int mlWidth, mlHeight;
 		int mlCurrent;
 		unsigned int mlLastFrame;
@@ -184,6 +195,7 @@ namespace hpl {
 		float GetAdaptation() const { return mfAdaptation; }
 
 		nvrhi::IFramebuffer* GetTarget(){ return mpLight; }
+		nvrhi::ITexture* GetExposure() const { return mvExposure[mlCurrent]->getDesc().colorAttachments[0].texture; }
 		/** Finds the exposure and draws the light into the real picture. */
 		bool Finish(const cRayPassContextNVRHI &aContext, nvrhi::IFramebuffer *apFramebuffer);
 
@@ -267,7 +279,10 @@ namespace hpl {
 			eRayInstanceFlag_Lit = 1,
 			eRayInstanceFlag_NormalMap = 2,
 			eRayInstanceFlag_Specular = 4,
-			eRayInstanceFlag_SpecularMap = 8
+			eRayInstanceFlag_SpecularMap = 8,
+			eRayInstanceFlag_Metal = 16,
+			// The second byte is the roughness.
+			eRayInstanceFlag_RoughnessShift = 8
 		};
 
 		/** What rays can look for */
@@ -275,7 +290,8 @@ namespace hpl {
 		{
 			eRayMask_Visible = 1,
 			eRayMask_StaticShadow = 2,
-			eRayMask_DynamicShadow = 4
+			eRayMask_DynamicShadow = 4,
+			eRayMask_Water = 8
 		};
 
 		enum eRayLightFlag
@@ -297,7 +313,8 @@ namespace hpl {
 			uint32_t mlDiffuseMap;
 			uint32_t mlNormalMap;
 			uint32_t mlSpecularMap;
-			uint32_t mlPadding;
+			/** 0xFFFFFFFF if there is none */
+			uint32_t mlIlluminationMap;
 			float mvAmbient[4];
 			// The first rows of the matrix in the last picture
 			float mvLastTransform[12];
@@ -310,6 +327,8 @@ namespace hpl {
 			uint32_t mlDiffuseMap = 0;
 			uint32_t mlNormalMap = 0;
 			uint32_t mlSpecularMap = 0;
+			uint32_t mlIlluminationMap = 0xFFFFFFFF;
+			bool mbWater = false;
 		};
 
 		struct cRayLight
@@ -350,6 +369,7 @@ namespace hpl {
 			uint32_t mvIndirectSize[4];
 			float mvLook[4];
 			float mvJitter[4];
+			float mvMirror[4];
 		};
 
 		/** Grows with the data */
@@ -373,6 +393,8 @@ namespace hpl {
 			std::vector<cRayMeshNVRHI> mvMeshes;
 		};
 
+		/** The pictures for a pass, NULL is a black one. The sets are kept as long as the pictures stay the same. */
+		nvrhi::IBindingSet* GetPictureSet(nvrhi::ITexture *apFirst, nvrhi::ITexture *apSecond, nvrhi::ITexture *apThird, nvrhi::ITexture *apFourth);
 		cRayPassContextNVRHI GetContext(nvrhi::IDescriptorTable *apTextures);
 		/** Writes the constants and makes everything readable that shaders find through addresses and arrays. */
 		void PrepareShaders();
@@ -391,13 +413,14 @@ namespace hpl {
 		// One for every kind of target
 		cRayPassNVRHI mLitPass;
 		cRayPassNVRHI mModernLitPass;
+		cRayPassNVRHI mWaterPass;
 		nvrhi::BindingLayoutHandle mpLayout;
 		nvrhi::BindingLayoutHandle mpPictureLayout;
 		nvrhi::BindingSetHandle mpBindings;
-		nvrhi::BindingSetHandle mpNoPictures;
 		nvrhi::BufferHandle mpConstants;
 
 		cIndirectLightNVRHI mIndirectLight;
+		cIndirectLightNVRHI mReflections;
 		cModernLightNVRHI mModernLight;
 		cAntiAliasingNVRHI mAntiAliasing;
 		cRayCamera mLastCamera;
@@ -405,6 +428,7 @@ namespace hpl {
 		cVector2f mvJitter;
 		/** DrawLitObjects has drawn the current world. */
 		bool mbDrawn;
+		bool mbHasWater;
 
 		cTextureArrayNVRHI mTextures;
 		// The backend keeps them until the end.
@@ -426,6 +450,8 @@ namespace hpl {
 		std::unordered_map<iMaterial*, cRayMaterial> m_mapMaterials;
 		std::unordered_map<cSubMeshEntity*, cMatrixf> m_mapTransforms;
 		std::unordered_map<cSubMeshEntity*, cMatrixf> m_mapLastTransforms;
+
+		std::map<std::array<nvrhi::ITexture*, 4>, nvrhi::BindingSetHandle> m_mapPictureSets;
 
 		std::vector<cMemoryPage> mvPages;
 		std::vector<nvrhi::ResourceHandle> mvReleasedResources;

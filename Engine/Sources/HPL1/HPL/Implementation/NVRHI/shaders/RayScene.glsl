@@ -21,7 +21,7 @@ struct Instance
 	uint diffuseMap;
 	uint normalMap;
 	uint specularMap;
-	uint padding;
+	uint illuminationMap;
 	vec4 ambient;
 	// Rows of the matrix from the object to the world in the last picture
 	vec4 lastTransform[3];
@@ -32,9 +32,13 @@ const uint INSTANCE_LIT = 1;
 const uint INSTANCE_NORMAL_MAP = 2;
 const uint INSTANCE_SPECULAR = 4;
 const uint INSTANCE_SPECULAR_MAP = 8;
+const uint INSTANCE_METAL = 16;
+// The roughness is in the second byte.
+const uint INSTANCE_ROUGHNESS_SHIFT = 8;
 
 // Must match eRayMask.
 const uint MASK_VISIBLE = 1;
+const uint MASK_WATER = 8;
 
 // Must match cRayConstants.
 struct Camera
@@ -64,6 +68,8 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	vec4 look;
 	// How far everything is moved in pixels, 1 if there is a last smooth picture, 1 for anti aliasing
 	vec4 jitter;
+	// 1 for reflections, 1 if there are reflections of the last picture, time in seconds
+	vec4 mirror;
 };
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
@@ -131,11 +137,11 @@ struct Hit
 	mat4x3 worldToObject;
 };
 
-/** The next solid object, with alpha test. \param flags gl_RayFlags... */
-bool TraceObject(uint flags, vec3 origin, vec3 direction, float tMin, float tMax, out Hit hit)
+/** The next object, with alpha test. \param flags gl_RayFlags... \param mask MASK_... */
+bool TraceObject(uint flags, uint mask, vec3 origin, vec3 direction, float tMin, float tMax, out Hit hit)
 {
 	rayQueryEXT query;
-	rayQueryInitializeEXT(query, scene, flags, MASK_VISIBLE, origin, tMin, direction, tMax);
+	rayQueryInitializeEXT(query, scene, flags, mask, origin, tMin, direction, tMax);
 	while(rayQueryProceedEXT(query))
 	{
 		// Only materials with holes get here.
@@ -161,7 +167,7 @@ bool TraceObject(uint flags, vec3 origin, vec3 direction, float tMin, float tMax
 /** The solid object that the camera would draw, with back face culling. */
 bool TraceVisible(vec3 origin, vec3 direction, float tMin, float tMax, out Hit hit)
 {
-	return TraceObject(gl_RayFlagsCullBackFacingTrianglesEXT, origin, direction, tMin, tMax, hit);
+	return TraceObject(gl_RayFlagsCullBackFacingTrianglesEXT, MASK_VISIBLE, origin, direction, tMin, tMax, hit);
 }
 
 /** Is there a shadow caster between the two points? */
