@@ -51,6 +51,9 @@ namespace hpl {
 		eVertexAttributeNVRHI_LastEnum = 8
 	};
 
+	/** Number of texture units in the fixed function pipeline */
+	const int klFixedUnitsNVRHI = 4;
+
 	/** The arrays that the vertices of a draw call come from. */
 	struct cVertexArraysNVRHI
 	{
@@ -78,7 +81,7 @@ namespace hpl {
 	{
 		cMatrixNVRHI mModelViewProj;
 		cMatrixNVRHI mModelView;
-		cMatrixNVRHI mvTextureMatrix[4];
+		cMatrixNVRHI mvTextureMatrix[klFixedUnitsNVRHI];
 		float mvClipPlane[kMaxClipPlanes][4];
 		float mvCurrentColor[4];
 		float mvCurrentNormal[4];
@@ -90,9 +93,9 @@ namespace hpl {
 
 	struct cFragmentStateNVRHI
 	{
-		int mvTextureEnv[4][16];
-		float mvTextureEnvColor[4][4];
-		int mvUnitType[4];
+		int mvTextureEnv[klFixedUnitsNVRHI][16];
+		float mvTextureEnvColor[klFixedUnitsNVRHI][4];
+		int mvUnitType[klFixedUnitsNVRHI];
 		int mlAlphaFunc;
 		int mvPadding0[3];
 		float mfAlphaRef;
@@ -351,6 +354,8 @@ namespace hpl {
 		{
 			nvrhi::ITexture *mvFlat[MAX_TEXTUREUNITS];
 			nvrhi::ITexture *mvCube[MAX_TEXTUREUNITS];
+			// Only the fixed function pipeline uses 3D textures.
+			nvrhi::ITexture *mvVolume[klFixedUnitsNVRHI];
 			nvrhi::ISampler *mvSamplers[MAX_TEXTUREUNITS];
 		};
 
@@ -441,6 +446,7 @@ namespace hpl {
 		cGeometrySlice mNullSlice;
 		nvrhi::TextureHandle mpBlackTexture;
 		nvrhi::TextureHandle mpBlackCube;
+		nvrhi::TextureHandle mpBlackVolume;
 		nvrhi::SamplerHandle mpDefaultSampler;
 		cShaderStageNVRHI mFixedVertexStage;
 		cShaderStageNVRHI mFixedFragmentStage;

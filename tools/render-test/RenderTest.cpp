@@ -21,7 +21,10 @@
 // data, only the shaders in core/programs.
 //
 //   PenumbraRenderTest <opengl|vulkan> <core directory> <output directory> [samples]
+//   PenumbraRenderTest world <opengl|vulkan> <core directory> <output directory>
 //   PenumbraRenderTest compare <directory A> <directory B>
+//
+// "world" draws with the whole engine, see WorldTest.cpp.
 
 #include "Graphics/Bitmap2D.h"
 #include "Graphics/OcclusionQuery.h"
@@ -45,6 +48,9 @@
 #include <vector>
 
 using namespace hpl;
+
+// WorldTest.cpp
+int RunWorldTest(const std::string &asBackend, const std::string &asCoreDir, const std::string &asOutput);
 
 static iLowLevelGraphicsWindowSDL *gpGfx = NULL;
 static std::string gsCoreDir;
@@ -561,7 +567,7 @@ static void ScenePrograms()
 
 //-----------------------------------------------------------------------
 
-static void SceneShadows()
+static void SceneShadows(const char *apName="shadows")
 {
 	BeginScene(cColor(0,0));
 	Set3D();
@@ -637,7 +643,7 @@ static void SceneShadows()
 	pVtx->UnBind();
 	gpGfx->SetStencilActive(false);
 	gpGfx->SetScissorActive(false);
-	EndScene("shadows");
+	EndScene(apName);
 }
 
 //-----------------------------------------------------------------------
@@ -843,7 +849,11 @@ static int Run(const std::string &asBackend, int alSamples)
 	SDL_SyncWindow(gpGfx->GetWindow());
 	SDL_PumpEvents();
 	gpGfx->RefreshScreenSize();
-	SceneShadows();
+	SceneShadows("shadows_resized");
+	gpGfx->ToggleFullscreen();
+	SceneShadows("shadows_fullscreen");
+	gpGfx->ToggleFullscreen();
+	SceneShadows("shadows_windowed");
 
 	// Leave nothing behind, this also tests the shutdown.
 	iTexture *vTextures[] = { gTex.mpColor, gTex.mpColorMip, gTex.mpNormal, gTex.mpFalloff, gTex.mpSpot,
@@ -939,6 +949,10 @@ int hplMain(const tString &asCommandLine)
 	{
 		lResult = CompareDirectories(vArgs[1].c_str(), vArgs[2].c_str());
 	}
+	else if(vArgs.size() == 4 && vArgs[0] == "world")
+	{
+		lResult = RunWorldTest(vArgs[1], vArgs[2], vArgs[3]);
+	}
 	else if(vArgs.size() >= 3)
 	{
 		gsCoreDir = vArgs[1];
@@ -948,6 +962,7 @@ int hplMain(const tString &asCommandLine)
 	else
 	{
 		printf("Usage: PenumbraRenderTest <opengl|vulkan> <core directory> <output directory> [samples]\n"
+				"       PenumbraRenderTest world <opengl|vulkan> <core directory> <output directory>\n"
 				"       PenumbraRenderTest compare <directory A> <directory B>\n");
 	}
 	fflush(stdout);

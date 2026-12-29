@@ -48,10 +48,9 @@ namespace hpl {
 	// 3 position, 4 color, 3 texture coordinate and 3 normal floats
 	static const int klBatchStride = 13;
 
-	static const int klFixedUnits = 4;
-
 	// Binding slots of the textures, see TranslateShader.cmake
 	static const int klCubeSlot = 8;
+	static const int klVolumeSlot = 16;
 
 	//////////////////////////////////////////////////////////////////////////
 	// CONVERSION
@@ -232,7 +231,7 @@ namespace hpl {
 		mVertexState.mvCurrentNormal[2] = 1.0f;
 		for(int i=0; i<5; ++i) mVertexState.mvCurrentTexCoord[i][3] = 1.0f;
 		mFragmentState.mlAlphaFunc = eAlphaTestFunc_Always;
-		for(int i=0; i<klFixedUnits; ++i)
+		for(int i=0; i<klFixedUnitsNVRHI; ++i)
 		{
 			int *pEnv = mFragmentState.mvTextureEnv[i];
 			pEnv[eTextureParam_ColorFunc] = pEnv[eTextureParam_AlphaFunc] = eTextureFunc_Modulate;
@@ -324,6 +323,8 @@ namespace hpl {
 		// Undefined memory until now
 		mpCommandList->clearTextureFloat(mpBlackTexture, nvrhi::AllSubresources, nvrhi::Color(0,0,0,1));
 		mpCommandList->clearTextureFloat(mpBlackCube, nvrhi::AllSubresources, nvrhi::Color(0,0,0,1));
+		const unsigned char vBlack[4] = {0,0,0,255};
+		mpCommandList->writeTexture(mpBlackVolume, 0, 0, vBlack, 4, 4);
 		const float vNull[4] = {0,0,0,0};
 		mpCommandList->writeBuffer(mpNullVertices, vNull, sizeof(vNull));
 		mNullSlice.mpBuffer = mpNullVertices;
@@ -698,12 +699,12 @@ namespace hpl {
 
 	void cLowLevelGraphicsNVRHI::SetTextureEnv(eTextureParam aParam, int alVal)
 	{
-		if(mlActiveUnit < (unsigned int)klFixedUnits) mFragmentState.mvTextureEnv[mlActiveUnit][aParam] = alVal;
+		if(mlActiveUnit < (unsigned int)klFixedUnitsNVRHI) mFragmentState.mvTextureEnv[mlActiveUnit][aParam] = alVal;
 	}
 
 	void cLowLevelGraphicsNVRHI::SetTextureConstantColor(const cColor &aColor)
 	{
-		if(mlActiveUnit >= (unsigned int)klFixedUnits) return;
+		if(mlActiveUnit >= (unsigned int)klFixedUnitsNVRHI) return;
 		float *pDest = mFragmentState.mvTextureEnvColor[mlActiveUnit];
 		pDest[0] = aColor.r; pDest[1] = aColor.g; pDest[2] = aColor.b; pDest[3] = aColor.a;
 	}
@@ -1306,6 +1307,8 @@ namespace hpl {
 			layoutDesc.addItem(nvrhi::BindingLayoutItem::Texture_SRV(klCubeSlot + i));
 			layoutDesc.addItem(nvrhi::BindingLayoutItem::Sampler(i));
 		}
+		for(int i=0; i<klFixedUnitsNVRHI; ++i)
+			layoutDesc.addItem(nvrhi::BindingLayoutItem::Texture_SRV(klVolumeSlot + i));
 		mpBindingLayout = pDevice->createBindingLayout(layoutDesc);
 
 		// Stand in for vertex attributes and textures that are not set
@@ -1327,6 +1330,10 @@ namespace hpl {
 		textureDesc.dimension = nvrhi::TextureDimension::TextureCube;
 		textureDesc.arraySize = 6;
 		mpBlackCube = pDevice->createTexture(textureDesc);
+		textureDesc.dimension = nvrhi::TextureDimension::Texture3D;
+		textureDesc.arraySize = 1;
+		textureDesc.isRenderTarget = false;
+		mpBlackVolume = pDevice->createTexture(textureDesc);
 		mpDefaultSampler = pDevice->createSampler(nvrhi::SamplerDesc());
 
 		// Present pass
@@ -1338,7 +1345,7 @@ namespace hpl {
 		mpPresentConstants = pDevice->createBuffer(nvrhi::utils::CreateVolatileConstantBufferDesc(16, "Present constants", 16));
 		mpPresentSampler = pDevice->createSampler(nvrhi::SamplerDesc().setAllFilters(false));
 
-		return mpBindingLayout && mpNullVertices && mpBlackTexture && mpBlackCube && mpDefaultSampler &&
+		return mpBindingLayout && mpNullVertices && mpBlackTexture && mpBlackCube && mpBlackVolume && mpDefaultSampler &&
 				mpPresentLayout && mpPresentConstants && mpPresentSampler;
 	}
 
@@ -1527,6 +1534,7 @@ namespace hpl {
 			key.mvCube[i] = mpBlackCube;
 			key.mvSamplers[i] = mpDefaultSampler;
 		}
+		for(int i=0; i<klFixedUnitsNVRHI; ++i) key.mvVolume[i] = mpBlackVolume;
 
 		auto pAdd = [&](int alUnit, eTextureTarget aTarget)
 		{
@@ -1534,6 +1542,7 @@ namespace hpl {
 			nvrhi::ITexture *pData = pTexture ? pTexture->GetCurrentTexture() : NULL;
 			if(pData == NULL) return;
 			if(aTarget == eTextureTarget_CubeMap)	key.mvCube[alUnit] = pData;
+			else if(aTarget == eTextureTarget_3D)	key.mvVolume[alUnit] = pData;
 			else									key.mvFlat[alUnit] = pData;
 			key.mvSamplers[alUnit] = pTexture->GetSampler();
 		};
@@ -1544,7 +1553,7 @@ namespace hpl {
 		}
 		else
 		{
-			for(int i=0; i<klFixedUnits; ++i)
+			for(int i=0; i<klFixedUnitsNVRHI; ++i)
 				if(mFragmentState.mvUnitType[i] != 0) pAdd(i, mvUnits[i].mEnabled);
 		}
 
@@ -1561,6 +1570,8 @@ namespace hpl {
 				desc.addItem(nvrhi::BindingSetItem::Texture_SRV(klCubeSlot + i, key.mvCube[i]));
 				desc.addItem(nvrhi::BindingSetItem::Sampler(i, key.mvSamplers[i]));
 			}
+			for(int i=0; i<klFixedUnitsNVRHI; ++i)
+				desc.addItem(nvrhi::BindingSetItem::Texture_SRV(klVolumeSlot + i, key.mvVolume[i]));
 			cached.mpSet = GetDevice()->createBindingSet(desc, mpBindingLayout);
 		}
 		return cached.mpSet;
@@ -1581,7 +1592,7 @@ namespace hpl {
 		// State of the vertex stage
 		mVertexState.mModelView = mvModelView.back();
 		mVertexState.mModelViewProj = Multiply(mvProjection.back(), mvModelView.back());
-		for(int i=0; i<klFixedUnits; ++i) mVertexState.mvTextureMatrix[i] = mvUnits[i].mvMatrixStack.back();
+		for(int i=0; i<klFixedUnitsNVRHI; ++i) mVertexState.mvTextureMatrix[i] = mvUnits[i].mvMatrixStack.back();
 		mVertexState.mlAttributeMask = 0;
 		for(int i=0; i<eVertexAttributeNVRHI_LastEnum; ++i)
 			if(aArrays.mvElements[i]) mVertexState.mlAttributeMask |= 1 << i;
@@ -1594,7 +1605,7 @@ namespace hpl {
 
 		////////////////////////////////
 		// State of the fragment stage
-		for(int i=0; i<klFixedUnits; ++i)
+		for(int i=0; i<klFixedUnitsNVRHI; ++i)
 		{
 			int lType = 0;
 			if(pFragmentProgram == NULL)
@@ -1605,6 +1616,7 @@ namespace hpl {
 				case eTextureTarget_1D:			lType = 2; break;
 				case eTextureTarget_Rect:		lType = 3; break;
 				case eTextureTarget_CubeMap:	lType = 4; break;
+				case eTextureTarget_3D:			lType = 5; break;
 				default: break;
 				}
 			}
@@ -1767,8 +1779,8 @@ namespace hpl {
 		const cPipelineState oldState = mState;
 		cGpuProgramNVRHI *pOldVertexProgram = mpVertexProgram, *pOldFragmentProgram = mpFragmentProgram;
 		const cVertexStateNVRHI oldVertexState = mVertexState;
-		eTextureTarget vOldEnabled[klFixedUnits];
-		for(int i=0; i<klFixedUnits; ++i)
+		eTextureTarget vOldEnabled[klFixedUnitsNVRHI];
+		for(int i=0; i<klFixedUnitsNVRHI; ++i)
 		{
 			vOldEnabled[i] = mvUnits[i].mEnabled;
 			mvUnits[i].mEnabled = eTextureTarget_LastEnum;
@@ -1788,7 +1800,7 @@ namespace hpl {
 		mVertexState = oldVertexState;
 		mpVertexProgram = pOldVertexProgram;
 		mpFragmentProgram = pOldFragmentProgram;
-		for(int i=0; i<klFixedUnits; ++i) mvUnits[i].mEnabled = vOldEnabled[i];
+		for(int i=0; i<klFixedUnitsNVRHI; ++i) mvUnits[i].mEnabled = vOldEnabled[i];
 	}
 
 	//-----------------------------------------------------------------------

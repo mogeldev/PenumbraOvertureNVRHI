@@ -9,6 +9,9 @@
 file(READ "${INPUT}" _source)
 get_filename_component(_ext "${INPUT}" EXT)
 
+# Git may have checked out the file with Windows line ends.
+string(REPLACE "\r" "" _source "${_source}")
+
 string(REGEX REPLACE "#version[^\n]*\n" "" _source "${_source}")
 string(REGEX REPLACE "#extension[^\n]*\n" "" _source "${_source}")
 

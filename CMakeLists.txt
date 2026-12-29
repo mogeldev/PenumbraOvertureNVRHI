@@ -431,7 +431,9 @@ endif()
 option(PENUMBRA_BUILD_RENDER_TEST
     "Build PenumbraRenderTest, which compares the pictures of the render backends" OFF)
 if(PENUMBRA_BUILD_RENDER_TEST)
-    add_executable(PenumbraRenderTest tools/render-test/RenderTest.cpp)
+    add_executable(PenumbraRenderTest
+        tools/render-test/RenderTest.cpp
+        tools/render-test/WorldTest.cpp)
     target_include_directories(PenumbraRenderTest PRIVATE
         "${PENUMBRA_HPL_ROOT}" "${PENUMBRA_SOURCES_ROOT}/HPL1")
     target_link_libraries(PenumbraRenderTest PRIVATE HPL1 OALWrapper)

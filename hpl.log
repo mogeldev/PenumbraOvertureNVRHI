@@ -1,0 +1,236 @@
+-------- THE HPL ENGINE LOG ------------
+
+ Render backend: OpenGL
+Creating Engine Modules
+--------------------------------------------------------
+ Creating graphics module
+ Creating system module
+ Creating resource module
+ Creating input module
+ Creating sound module
+ Creating physics module
+ Creating ai module
+ Creating gui module
+ Creating haptic module
+ Creating scene module
+--------------------------------------------------------
+
+Initializing Resources Module
+--------------------------------------------------------
+ Creating resource managers
+ Misc Creation
+--------------------------------------------------------
+
+Initializing Graphics Module
+--------------------------------------------------------
+ Init low level graphics
+ Setting video mode: 800 x 600 - 32 bpp
+ Effective SDL3 window size: 800x600; drawable: 800x600 (requested: 800x600)
+ Init Glee...OK
+ Setting up OpenGL
+  Max texture image units: 32
+  Max texture coord units: 8
+  Two sided stencil: 1
+  Vertex Buffer Object: 1
+  Anisotropic filtering: 1
+  Max Anisotropic degree: 16
+  Multisampling: 1
+  Vertex Program: 1
+  Fragment Program: 1
+  NV Register Combiners: 0
+  NV Register Combiners Stages: 1098907648
+  ATI Fragment Shader: 0
+ Creating graphic systems
+  Creating Renderer2D
+  Renderer2D created
+  Creating Renderer3D
+   Load Renderer3D gpu programs:
+    Extrude
+GLSL stage loaded: ShadowExtrude_vp.cg -> core/programs/ShadowExtrude_vp.vert
+GLSL stage loaded: ShadowExtrude_fp.cg -> core/programs/ShadowExtrude_fp.frag
+    Diffuse Vertex
+GLSL stage loaded: Diffuse_Color_vp.cg -> core/programs/Diffuse_Color_vp.vert
+    Diffuse Fragment
+GLSL stage loaded: Diffuse_Color_fp.cg -> core/programs/Diffuse_Color_fp.frag
+    Fog
+GLSL stage loaded: Fog_Solid_vp.cg -> core/programs/Fog_Solid_vp.vert
+GLSL stage loaded: Fog_Solid_fp.cg -> core/programs/Fog_Solid_fp.frag
+   Creating fog textures: Solid Additive Alpha 
+GLSL stage loaded: refract_vp.cg -> core/programs/refract_vp.vert
+GLSL stage loaded: refract_fp.cg -> core/programs/refract_fp.frag
+GLSL stage loaded: refract_special_fp.cg -> core/programs/refract_special_fp.frag
+   init sky box
+  Renderer3D created
+ Creating screen buffers size 800.000000 : 600.000000
+ Creating programs
+GLSL stage loaded: PostEffect_Blur_vp.cg -> core/programs/PostEffect_Blur_vp.vert
+GLSL stage loaded: PostEffect_Blur_Rect_fp.cg -> core/programs/PostEffect_Blur_Rect_fp.frag
+GLSL stage loaded: PostEffect_Blur_2D_fp.cg -> core/programs/PostEffect_Blur_2D_fp.frag
+GLSL stage loaded: PostEffect_Bloom_vp.cg -> core/programs/PostEffect_Bloom_vp.vert
+GLSL stage loaded: PostEffect_Bloom_fp.cg -> core/programs/PostEffect_Bloom_fp.frag
+GLSL stage loaded: PostEffect_Motion_vp.cg -> core/programs/PostEffect_Motion_vp.vert
+GLSL stage loaded: PostEffect_Motion_fp.cg -> core/programs/PostEffect_Motion_fp.frag
+GLSL stage loaded: PostEffect_DoF_vp.cg -> core/programs/PostEffect_DoF_vp.vert
+GLSL stage loaded: PostEffect_DoF_fp.cg -> core/programs/PostEffect_DoF_fp.frag
+  RendererPostEffects created
+ Adding engine materials
+--------------------------------------------------------
+
+Initializing Sound Module
+--------------------------------------------------------
+ Initializing OpenAL.
+  Trying to open audio device... Success!
+  Device name: OpenAL Soft
+  Number of mono sources: 32
+  Vendor name: OpenAL Community
+  Renderer: OpenAL Soft
+  OpenAL Version Supported: 1.1
+  EFX: 0
+  Output Devices: 
+    No Output
+--------------------------------------------------------
+
+Initializing Game Module
+--------------------------------------------------------
+ Adding engine updates
+ Initializing script functions
+--------------------------------------------------------
+
+User Initialization
+--------------------------------------------------------
+GLSL stage loaded: Diffuse_EnvMap_Reflect_vp.cg -> core/programs/Diffuse_EnvMap_Reflect_vp.vert
+GLSL stage loaded: Fog_Trans_vp.cg -> core/programs/Fog_Trans_vp.vert
+GLSL stage loaded: Fog_Trans_Alpha_fp.cg -> core/programs/Fog_Trans_Alpha_fp.frag
+GLSL stage loaded: Fog_Trans_Mod_fp.cg -> core/programs/Fog_Trans_Mod_fp.frag
+GLSL stage loaded: Fog_Trans_ModX2_fp.cg -> core/programs/Fog_Trans_ModX2_fp.frag
+PostEffects::Render state: active=0 bloom=0 spread=2.00 screen=800x600 blurTex=256x256
+GLSL: ignored UnBind for non-active stage 'Fog_Trans_vp.cg'; preserved active program.
+GLSL stage loaded: Fallback02_Diffuse_Light_p1_vp.cg -> core/programs/Fallback02_Diffuse_Light_p1_vp.vert
+GLSL stage loaded: Fallback02_Diffuse_Light_p2_vp.cg -> core/programs/Fallback02_Diffuse_Light_p2_vp.vert
+GLSL stage loaded: Fallback02_Diffuse_Light_Spot_p2_vp.cg -> core/programs/Fallback02_Diffuse_Light_Spot_p2_vp.vert
+GLSL stage loaded: Fallback02_Diffuse_Light_Spot_p3_vp.cg -> core/programs/Fallback02_Diffuse_Light_Spot_p3_vp.vert
+GLSL stage loaded: Diffuse_EnvMap_Reflect_vp.cg -> core/programs/Diffuse_EnvMap_Reflect_vp.vert
+GLSLGLSL stage loaded: Fallback01_Diffuse_Light_p1_vp.cg -> core/programs/Fallback01_Diffuse_Light_p1_vp.vert
+GLSL stage loaded: Fallback01_Diffuse_Light_p2_vp.cg -> core/programs/Fallback01_Diffuse_Light_p2_vp.vert
+GLSL stage loaded: Fallback01_Diffuse_Light_Spot_p2_vp.cg -> core/programs/Fallback01_Diffuse_Light_Spot_p2_vp.vert
+GLSL stage loaded: Diffuse_EnvMap_Reflect_vp.cg -> core/programs/Diffuse_EnvMap_Reflect_vp.vert
+GLSL stage loaded: Fog_Trans_vp.cg -> core/programs/Fog_Trans_vp.vert
+GLSL stage loaded: Fog_Trans_Alpha_fp.cg -> core/programs/Fog_Trans_Alpha_fp.frag
+GLSL stage loaded: Fog_Trans_Mod_fp.cg -> core/programs/Fog_Trans_Mod_fp.frag
+GLSL stage loaded: Fog_Trans_ModX2_fp.cg -> core/programs/Fog_Trans_ModX2_fp.frag
+GLSL stage loaded: DiffuseSpec_Light_vp.cg -> core/programs/DiffuseSpec_Light_vp.vert
+GLSL stage loaded: DiffuseSpec_Light_Spot_vp.cg -> core/programs/DiffuseSpec_Light_Spot_vp.vert
+GLSL stage loaded: BumpSpec_Light_fp.cg -> core/programs/BumpSpec_Light_fp.frag
+GLSL stage loaded: BumpSpec_Light_Spot_fp.cg -> core/programs/BumpSpec_Light_Spot_fp.frag
+GLSL stage loaded: Ambient_Color_fp.cg -> core/programs/Ambient_Color_fp.frag
+GLSL stage loaded: Diffuse_Light_vp.cg -> core/programs/Diffuse_Light_vp.vert
+GLSL stage loaded: Diffuse_Light_Spot_vp.cg -> core/programs/Diffuse_Light_Spot_vp.vert
+GLSL stage loaded: Diffuse_Light_fp.cg -> core/programs/Diffuse_Light_fp.frag
+GLSL stage loaded: Diffuse_Light_Spot_fp.cg -> core/programs/Diffuse_Light_Spot_fp.frag
+GLSL stage loaded: Bump_Light_fp.cg -> core/programs/Bump_Light_fp.frag
+GLSL stage loaded: Bump_Light_Spot_fp.cg -> core/programs/Bump_Light_Spot_fp.frag
+GLSL stage loaded: DiffuseSpec_Light_fp.cg -> core/programs/DiffuseSpec_Light_fp.frag
+GLSL stage loaded: DiffuseSpec_Light_Spot_fp.cg -> core/programs/DiffuseSpec_Light_Spot_fp.frag
+GLSL stage loaded: BumpColorSpec_Light_fp.cg -> core/programs/BumpColorSpec_Light_fp.frag
+GLSL stage loaded: BumpColorSpec_Light_Spot_fp.cg -> core/programs/BumpColorSpec_Light_Spot_fp.frag
+GLSL stage loaded: Diffuse_EnvMap_Reflect_vp.cg -> core/programs/Diffuse_EnvMap_Reflect_vp.vert
+GLSL stage loaded: Fog_Trans_vp.cg -> core/programs/Fog_Trans_vp.vert
+GLSL stage loaded: Fog_Trans_Alpha_fp.cg -> core/programs/Fog_Trans_Alpha_fp.frag
+GLSL stage loaded: Fog_Trans_Mod_fp.cg -> core/programs/Fog_Trans_Mod_fp.frag
+GLSL stage loaded: Fog_Trans_ModX2_fp.cg -> core/programs/Fog_Trans_ModX2_fp.frag
+GLSL ambient pass input: global=(0.180, 0.180, 0.220), sector=none, final=(0.180, 0.180, 0.220)
+GLSL stage loaded: DiffuseSpec_Light_vp.cg -> core/programs/DiffuseSpec_Light_vp.vert
+GLSL stage loaded: DiffuseSpec_Light_Spot_vp.cg -> core/programs/DiffuseSpec_Light_Spot_vp.vert
+GLSL stage loaded: BumpSpec_Light_fp.cg -> core/programs/BumpSpec_Light_fp.frag
+GLSL stage loaded: BumpSpec_Light_Spot_fp.cg -> core/programs/BumpSpec_Light_Spot_fp.frag
+GLSL stage loaded: Diffuse_Light_vp.cg -> core/programs/Diffuse_Light_vp.vert
+GLSL stage loaded: Diffuse_Light_Spot_vp.cg -> core/programs/Diffuse_Light_Spot_vp.vert
+GLSL stage loaded: Diffuse_Light_fp.cg -> core/programs/Diffuse_Light_fp.frag
+GLSL stage loaded: Diffuse_Light_Spot_fp.cg -> core/programs/Diffuse_Light_Spot_fp.frag
+GLSL stage loaded: Bump_Light_fp.cg -> core/programs/Bump_Light_fp.frag
+GLSL stage loaded: Bump_Light_Spot_fp.cg -> core/programs/Bump_Light_Spot_fp.frag
+GLSL stage loaded: DiffuseSpec_Light_fp.cg -> core/programs/DiffuseSpec_Light_fp.frag
+GLSL stage loaded: DiffuseSpec_Light_Spot_fp.cg -> core/programs/DiffuseSpec_Light_Spot_fp.frag
+GLSL stage loaded: BumpColorSpec_Light_fp.cg -> core/programs/BumpColorSpec_Light_fp.frag
+GLSL stage loaded: BumpColorSpec_Light_Spot_fp.cg -> core/programs/BumpColorSpec_Light_Spot_fp.frag
+GLSL stage loaded: Diffuse_EnvMap_Reflect_vp.cg -> core/programs/Diffuse_EnvMap_Reflect_vp.vert
+GLSL stage loaded: Fog_Trans_vp.cg -> core/programs/Fog_Trans_vp.vert
+GLSL stage loaded: Fog_Trans_Alpha_fp.cg -> core/programs/Fog_Trans_Alpha_fp.frag
+GLSL stage loaded: Fog_Trans_Mod_fp.cg -> core/programs/Fog_Trans_Mod_fp.frag
+GLSL stage loaded: Water_Fog_vp.cg -> core/programs/Water_Fog_vp.vert
+GLSL stage loaded: refract_water_vp.cg -> core/programs/refract_water_vp.vert
+GLSL stage loaded: refract_water_fp.cg -> core/programs/refract_water_fp.frag
+GLSL stage loaded: Water_Diffuse_vp.cg -> core/programs/Water_Diffuse_vp.vert
+--------------------------------------------------------
+
+Exiting Gui Module
+--------------------------------------------------------
+--------------------------------------------------------
+
+Exiting Scene Module
+--------------------------------------------------------
+--------------------------------------------------------
+
+Exiting Input Module
+--------------------------------------------------------
+--------------------------------------------------------
+
+Exiting Sound Module
+--------------------------------------------------------
+--------------------------------------------------------
+
+Exiting Graphics Module
+--------------------------------------------------------
+--------------------------------------------------------
+
+Exiting Resources Module
+--------------------------------------------------------
+ Done with tilesets
+ Done with fonts
+ Done with scripts
+ Done with particles
+ Done with sounds
+ Done with meshes
+ Done with materials
+ Done with Gpu programs
+ Done with images
+ Destroyed all textures
+ Done with sound entities
+ Done with animations
+ All resources deleted
+--------------------------------------------------------
+
+Exiting Physics Module
+--------------------------------------------------------
+--------------------------------------------------------
+
+Exiting System Module
+--------------------------------------------------------
+--------------------------------------------------------
+
+ Deleting game setup provided by user
+- Deleting lowlevel stuff.
+  Physics
+  Sound
+  Input
+  Resources
+  System
+  Graphics
+  Haptic
+HPL Exit was successful!
+------------
+
+Exiting System Module
+--------------------------------------------------------
+--------------------------------------------------------
+
+ Deleting game setup provided by user
+- Deleting lowlevel stuff.
+  Physics
+  Sound
+  Input
+  Resources
+  System
+  Graphics
+  Haptic
+HPL Exit was successful!

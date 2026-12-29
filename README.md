@@ -81,6 +81,7 @@ flowchart TB
 A second render backend based on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI) is built next to the OpenGL one. It is new and OpenGL stays the default. It needs a GPU with Vulkan 1.3, otherwise the game falls back to OpenGL.
 
 - **Turn it on:** set `RenderBackend="Vulkan"` in the `Graphics` section of `settings.cfg`, or start the game with the environment variable `PENUMBRA_RENDER_BACKEND=Vulkan`. The log shows which backend is used.
+- **Build it:** `nvrhi` is a young `vcpkg` port. If the configure step can not find it, update your `vcpkg` checkout (`git pull`, then run the bootstrap script) or configure with `-DPENUMBRA_WITH_VULKAN=OFF`.
 - **Find errors:** `PENUMBRA_VULKAN_VALIDATION=1` turns on the Vulkan validation layer, if it is installed. Its messages are written to the log.
 - **Shaders:** both backends use the stages in `core/programs/`. The build translates them to SPIR-V and puts them in the executable, so changes to them need a new build.
 - **Compare the backends:** configure with `-DPENUMBRA_BUILD_RENDER_TEST=ON`. `PenumbraRenderTest` draws the same scenes with both backends, no game data is needed:
@@ -88,6 +89,8 @@ A second render backend based on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI) is
   mkdir gl vk
   PenumbraRenderTest opengl core gl
   PenumbraRenderTest vulkan core vk
+  PenumbraRenderTest world opengl core gl
+  PenumbraRenderTest world vulkan core vk
   PenumbraRenderTest compare gl vk
   ```
 

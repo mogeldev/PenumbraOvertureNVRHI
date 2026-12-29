@@ -8,7 +8,7 @@ layout(std140, set = 0, binding = 259) uniform hplFragmentState
 	// Texture environment per unit, indexed by eTextureParam
 	ivec4 textureEnv[16];
 	vec4 textureEnvColor[4];
-	// 0: off, 1: 2D, 2: 1D, 3: rectangle, 4: cube map
+	// 0: off, 1: 2D, 2: 1D, 3: rectangle, 4: cube map, 5: 3D
 	ivec4 unitType;
 	// x: eAlphaTestFunc
 	ivec4 alphaFunc;
