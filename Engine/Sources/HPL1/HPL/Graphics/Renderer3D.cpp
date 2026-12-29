@@ -942,6 +942,8 @@ namespace hpl {
 		}
 
 		mRenderSettings.mpVtxBuffer = pPrevBuffer;
+		// The queries have set their own matrices, static objects must load theirs again.
+		mRenderSettings.mbMatrixWasNULL = false;
 
 		//mpLowLevelGraphics->FlushRendering();
 
