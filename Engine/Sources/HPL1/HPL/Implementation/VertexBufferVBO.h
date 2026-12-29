@@ -19,12 +19,12 @@
 #ifndef HPL_VERTEXBUFFER_VBO_H
 #define HPL_VERTEXBUFFER_VBO_H
 
-#include "Graphics/VertexBuffer.h"
+#include "Implementation/VertexBufferData.h"
 
 
 namespace hpl {
 
-	class cVertexBufferVBO : public iVertexBuffer
+	class cVertexBufferVBO : public iVertexBufferData
 	{
 	public:
 		cVertexBufferVBO(iLowLevelGraphics* apLowLevelGraphics,tVertexFlag aFlags,
@@ -32,16 +32,7 @@ namespace hpl {
 			int alReserveVtxSize,int alReserveIdxSize);
 		~cVertexBufferVBO();
 
-		void AddVertex(tVertexFlag aType,const cVector3f& avVtx);
-		void AddColor(tVertexFlag aType,const cColor& aColor);
-		void AddIndex(unsigned int alIndex);
-
-		bool Compile(tVertexCompileFlag aFlags);
 		void UpdateData(tVertexFlag aTypes, bool abIndices);
-
-		void CreateShadowDouble(bool abUpdateData);
-
-		void Transform(const cMatrixf &mtxTransform);
 
 		void Draw(eVertexBufferDrawType aDrawType = eVertexBufferDrawType_LastEnum);
 		void DrawIndices(unsigned int *apIndices, int alCount,
@@ -50,24 +41,10 @@ namespace hpl {
 		void Bind();
 		void UnBind();
 
-		iVertexBuffer* CreateCopy(eVertexBufferUsageType aUsageType);
-
-		cBoundingVolume CreateBoundingVolume();
-
-		int GetVertexNum();
-		int GetIndexNum();
-
-		float* GetArray(tVertexFlag aType);
-		unsigned int* GetIndices();
-
-		void ResizeArray(tVertexFlag aType, int alSize);
-		void ResizeIndices(int alSize);
-
-		//For debugging purposes
-		cVector3f GetVector3(tVertexFlag aType, unsigned alIdx);
-		cVector3f GetVector4(tVertexFlag aType, unsigned alIdx);
-		cColor GetColor(tVertexFlag aType, unsigned alIdx);
-		unsigned int GetIndex(tVertexFlag aType, unsigned alIdx);
+	protected:
+		void CreateGpuData();
+		iVertexBufferData* CreateEmptyCopy(eVertexBufferUsageType aUsageType,
+											int alReserveVtxSize, int alReserveIdxSize);
 
 	private:
 		int GetElementNum(tVertexFlag aFlag);
@@ -76,15 +53,7 @@ namespace hpl {
 
 		unsigned int mlElementHandle;
 
-		tFloatVec mvVertexArray[klNumOfVertexFlags];
-
 		unsigned int mvArrayHandle[klNumOfVertexFlags];
-
-		tUIntVec mvIndexArray;
-
-		bool mbHasShadowDouble;
-
-		bool mbCompiled;
 	};
 
 };

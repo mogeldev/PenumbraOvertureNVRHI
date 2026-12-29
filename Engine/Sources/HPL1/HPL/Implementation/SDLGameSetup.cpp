@@ -24,6 +24,9 @@
 #include "Implementation/KeyboardSDL.h"
 #include "Implementation/MouseSDL.h"
 #include "Implementation/LowLevelGraphicsSDL.h"
+#ifdef PENUMBRA_WITH_VULKAN
+#include "Implementation/NVRHI/CreateGraphicsNVRHI.h"
+#endif
 #include "Implementation/LowLevelResourcesSDL.h"
 #include "Implementation/LowLevelSystemSDL.h"
 #include "Implementation/LowLevelInputSDL.h"
@@ -44,7 +47,30 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cSDLGameSetup::cSDLGameSetup()
+	static iLowLevelGraphicsWindowSDL* CreateLowLevelGraphics(eRenderBackend aBackend)
+	{
+		if(aBackend == eRenderBackend_Vulkan)
+		{
+#ifdef PENUMBRA_WITH_VULKAN
+			iLowLevelGraphicsWindowSDL *pGraphics = CreateGraphicsNVRHI();
+			if(pGraphics)
+			{
+				Log(" Render backend: Vulkan\n");
+				return pGraphics;
+			}
+			Warning("Vulkan does not work on this system, using OpenGL instead\n");
+#else
+			Warning("This version was built without Vulkan, using OpenGL instead\n");
+#endif
+		}
+
+		Log(" Render backend: OpenGL\n");
+		return hplNew( cLowLevelGraphicsSDL,() );
+	}
+
+	//-----------------------------------------------------------------------
+
+	cSDLGameSetup::cSDLGameSetup(eRenderBackend aBackend)
 	{
 		if (!SDL_Init(SDL_INIT_VIDEO)) {
 			FatalError("Error Initializing Display: %s",SDL_GetError());
@@ -55,7 +81,7 @@ namespace hpl {
 		}
 
 		mpLowLevelSystem = hplNew( cLowLevelSystemSDL, () );
-		iLowLevelGraphicsWindowSDL *pGraphicsSDL = hplNew( cLowLevelGraphicsSDL,() );
+		iLowLevelGraphicsWindowSDL *pGraphicsSDL = CreateLowLevelGraphics(aBackend);
 		mpLowLevelGraphics = pGraphicsSDL;
 		mpLowLevelInput = hplNew( cLowLevelInputSDL,(mpLowLevelGraphics) );
 		mpLowLevelResources = hplNew( cLowLevelResourcesSDL,(pGraphicsSDL) );

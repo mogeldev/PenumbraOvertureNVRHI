@@ -30,10 +30,20 @@
 
 namespace hpl {
 
+	enum eRenderBackend
+	{
+		eRenderBackend_OpenGL,
+		eRenderBackend_Vulkan,
+		eRenderBackend_LastEnum
+	};
+
 	class cSDLGameSetup : public iLowLevelGameSetup
 	{
 	public:
-		cSDLGameSetup();
+		/**
+		 * \param aBackend OpenGL is used instead if the wanted backend does not work on this system.
+		 */
+		cSDLGameSetup(eRenderBackend aBackend = eRenderBackend_OpenGL);
 		~cSDLGameSetup();
 
 		cInput* CreateInput(cGraphics* apGraphics);

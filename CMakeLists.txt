@@ -101,6 +101,12 @@ if(NOT DEFINED VCPKG_OVERLAY_TRIPLETS)
         "Overlay vcpkg triplets for cross-platform compatibility")
 endif()
 
+option(PENUMBRA_WITH_VULKAN "Build the Vulkan render backend (NVRHI) next to the OpenGL one" ON)
+if(PENUMBRA_WITH_VULKAN)
+    # Dependencies of the backend, see vcpkg.json. Has to be set before project().
+    list(APPEND VCPKG_MANIFEST_FEATURES "vulkan")
+endif()
+
 project(NakedPenumbra
     VERSION 1.0.0
     DESCRIPTION "Penumbra: Overture HPL1 SDL3 / GLSL port"
@@ -314,6 +320,11 @@ else()
     list(FILTER PENUMBRA_HPL_SOURCES EXCLUDE REGEX "Platform/win32\\.cpp$")
 endif()
 
+# The Vulkan backend is a target of its own.
+set(PENUMBRA_VULKAN_SOURCES ${PENUMBRA_HPL_SOURCES})
+list(FILTER PENUMBRA_VULKAN_SOURCES INCLUDE REGEX "Implementation/NVRHI/")
+list(FILTER PENUMBRA_HPL_SOURCES EXCLUDE REGEX "Implementation/NVRHI/")
+
 file(GLOB_RECURSE PENUMBRA_OAL_SOURCES CONFIGURE_DEPENDS
     "${PENUMBRA_OAL_ROOT}/*.cpp" "${PENUMBRA_OAL_ROOT}/*.c")
 file(GLOB_RECURSE PENUMBRA_GAME_SOURCES CONFIGURE_DEPENDS
@@ -387,6 +398,50 @@ target_link_libraries(HPL1
         Penumbra::Ogg
         Penumbra::Vorbis
         Penumbra::VorbisFile)
+
+if(PENUMBRA_WITH_VULKAN)
+    find_package(VulkanHeaders CONFIG REQUIRED)
+    find_package(nvrhi CONFIG REQUIRED)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PenumbraVulkanShaders.cmake")
+    penumbra_add_vulkan_shaders(_penumbra_vulkan_shaders)
+
+    # NVRHI needs C++17. Only this part is compiled with it, the rest of the
+    # engine stays on C++14.
+    add_library(HPL1Vulkan OBJECT ${PENUMBRA_VULKAN_SOURCES} ${_penumbra_vulkan_shaders})
+    set_target_properties(HPL1Vulkan PROPERTIES CXX_STANDARD 17)
+    target_compile_features(HPL1Vulkan PRIVATE cxx_std_17)
+    target_compile_definitions(HPL1Vulkan PRIVATE
+        _CRT_SECURE_NO_WARNINGS _SCL_SECURE_NO_WARNINGS NOMINMAX)
+    if(WIN32)
+        target_compile_definitions(HPL1Vulkan PRIVATE WIN32)
+    endif()
+    target_include_directories(HPL1Vulkan PRIVATE
+        "${PENUMBRA_HPL_ROOT}"
+        "${PENUMBRA_SOURCES_ROOT}/HPL1"
+        "${CMAKE_BINARY_DIR}/vulkan-shaders")
+    # The order matters for static libraries, nvrhi_vk uses nvrhi.
+    target_link_libraries(HPL1Vulkan PRIVATE
+        nvrhi_vk nvrhi Vulkan::Headers ${PENUMBRA_SDL_TARGET} ${PENUMBRA_SDL_TTF_TARGET})
+
+    target_sources(HPL1 PRIVATE $<TARGET_OBJECTS:HPL1Vulkan>)
+    target_compile_definitions(HPL1 PUBLIC PENUMBRA_WITH_VULKAN=1)
+    target_link_libraries(HPL1 PUBLIC nvrhi_vk nvrhi ${CMAKE_DL_LIBS})
+endif()
+
+option(PENUMBRA_BUILD_RENDER_TEST
+    "Build PenumbraRenderTest, which compares the pictures of the render backends" OFF)
+if(PENUMBRA_BUILD_RENDER_TEST)
+    add_executable(PenumbraRenderTest tools/render-test/RenderTest.cpp)
+    target_include_directories(PenumbraRenderTest PRIVATE
+        "${PENUMBRA_HPL_ROOT}" "${PENUMBRA_SOURCES_ROOT}/HPL1")
+    target_link_libraries(PenumbraRenderTest PRIVATE HPL1 OALWrapper)
+    if(WIN32)
+        target_compile_definitions(PenumbraRenderTest PRIVATE WIN32 _CRT_SECURE_NO_WARNINGS)
+        target_link_libraries(PenumbraRenderTest PRIVATE winmm user32 gdi32 shell32 advapi32)
+    else()
+        target_link_libraries(PenumbraRenderTest PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    endif()
+endif()
 
 if(WIN32)
     set(_penumbra_win32_resources "")
@@ -579,10 +634,16 @@ source_group(TREE "${PENUMBRA_OAL_ROOT}" PREFIX "OALWrapper" FILES ${PENUMBRA_OA
 source_group(TREE "${PENUMBRA_GAME_ROOT}" PREFIX "PenumbraOverture" FILES ${PENUMBRA_GAME_SOURCES})
 
 list(LENGTH PENUMBRA_HPL_SOURCES _penumbra_hpl_source_count)
+list(LENGTH PENUMBRA_VULKAN_SOURCES _penumbra_vulkan_source_count)
 list(LENGTH PENUMBRA_OAL_SOURCES _penumbra_oal_source_count)
 list(LENGTH PENUMBRA_GAME_SOURCES _penumbra_game_source_count)
 message(STATUS "Penumbra vcpkg root: ${PENUMBRA_VCPKG_ROOT}")
 message(STATUS "Penumbra vcpkg triplet: ${VCPKG_TARGET_TRIPLET}")
 message(STATUS "HPL1 source files: ${_penumbra_hpl_source_count}")
+if(PENUMBRA_WITH_VULKAN)
+    message(STATUS "Vulkan backend source files: ${_penumbra_vulkan_source_count}")
+else()
+    message(STATUS "Vulkan backend: off")
+endif()
 message(STATUS "OALWrapper source files: ${_penumbra_oal_source_count}")
 message(STATUS "Game source files: ${_penumbra_game_source_count}")

@@ -31,5 +31,28 @@
     "libvorbis",
     "libtheora",
     "zlib"
-  ]
+  ],
+  "features": {
+    "vulkan": {
+      "description": "Vulkan render backend",
+      "dependencies": [
+        "nvrhi",
+        "vulkan-headers",
+        {
+          "name": "glslang",
+          "host": true,
+          "features": [
+            "tools"
+          ]
+        },
+        {
+          "name": "sdl3",
+          "default-features": false,
+          "features": [
+            "vulkan"
+          ]
+        }
+      ]
+    }
+  }
 }

@@ -1,0 +1,173 @@
+/*
+ * Copyright (C) 2006-2010 - Frictional Games
+ *
+ * This file is part of HPL1 Engine.
+ *
+ * HPL1 Engine is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * HPL1 Engine is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with HPL1 Engine.  If not, see <http://www.gnu.org/licenses/>.
+ */
+#ifndef HPL_VULKAN_CONTEXT_H
+#define HPL_VULKAN_CONTEXT_H
+
+#ifndef VK_NO_PROTOTYPES
+#define VK_NO_PROTOTYPES
+#endif
+#include <vulkan/vulkan.h>
+#include <nvrhi/nvrhi.h>
+#include <nvrhi/vulkan.h>
+
+#include <SDL3/SDL.h>
+
+#include <string>
+#include <vector>
+
+namespace hpl {
+
+	// All Vulkan functions this backend calls directly, NVRHI loads its own.
+	#define HPL_VULKAN_GLOBAL_FUNCTIONS(F) \
+		F(vkCreateInstance) F(vkEnumerateInstanceVersion) F(vkEnumerateInstanceLayerProperties) \
+		F(vkEnumerateInstanceExtensionProperties)
+
+	#define HPL_VULKAN_INSTANCE_FUNCTIONS(F) \
+		F(vkDestroyInstance) F(vkEnumeratePhysicalDevices) F(vkGetPhysicalDeviceProperties) \
+		F(vkGetPhysicalDeviceFeatures2) F(vkGetPhysicalDeviceQueueFamilyProperties) \
+		F(vkGetPhysicalDeviceFormatProperties) F(vkEnumerateDeviceExtensionProperties) \
+		F(vkCreateDevice) F(vkGetDeviceProcAddr) F(vkDestroySurfaceKHR) \
+		F(vkGetPhysicalDeviceSurfaceSupportKHR) F(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
+		F(vkGetPhysicalDeviceSurfaceFormatsKHR) F(vkGetPhysicalDeviceSurfacePresentModesKHR)
+
+	#define HPL_VULKAN_DEVICE_FUNCTIONS(F) \
+		F(vkDestroyDevice) F(vkGetDeviceQueue) F(vkDeviceWaitIdle) F(vkCreateSwapchainKHR) \
+		F(vkDestroySwapchainKHR) F(vkGetSwapchainImagesKHR) F(vkAcquireNextImageKHR) \
+		F(vkQueuePresentKHR) F(vkCreateSemaphore) F(vkDestroySemaphore) F(vkWaitSemaphores) \
+		F(vkCreateQueryPool) F(vkDestroyQueryPool) F(vkCmdResetQueryPool) F(vkCmdBeginQuery) \
+		F(vkCmdEndQuery) F(vkGetQueryPoolResults) F(vkCmdClearAttachments)
+
+	/**
+	 * What NVRHI expects from the application: the Vulkan instance, the device
+	 * and the swapchain.
+	 */
+	class cVulkanContext : private nvrhi::IMessageCallback
+	{
+	public:
+		cVulkanContext();
+		~cVulkanContext();
+
+		/**
+		 * Checks if there is a GPU that can run this backend. Needs no window.
+		 */
+		static bool IsSupported();
+
+		/**
+		 * \param apWindow must have been created with SDL_WINDOW_VULKAN
+		 */
+		bool Init(SDL_Window *apWindow, bool abVsync);
+		void Destroy();
+
+		/** The size of the window changed, use a new swapchain for the next frame. */
+		void InvalidateSwapchain(){ mbSwapchainOutdated = true; }
+		void SetVsync(bool abX);
+
+		/**
+		 * Get the framebuffer of the next swapchain image. The commands that are
+		 * submitted next wait for it.
+		 * \return NULL if nothing can be shown now, for example when minimized.
+		 */
+		nvrhi::IFramebuffer* BeginPresent();
+		/** Call before the last submit of the frame. */
+		void SignalPresent();
+		/**
+		 * Shows the image.
+		 * \param alSubmission The id of the submission that rendered to it.
+		 */
+		void EndPresent(uint64_t alSubmission);
+
+		/** Wait until the submitted work with this id is done. */
+		void WaitForSubmission(uint64_t alId);
+		bool IsSubmissionDone(uint64_t alId);
+		void WaitIdle();
+
+		nvrhi::IDevice* GetDevice(){ return mpDevice; }
+		nvrhi::Format GetDepthFormat() const { return mDepthFormat; }
+		int GetMaxSamples(int alWanted) const;
+		float GetMaxAnisotropy() const { return mProperties.limits.maxSamplerAnisotropy; }
+		int GetErrorCount() const { return mlErrorCount; }
+
+		VkDevice GetVkDevice() const { return mVkDevice; }
+
+		#define HPL_VULKAN_DECLARE(name) PFN_##name name = nullptr;
+		HPL_VULKAN_GLOBAL_FUNCTIONS(HPL_VULKAN_DECLARE)
+		HPL_VULKAN_INSTANCE_FUNCTIONS(HPL_VULKAN_DECLARE)
+		HPL_VULKAN_DEVICE_FUNCTIONS(HPL_VULKAN_DECLARE)
+		#undef HPL_VULKAN_DECLARE
+
+	private:
+		void message(nvrhi::MessageSeverity aSeverity, const char* apText) override;
+		static VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT aSeverity,
+							VkDebugUtilsMessageTypeFlagsEXT aTypes,
+							const VkDebugUtilsMessengerCallbackDataEXT *apData, void *apUserData);
+
+		bool CreateInstance();
+		bool PickPhysicalDevice(bool abLogReasons);
+		bool CheckPhysicalDevice(VkPhysicalDevice aDevice, std::string &asReason);
+		bool CreateDevice();
+		bool CreateSwapchain();
+		bool RecreateSwapchain();
+		void DestroySwapchain();
+
+		bool mbValidation;
+		int mlErrorCount;
+		bool mbLibraryLoaded;
+
+		SDL_Window *mpWindow;
+
+		VkInstance mInstance;
+		VkDebugUtilsMessengerEXT mDebugMessenger;
+		VkSurfaceKHR mSurface;
+		VkPhysicalDevice mPhysicalDevice;
+		VkPhysicalDeviceProperties mProperties;
+		uint32_t mlQueueFamily;
+		VkDevice mVkDevice;
+		VkQueue mQueue;
+
+		std::vector<const char*> mvInstanceExtensions;
+		std::vector<const char*> mvDeviceExtensions;
+
+		nvrhi::vulkan::DeviceHandle mpVulkanDevice;
+		nvrhi::DeviceHandle mpDevice;
+		nvrhi::Format mDepthFormat;
+
+		struct cSwapchainImage
+		{
+			nvrhi::TextureHandle mpTexture;
+			nvrhi::FramebufferHandle mpFramebuffer;
+			VkSemaphore mRenderDone;
+		};
+
+		struct cAcquire
+		{
+			VkSemaphore mSemaphore;
+			uint64_t mlSubmission;
+		};
+
+		bool mbVsync;
+		VkSwapchainKHR mSwapchain;
+		std::vector<cSwapchainImage> mvImages;
+		std::vector<cAcquire> mvAcquires;
+		size_t mlNextAcquire;
+		uint32_t mlCurrentImage;
+		bool mbSwapchainOutdated;
+	};
+
+};
+#endif // HPL_VULKAN_CONTEXT_H

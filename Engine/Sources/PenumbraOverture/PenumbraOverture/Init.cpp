@@ -450,7 +450,13 @@ bool cInit::Init(tString asCommandLine)
 
 	iLowLevelGameSetup *pSetUp = NULL;
 
-	pSetUp = hplNew( cSDLGameSetup, () );
+	// OpenGL is the default as long as the Vulkan backend is new.
+	tString sRenderBackend = mpConfig->GetString("Graphics","RenderBackend","OpenGL");
+	const char *pRenderBackendEnv = getenv("PENUMBRA_RENDER_BACKEND");
+	if(pRenderBackendEnv && pRenderBackendEnv[0] != '\0') sRenderBackend = pRenderBackendEnv;
+	const bool bUseVulkan = cString::ToLowerCase(sRenderBackend) == "vulkan";
+
+	pSetUp = hplNew( cSDLGameSetup, (bUseVulkan ? eRenderBackend_Vulkan : eRenderBackend_OpenGL) );
 	mpGame = hplNew( cGame, ( pSetUp,Vars) );
     
 #ifdef  TIMELIMIT
@@ -866,6 +872,8 @@ void cInit::Exit()
 
 	mpConfig->SetFloat("Graphics","Gamma",mpGame->GetGraphics()->GetLowLevel()->GetGammaCorrection());
 
+	// Write the setting even if it was never changed, so that it is easy to find.
+	mpConfig->SetString("Graphics","RenderBackend",mpConfig->GetString("Graphics","RenderBackend","OpenGL"));
 	mpConfig->SetInt("Graphics","FSAA",mlFSAA);
 	mpConfig->SetBool("Graphics","PostEffects",mbPostEffects);
 	mpConfig->SetInt("Graphics","ShaderQuality",iMaterial::GetQuality());

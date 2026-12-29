@@ -41,6 +41,7 @@ flowchart TB
         direction LR
         SDL["SDL3 / SDL3_image / SDL3_ttf<br/>Windowing, Input, Gamepad, Surfaces"]
         GL["OpenGL 2.1<br/>GLSL 1.20"]
+        VK["NVRHI / Vulkan 1.3<br/>(new, optional)"]
         AL["OALWrapper + OpenAL Soft<br/>3D Spatial Audio (WASAPI / PulseAudio / ALSA)"]
         NP["NewtonPenumbra (64-bit C++14)<br/>GJK/EPA, BVH, Sequential-Impulse Solver, CCD"]
         AS["AngelScript 2.39 + Ogg/Vorbis/Theora<br/>Level Scripting &amp; Media"]
@@ -49,6 +50,7 @@ flowchart TB
     Game --> HPL
     HPL --> SDL
     HPL --> GL
+    HPL --> VK
     HPL --> AL
     HPL --> NP
     HPL --> AS
@@ -71,6 +73,23 @@ flowchart TB
 |---|---|---|---|---|
 | **Windows** | `x64` | OpenGL 2.1 (GLSL 1.20) | Portable folder + DLLs | `PenumbraOverture-windows-x64.zip` |
 | **Linux** | `x86_64` | OpenGL 2.1 (GLSL 1.20) | Portable `.AppImage` | `PenumbraOverture-linux-x86_64.AppImage` |
+
+---
+
+## Vulkan Backend
+
+A second render backend based on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI) is built next to the OpenGL one. It is new and OpenGL stays the default. It needs a GPU with Vulkan 1.3, otherwise the game falls back to OpenGL.
+
+- **Turn it on:** set `RenderBackend="Vulkan"` in the `Graphics` section of `settings.cfg`, or start the game with the environment variable `PENUMBRA_RENDER_BACKEND=Vulkan`. The log shows which backend is used.
+- **Find errors:** `PENUMBRA_VULKAN_VALIDATION=1` turns on the Vulkan validation layer, if it is installed. Its messages are written to the log.
+- **Shaders:** both backends use the stages in `core/programs/`. The build translates them to SPIR-V and puts them in the executable, so changes to them need a new build.
+- **Compare the backends:** configure with `-DPENUMBRA_BUILD_RENDER_TEST=ON`. `PenumbraRenderTest` draws the same scenes with both backends, no game data is needed:
+  ```bash
+  mkdir gl vk
+  PenumbraRenderTest opengl core gl
+  PenumbraRenderTest vulkan core vk
+  PenumbraRenderTest compare gl vk
+  ```
 
 ---
 
@@ -155,8 +174,12 @@ Controller bindings work alongside keyboard and mouse without overwriting them, 
 | `PENUMBRA_COPY_GAME_DATA` | `ON` | Stage commercial game data from `PENUMBRA_GAME_DATA_DIR` when present |
 | `PENUMBRA_COPY_CORE_ASSETS` | `ON` | Copy translated GLSL `core/` shaders beside the binary |
 | `PENUMBRA_USE_SOURCE_NEWTON_PENUMBRA` | `ON` | Build and link the native 64-bit `NewtonPenumbra` static library |
+| `PENUMBRA_WITH_VULKAN` | `ON` | Build the Vulkan render backend (needs `nvrhi`, `vulkan-headers` and `glslang`, all from `vcpkg`) |
+| `PENUMBRA_BUILD_RENDER_TEST` | `OFF` | Build `PenumbraRenderTest`, which compares the pictures of both backends |
 | `PENUMBRA_AUTO_VCPKG` | `ON` | Automatically clone and bootstrap `vcpkg` if no installation is found |
 | `NEWTONPENUMBRA_TRACE=1` | unset | Write per-stage physics timings to `NewtonPenumbra.trace.log` |
+| `PENUMBRA_RENDER_BACKEND` | unset | `OpenGL` or `Vulkan`, overrides the setting |
+| `PENUMBRA_VULKAN_VALIDATION=1` | unset | Use the Vulkan validation layer and log its messages |
 | `PENUMBRA_STARTUP_TRACE=1` | unset | Write loading-stage timestamps to `PenumbraStartup.trace.log` |
 
 ---

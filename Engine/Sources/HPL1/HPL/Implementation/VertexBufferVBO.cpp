@@ -38,33 +38,12 @@ namespace hpl {
 	cVertexBufferVBO::cVertexBufferVBO(iLowLevelGraphics* apLowLevelGraphics,tVertexFlag aFlags,
 		eVertexBufferDrawType aDrawType,eVertexBufferUsageType aUsageType,
 		int alReserveVtxSize,int alReserveIdxSize) :
-	iVertexBuffer(apLowLevelGraphics, aFlags, aDrawType,aUsageType, alReserveVtxSize, alReserveIdxSize)
+	iVertexBufferData(apLowLevelGraphics, aFlags, aDrawType,aUsageType, alReserveVtxSize, alReserveIdxSize)
 	{
-		if(alReserveVtxSize>0)
-		{
-			for(int i=0;i< klNumOfVertexFlags; i++)
-			{
-				if(aFlags & kvVertexFlags[i])
-				{
-					mvVertexArray[i].reserve(alReserveVtxSize * kvVertexElements[i]);
-				}
-
-				mvArrayHandle[i] = 0;
-			}
-		}
-
-		if(alReserveIdxSize>0)
-			mvIndexArray.reserve(alReserveIdxSize);
+		for(int i=0;i< klNumOfVertexFlags; i++)
+			mvArrayHandle[i] = 0;
 
 		mlElementHandle =0;
-
-		mbTangents = false;
-
-		mbCompiled = false;
-
-		mbHasShadowDouble = false;
-
-		mpLowLevelGraphics = apLowLevelGraphics;
 	}
 
 	cVertexBufferVBO::~cVertexBufferVBO()
@@ -91,81 +70,8 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cVertexBufferVBO::AddVertex(tVertexFlag aType,const cVector3f& avVtx)
+	void cVertexBufferVBO::CreateGpuData()
 	{
-		int idx = cMath::Log2ToInt((int)aType);
-
-		mvVertexArray[idx].push_back(avVtx.x);
-		mvVertexArray[idx].push_back(avVtx.y);
-		mvVertexArray[idx].push_back(avVtx.z);
-		if(kvVertexElements[idx]==4)
-			mvVertexArray[idx].push_back(1);
-	}
-
-	//-----------------------------------------------------------------------
-
-	void cVertexBufferVBO::AddColor(tVertexFlag aType,const cColor& aColor)
-	{
-		int idx = cMath::Log2ToInt((int)aType);
-
-		mvVertexArray[idx].push_back(aColor.r);
-		mvVertexArray[idx].push_back(aColor.g);
-		mvVertexArray[idx].push_back(aColor.b);
-		mvVertexArray[idx].push_back(aColor.a);
-	}
-
-	//-----------------------------------------------------------------------
-
-	void cVertexBufferVBO::AddIndex(unsigned int alIndex)
-	{
-		mvIndexArray.push_back(alIndex);
-	}
-
-	//-----------------------------------------------------------------------
-
-	cBoundingVolume cVertexBufferVBO::CreateBoundingVolume()
-	{
-		cBoundingVolume bv;
-
-		int lNum = cMath::Log2ToInt((int)eVertexFlag_Position);
-
-		bv.AddArrayPoints(&(mvVertexArray[lNum][0]), GetVertexNum());
-		bv.CreateFromPoints(kvVertexElements[cMath::Log2ToInt(eVertexFlag_Position)]);
-
-		return bv;
-	}
-
-	//-----------------------------------------------------------------------
-
-	bool cVertexBufferVBO::Compile(tVertexCompileFlag aFlags)
-	{
-		if(mbCompiled) return false;
-		mbCompiled = true;
-
-		//Create tangents
-		if(aFlags & eVertexCompileFlag_CreateTangents)
-		{
-			mbTangents = true;
-
-			mVertexFlags |= eVertexFlag_Texture1;
-
-			int idx = cMath::Log2ToInt((int)eVertexFlag_Texture1);
-
-			int lSize = GetVertexNum()*4;
-			mvVertexArray[idx].resize(lSize);
-
-			cMath::CreateTriTangentVectors(&(mvVertexArray[cMath::Log2ToInt((int)eVertexFlag_Texture1)][0]),
-				&mvIndexArray[0], GetIndexNum(),
-
-				&(mvVertexArray[cMath::Log2ToInt((int)eVertexFlag_Position)][0]),
-				kvVertexElements[cMath::Log2ToInt((int)eVertexFlag_Position)],
-
-				&(mvVertexArray[cMath::Log2ToInt((int)eVertexFlag_Texture0)][0]),
-				&(mvVertexArray[cMath::Log2ToInt((int)eVertexFlag_Normal)][0]),
-				GetVertexNum()
-				);
-		}
-
 		GLenum usageType = GL_STATIC_DRAW_ARB;
 		if(mUsageType== eVertexBufferUsageType_Dynamic) usageType = GL_DYNAMIC_DRAW_ARB;
 		else if(mUsageType== eVertexBufferUsageType_Stream) usageType = GL_STREAM_DRAW_ARB;
@@ -193,12 +99,16 @@ namespace hpl {
 		glBufferDataARB(GL_ELEMENT_ARRAY_BUFFER_ARB, GetIndexNum()*sizeof(unsigned int),
 														&mvIndexArray[0], usageType);
 		glBindBufferARB(GL_ELEMENT_ARRAY_BUFFER_ARB,0);
-
-		//Log("VBO compile done!\n");
-
-		return true;
 	}
 
+	//-----------------------------------------------------------------------
+
+	iVertexBufferData* cVertexBufferVBO::CreateEmptyCopy(eVertexBufferUsageType aUsageType,
+														int alReserveVtxSize, int alReserveIdxSize)
+	{
+		return hplNew( cVertexBufferVBO, (mpLowLevelGraphics, mVertexFlags,mDrawType,aUsageType,
+											alReserveVtxSize,alReserveIdxSize) );
+	}
 
 	//-----------------------------------------------------------------------
 
@@ -237,85 +147,6 @@ namespace hpl {
 				&mvIndexArray[0], usageType);
 
 			glBindBufferARB(GL_ELEMENT_ARRAY_BUFFER_ARB,0);
-		}
-	}
-
-	//-----------------------------------------------------------------------
-
-	void cVertexBufferVBO::CreateShadowDouble(bool abUpdateData)
-	{
-		int lIdx = cMath::Log2ToInt(eVertexFlag_Position);
-
-		//Set to new size.
-		int lSize = (int)mvVertexArray[lIdx].size();
-		mvVertexArray[lIdx].reserve(lSize*2);
-
-		int lCount = lSize /4;
-		for(int i=0; i< lCount; i++)
-		{
-			mvVertexArray[lIdx].push_back(mvVertexArray[lIdx][i*4+0]);
-			mvVertexArray[lIdx].push_back(mvVertexArray[lIdx][i*4+1]);
-			mvVertexArray[lIdx].push_back(mvVertexArray[lIdx][i*4+2]);
-			mvVertexArray[lIdx].push_back(0);//0);
-		}
-
-		mbHasShadowDouble = true;
-
-		if(abUpdateData)
-		{
-			UpdateData(eVertexFlag_Position, false);
-		}
-	}
-
-	//-----------------------------------------------------------------------
-
-	void cVertexBufferVBO::Transform(const cMatrixf &a_mtxTransform)
-	{
-		float *pPosArray = GetArray(eVertexFlag_Position);
-		float *pNormalArray = GetArray(eVertexFlag_Normal);
-		float *pTangentArray = NULL;
-		if(mbTangents)pTangentArray = GetArray(eVertexFlag_Texture1);
-
-		int lVtxNum = GetVertexNum();
-
-		cMatrixf mtxRot = a_mtxTransform.GetRotation();
-
-		int lVtxStride = kvVertexElements[cMath::Log2ToInt(eVertexFlag_Position)];
-
-		int lOffset = GetVertexNum()*4;
-
-		for(int i=0; i<lVtxNum; i++)
-		{
-			float* pPos = &pPosArray[i*lVtxStride];
-			float* pNorm = &pNormalArray[i*3];
-			float* pTan = NULL;
-			if(mbTangents)pTan = &pTangentArray[i*4];
-
-			cVector3f vPos = cMath::MatrixMul(a_mtxTransform, cVector3f(pPos[0],pPos[1],pPos[2]));
-			pPos[0] = vPos.x; pPos[1] = vPos.y; pPos[2] = vPos.z;
-
-			if(mbHasShadowDouble){
-				float* pExtraPos = &pPosArray[i*lVtxStride + lOffset];
-				pExtraPos[0] = vPos.x; pExtraPos[1] = vPos.y; pExtraPos[2] = vPos.z;
-			}
-
-			cVector3f vNorm = cMath::MatrixMul(mtxRot, cVector3f(pNorm[0],pNorm[1],pNorm[2]));
-			vNorm.Normalise();
-			pNorm[0] = vNorm.x; pNorm[1] = vNorm.y; pNorm[2] = vNorm.z;
-
-			if(mbTangents){
-				cVector3f vTan = cMath::MatrixMul(mtxRot, cVector3f(pTan[0],pTan[1],pTan[2]));
-				vTan.Normalise();
-				pTan[0] = vTan.x; pTan[1] = vTan.y; pTan[2] = vTan.z;
-			}
-		}
-
-		if(mbCompiled)
-		{
-			if(mbTangents)
-				UpdateData(eVertexFlag_Position | eVertexFlag_Normal | eVertexFlag_Texture1,false);
-			else
-				UpdateData(eVertexFlag_Position | eVertexFlag_Normal,false);
 		}
 	}
 
@@ -377,125 +208,6 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	float* cVertexBufferVBO::GetArray(tVertexFlag aType)
-	{
-		int idx = cMath::Log2ToInt((int)aType);
-
-		return &mvVertexArray[idx][0];
-	}
-
-	//-----------------------------------------------------------------------
-
-	unsigned int* cVertexBufferVBO::GetIndices()
-	{
-		return &mvIndexArray[0];
-	}
-
-	//-----------------------------------------------------------------------
-
-	void cVertexBufferVBO::ResizeArray(tVertexFlag aType, int alSize)
-	{
-		int idx = cMath::Log2ToInt((int)aType);
-
-		mvVertexArray[idx].resize(alSize);
-	}
-
-	//-----------------------------------------------------------------------
-
-	void cVertexBufferVBO::ResizeIndices(int alSize)
-	{
-		mvIndexArray.resize(alSize);
-	}
-
-	//-----------------------------------------------------------------------
-
-	iVertexBuffer* cVertexBufferVBO::CreateCopy(eVertexBufferUsageType aUsageType)
-	{
-		cVertexBufferVBO *pVtxBuff = hplNew( cVertexBufferVBO, (mpLowLevelGraphics,
-															mVertexFlags,mDrawType,aUsageType,
-															GetVertexNum(),GetIndexNum()));
-
-		//Copy the vertices to the new buffer.
-		for(int i=0; i < klNumOfVertexFlags; i++)
-		{
-			if(kvVertexFlags[i] & mVertexFlags)
-			{
-				int lElements = kvVertexElements[i];
-				if(mbTangents && kvVertexFlags[i] == eVertexFlag_Texture1)
-					lElements=4;
-
-				pVtxBuff->ResizeArray(kvVertexFlags[i], (int)mvVertexArray[i].size());
-
-				memcpy(pVtxBuff->GetArray(kvVertexFlags[i]),
-						&mvVertexArray[i][0], mvVertexArray[i].size() * sizeof(float));
-			}
-		}
-
-		//Copy indices to the new buffer
-		pVtxBuff->ResizeIndices(GetIndexNum());
-		memcpy(pVtxBuff->GetIndices(), GetIndices(), GetIndexNum() * sizeof(unsigned int) );
-
-		pVtxBuff->mbTangents = mbTangents;
-		pVtxBuff->mbHasShadowDouble = mbHasShadowDouble;
-
-		pVtxBuff->Compile(0);
-
-		return pVtxBuff;
-	}
-
-	//-----------------------------------------------------------------------
-
-	int cVertexBufferVBO::GetVertexNum()
-	{
-		int idx = cMath::Log2ToInt((int)eVertexFlag_Position);
-		int lSize = (int)mvVertexArray[idx].size()/kvVertexElements[idx];
-
-		//If there is a shadow double, just return the length of the first half.
-		if(mbHasShadowDouble) return lSize / 2;
-		else return lSize;
-	}
-	int cVertexBufferVBO::GetIndexNum()
-	{
-		return (int)mvIndexArray.size();
-	}
-
-	cVector3f cVertexBufferVBO::GetVector3(tVertexFlag aType, unsigned alIdx)
-	{
-		if(!(aType & mVertexFlags)) return cVector3f(0,0,0);
-
-		int idx = cMath::Log2ToInt((int)aType);
-		int pos = alIdx * kvVertexElements[idx];
-
-		return cVector3f(mvVertexArray[idx][pos+0],mvVertexArray[idx][pos+1],
-			mvVertexArray[idx][pos+2]);
-	}
-	cVector3f cVertexBufferVBO::GetVector4(tVertexFlag aType, unsigned alIdx)
-	{
-		if(!(aType & mVertexFlags)) return cVector3f(0,0,0);
-
-		int idx = cMath::Log2ToInt((int)aType);
-		int pos = alIdx * 4;//kvVertexElements[idx];
-
-		return cVector3f(mvVertexArray[idx][pos+0],mvVertexArray[idx][pos+1],
-			mvVertexArray[idx][pos+2]);
-	}
-	cColor cVertexBufferVBO::GetColor(tVertexFlag aType, unsigned alIdx)
-	{
-		if(!(aType & mVertexFlags)) return cColor();
-
-		int idx = cMath::Log2ToInt((int)aType);
-		int pos = alIdx * kvVertexElements[idx];
-
-		return cColor(mvVertexArray[idx][pos+0],mvVertexArray[idx][pos+1],
-			mvVertexArray[idx][pos+2],mvVertexArray[idx][pos+3]);
-	}
-	unsigned int cVertexBufferVBO::GetIndex(tVertexFlag aType, unsigned alIdx)
-	{
-		return mvIndexArray[alIdx];
-	}
-
-
-	//-----------------------------------------------------------------------
 
 	/////////////////////////////////////////////////////////////////////////
 	// PRIVATE METHODS
