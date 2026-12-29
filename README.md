@@ -27,6 +27,7 @@ This is a fork of [NakedPenumbra](https://github.com/atsb/NakedPenumbra) by atsb
 
 - **Vulkan 1.3 renderer**, built on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI), the rendering interface from NVIDIA
 - **Ray tracing** with soft shadows, indirect light, a modern light with exposure, reflections, and smooth edges
+- **Launcher** with all settings, key bindings and gamepad buttons
 
 macOS and Android are not supported.
 
@@ -39,7 +40,7 @@ macOS and Android are not supported.
 | Ray tracing | Optional, needs the Vulkan renderer |
 
 - **Tested:** all three run in the real game on Windows with a GeForce RTX 2080 Ti. At the start of the levels tested so far, Vulkan looks the same as OpenGL. With ray tracing and without its effects, only highlights on large surfaces look different, see [docs/RayTracing.md](docs/RayTracing.md#test).
-- **Untested:** videos, a longer playthrough, and Linux on a real GPU.
+- **Untested:** the launcher on Linux, videos, a longer playthrough, and Linux on a real GPU.
 
 ## Running the game
 
@@ -50,12 +51,16 @@ This repository has no textures, models, levels or sounds of the game. You need 
 
 ## Settings
 
-The game creates `settings.cfg` on the first start. Close the game before you edit it.
+`PenumbraLauncher.exe` shows all settings and starts the game. On Linux, start the AppImage with `--launcher`. Close the game before you change settings, because it writes its own when it ends.
+
+The launcher and the game use the same `settings.cfg`, which you can also edit by hand:
 
 - **Windows:** `Penumbra Overture/Episode1/` in your documents folder
 - **Linux:** `~/.frictionalgames/Penumbra/Overture/`
 
 The log `hpl.log` is in the same folder.
+
+The most important entries:
 
 | Setting | Section | Default | Description |
 |---|---|---|---|
@@ -123,6 +128,7 @@ All libraries come from `vcpkg`, see [`vcpkg.json`](vcpkg.json). CMake looks for
 | Option | Default | Description |
 |---|---|---|
 | `PENUMBRA_WITH_VULKAN` | `ON` | Build the Vulkan renderer and ray tracing |
+| `PENUMBRA_BUILD_LAUNCHER` | `ON` | Build `PenumbraLauncher` |
 | `PENUMBRA_BUILD_RENDER_TEST` | `OFF` | Build `PenumbraRenderTest`, see [Comparing the renderers](#comparing-the-renderers) |
 | `PENUMBRA_GAME_DATA_DIR` | repo root | Folder with the game data (`resources.cfg`), copied next to the executable. The environment variable with the same name changes the default |
 | `PENUMBRA_COPY_GAME_DATA` | `ON` | Copy the game data if it is there |

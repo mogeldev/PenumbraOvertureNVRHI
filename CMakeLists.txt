@@ -107,6 +107,11 @@ if(PENUMBRA_WITH_VULKAN)
     list(APPEND VCPKG_MANIFEST_FEATURES "vulkan")
 endif()
 
+option(PENUMBRA_BUILD_LAUNCHER "Build PenumbraLauncher, a window for all settings" ON)
+if(PENUMBRA_BUILD_LAUNCHER)
+    list(APPEND VCPKG_MANIFEST_FEATURES "launcher")
+endif()
+
 project(PenumbraOvertureNVRHI
     VERSION 1.0.0
     DESCRIPTION "Penumbra: Overture HPL1 SDL3 / GLSL port"
@@ -503,6 +508,21 @@ if(WIN32)
 else()
     target_link_libraries(PenumbraOverture PRIVATE
         Threads::Threads ${CMAKE_DL_LIBS})
+endif()
+
+if(PENUMBRA_BUILD_LAUNCHER)
+    find_package(imgui CONFIG REQUIRED)
+    file(GLOB _penumbra_tinyxml_sources "${PENUMBRA_HPL_ROOT}/Implementation/TinyXML/*.cpp")
+    add_executable(PenumbraLauncher WIN32 launcher/Launcher.cpp
+        ${_penumbra_tinyxml_sources} $<$<BOOL:${WIN32}>:${CMAKE_CURRENT_SOURCE_DIR}/launcher/Launcher.rc>)
+    target_include_directories(PenumbraLauncher PRIVATE
+        "${PENUMBRA_HPL_ROOT}" "${PENUMBRA_GAME_ROOT}" "${PENUMBRA_OPENAL_INCLUDE_DIR}")
+    target_link_libraries(PenumbraLauncher PRIVATE imgui::imgui
+        ${PENUMBRA_SDL_TARGET} ${PENUMBRA_SDL_IMAGE_TARGET} OpenAL::OpenAL)
+    # Next to the game, which it starts.
+    set_target_properties(PenumbraLauncher PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
+    install(TARGETS PenumbraLauncher RUNTIME DESTINATION .)
 endif()
 
 # Match the legacy project layout while keeping all generated files in the

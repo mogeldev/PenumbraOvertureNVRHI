@@ -31,4 +31,8 @@ if [ -n "${GAME_DIR}" ]; then
     cd "${GAME_DIR}"
 fi
 
+if [ "${1:-}" = "--launcher" ] && [ -x "${HERE}/usr/bin/PenumbraLauncher" ]; then
+    exec "${HERE}/usr/bin/PenumbraLauncher"
+fi
+
 exec "${HERE}/usr/bin/PenumbraOverture" "$@"

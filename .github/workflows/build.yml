@@ -131,6 +131,7 @@ jobs:
           test -x "$VERIFY_DIR/squashfs-root/AppRun"
           test -f "$VERIFY_DIR/squashfs-root/penumbra-overture.desktop"
           test -x "$VERIFY_DIR/squashfs-root/usr/bin/PenumbraOverture"
+          test -x "$VERIFY_DIR/squashfs-root/usr/bin/PenumbraLauncher"
           test -f "$VERIFY_DIR/squashfs-root/usr/share/penumbra/core/programs/Fallback01_Diffuse_Light_p1_vp.vert"
           test -f "$VERIFY_DIR/squashfs-root/usr/share/doc/penumbra/README.md"
           if [ -f COPYING ]; then test -f "$VERIFY_DIR/squashfs-root/usr/share/doc/penumbra/COPYING"; fi

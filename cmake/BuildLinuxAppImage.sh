@@ -66,6 +66,12 @@ mkdir -p \
 cp -f "${BINARY}" "${APPDIR}/usr/bin/PenumbraOverture"
 chmod +x "${APPDIR}/usr/bin/PenumbraOverture"
 
+# The launcher is optional, see PENUMBRA_BUILD_LAUNCHER.
+LAUNCHER="${BIN_DIR}/PenumbraLauncher"
+if [ -x "${LAUNCHER}" ]; then
+    cp -f "${LAUNCHER}" "${APPDIR}/usr/bin/PenumbraLauncher"
+fi
+
 cp -R "${CORE_SRC}" "${APPDIR}/usr/share/penumbra/core"
 
 # Include README / COPYING / LICENSE inside the AppImage.
@@ -110,7 +116,7 @@ is_excluded_lib() {
 
 echo "==> Bundling portable non-core shared libraries"
 declare -A SEEN_LIBS=()
-QUEUE=("${APPDIR}/usr/bin/PenumbraOverture")
+QUEUE=("${APPDIR}/usr/bin/"*)
 
 while [ ${#QUEUE[@]} -gt 0 ]; do
     CURRENT="${QUEUE[0]}"
@@ -136,7 +142,9 @@ while [ ${#QUEUE[@]} -gt 0 ]; do
 done
 
 if command -v patchelf >/dev/null 2>&1; then
-    patchelf --set-rpath '$ORIGIN/../lib' "${APPDIR}/usr/bin/PenumbraOverture"
+    for binary in "${APPDIR}/usr/bin/"*; do
+        patchelf --set-rpath '$ORIGIN/../lib' "${binary}"
+    done
     for bundled_so in "${APPDIR}/usr/lib/"*.so*; do
         [ -f "${bundled_so}" ] || continue
         patchelf --set-rpath '$ORIGIN' "${bundled_so}" || true

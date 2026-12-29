@@ -1,0 +1,3 @@
+#include <winver.h>
+
+101 ICON "../packaging/windows/PenumbraOverture.ico"
