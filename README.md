@@ -30,6 +30,24 @@ In 2007, *Penumbra: Overture* shipped as a 32-bit title locked to SDL 1.2, NVIDI
 
 ---
 
+## Vulkan and Ray Tracing (In Development)
+
+This fork of [atsb/NakedPenumbra](https://github.com/atsb/NakedPenumbra) is replacing the OpenGL 2.1 renderer with Vulkan. The work is on the branch [`claude/wizardly-heisenberg-aw7jjb`](../../tree/claude/wizardly-heisenberg-aw7jjb) and is **not part of `main` yet**. Everything else in this README describes `main`.
+
+| Part | State on the branch |
+|---|---|
+| **Vulkan renderer** ([NVRHI](https://github.com/NVIDIA-RTX/NVRHI), Vulkan 1.3) | Written: menus, materials, lights, shadows, fog, water and post effects. OpenGL stays the default |
+| **Light sources** | Defined in one place, see [docs/RayTracing.md](../../blob/claude/wizardly-heisenberg-aw7jjb/docs/RayTracing.md) |
+| **Ray tracing** | Optional base for later effects: light and shadows of solid objects, meant to look the same as without rays |
+
+- **Tested so far:** only generated test scenes on a software Vulkan driver. The real game and real GPUs still have to be tested. With shader quality `Low` and `Medium`, Vulkan and OpenGL still look different.
+- **Platforms:** the branch supports Windows and Linux only. macOS and Android were removed there, use `main` for them.
+- **Try it:** check out the branch, update your `vcpkg` checkout and build as described below. Then set these values in the `Graphics` section of `settings.cfg`:
+  - `RenderBackend="Vulkan"`
+  - `RayTracing="true"`, only for GPUs with ray tracing
+
+---
+
 ## Architecture
 
 ```mermaid
