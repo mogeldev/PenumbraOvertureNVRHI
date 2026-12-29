@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>A modern, 64-bit, cross-platform engine resurrection of <em>Penumbra: Overture</em> (HPL1)</strong><br />
-  Powered by SDL3 &bull; OpenGL GLSL &bull; OpenAL Soft &bull; AngelScript &bull; NewtonPenumbra
+  Powered by SDL3 &bull; OpenGL &amp; Vulkan &bull; OpenAL Soft &bull; AngelScript &bull; NewtonPenumbra
 </p>
 
 <p align="center">
@@ -27,6 +27,16 @@
 In 2007, *Penumbra: Overture* shipped as a 32-bit title locked to SDL 1.2, NVIDIA's discontinued Cg shader toolkit, FLTK dialog boxes, and a closed-source 32-bit `Newton.dll` (Newton Game Dynamics 1.53). Keeping that stack alive on modern 64-bit hardware was practically impossible.
 
 **NakedPenumbra** strips away every obsolete binary dependency and modernizes the entire HPL1 stack from the ground up — running natively on **Windows** and **Linux (AppImage)**.
+
+This is a fork of [atsb/NakedPenumbra](https://github.com/atsb/NakedPenumbra) that adds a **Vulkan renderer** and a base for **ray tracing**. It no longer supports macOS and Android, use the original project for them.
+
+| Part | State |
+|---|---|
+| **OpenGL 2.1** | Default |
+| **Vulkan 1.3** ([NVRHI](https://github.com/NVIDIA-RTX/NVRHI)) | New and optional. Covers menus, materials, lights, shadows, fog, water and post effects |
+| **Ray tracing** | Optional base for later effects. Light and shadows of solid objects, meant to look the same as without rays |
+
+Vulkan and ray tracing have only been tested with generated scenes on a software driver so far, not in the real game or on a real GPU. With shader quality `Low` and `Medium`, Vulkan and OpenGL still look different.
 
 ---
 
@@ -71,8 +81,8 @@ flowchart TB
 
 | Platform | Architecture | Graphics Backend | Packaging | CI Artifact |
 |---|---|---|---|---|
-| **Windows** | `x64` | OpenGL 2.1 (GLSL 1.20) | Portable folder + DLLs | `PenumbraOverture-windows-x64.zip` |
-| **Linux** | `x86_64` | OpenGL 2.1 (GLSL 1.20) | Portable `.AppImage` | `PenumbraOverture-linux-x86_64.AppImage` |
+| **Windows** | `x64` | OpenGL 2.1, Vulkan 1.3 | Portable folder + DLLs | `PenumbraOverture-windows-x64.zip` |
+| **Linux** | `x86_64` | OpenGL 2.1, Vulkan 1.3 | Portable `.AppImage` | `PenumbraOverture-linux-x86_64.AppImage` |
 
 ---
 
@@ -84,7 +94,6 @@ A second render backend based on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI) is
 - **Build it:** `nvrhi` is a young `vcpkg` port. If the configure step can not find it, update your `vcpkg` checkout (`git pull`, then run the bootstrap script) or configure with `-DPENUMBRA_WITH_VULKAN=OFF`.
 - **Find errors:** `PENUMBRA_VULKAN_VALIDATION=1` turns on the Vulkan validation layer, if it is installed. Its messages are written to the log.
 - **Shaders:** both backends use the stages in `core/programs/`. The build translates them to SPIR-V and puts them in the executable, so changes to them need a new build.
-- **Ray tracing:** `RayTracing="true"` in the same section lights the solid objects with rays, if the GPU can do that. This is a base for later effects and should look the same as before. See [docs/RayTracing.md](docs/RayTracing.md), which also defines all light sources of the game.
 - **Compare the backends:** configure with `-DPENUMBRA_BUILD_RENDER_TEST=ON`. `PenumbraRenderTest` draws the same scenes with both backends, no game data is needed:
   ```bash
   mkdir gl vk
@@ -96,6 +105,15 @@ A second render backend based on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI) is
   PenumbraRenderTest lights vulkan core vk
   PenumbraRenderTest compare gl vk
   ```
+
+---
+
+## Ray Tracing
+
+Needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, for example a GeForce RTX. Without one, the game uses the normal lighting.
+
+- **Turn it on:** set `RayTracing="true"` next to `RenderBackend="Vulkan"` in `settings.cfg`, or set the environment variable `PENUMBRA_RAYTRACING=1`. The log says `Ray tracing: on` or why it is not possible.
+- **Light sources:** [docs/RayTracing.md](docs/RayTracing.md) defines what a light in the game is, with the formula and all rules. `PENUMBRA_LIGHT_TRACE=1` writes all lights of a level to the log, with every backend.
 
 ---
 
@@ -185,6 +203,8 @@ Controller bindings work alongside keyboard and mouse without overwriting them, 
 | `PENUMBRA_AUTO_VCPKG` | `ON` | Automatically clone and bootstrap `vcpkg` if no installation is found |
 | `NEWTONPENUMBRA_TRACE=1` | unset | Write per-stage physics timings to `NewtonPenumbra.trace.log` |
 | `PENUMBRA_RENDER_BACKEND` | unset | `OpenGL` or `Vulkan`, overrides the setting |
+| `PENUMBRA_RAYTRACING` | unset | `1` or `0`, overrides the `RayTracing` setting |
+| `PENUMBRA_LIGHT_TRACE=1` | unset | Write all light sources of a level to the log |
 | `PENUMBRA_VULKAN_VALIDATION=1` | unset | Use the Vulkan validation layer and log its messages |
 | `PENUMBRA_STARTUP_TRACE=1` | unset | Write loading-stage timestamps to `PenumbraStartup.trace.log` |
 
