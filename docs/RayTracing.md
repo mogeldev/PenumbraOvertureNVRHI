@@ -1,6 +1,6 @@
 # Ray Tracing
 
-The Vulkan backend can light the solid objects with rays. This is the base for later effects, not a new look: the picture is meant to be the same as without rays, so that every difference is a mistake that can be found.
+The Vulkan backend can light the solid objects with rays. On top of that there are two effects, soft shadows and indirect light. Without the effects the picture is meant to be the same as without rays, so that every difference is a mistake that can be found.
 
 ## Try it
 
@@ -10,6 +10,8 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, for example a GeF
 |---|---|---|
 | Vulkan backend | `RenderBackend="Vulkan"` | `PENUMBRA_RENDER_BACKEND=Vulkan` |
 | Ray tracing | `RayTracing="true"` | `PENUMBRA_RAYTRACING=1` |
+| Soft shadows, on by default | `SoftShadows="false"` turns them off | |
+| Indirect light, on by default | `IndirectLight="false"` turns it off | |
 | Write all lights to `hpl.log` | | `PENUMBRA_LIGHT_TRACE=1` |
 
 The log says `Ray tracing: on` or the reason why it is not possible. The list of lights works with every backend. It is written when a level starts and when lights are added or removed.
@@ -52,7 +54,7 @@ light = falloff * ( diffuse * color * projected.rgb * dot(N, L)
 
 ### Pitfalls
 
-- **`GetSourceRadius`** is not the size of a light. Only the 2D renderer uses it, and the default is 10. The game has no size for its 3D lights, soft shadows need a value of their own.
+- **`GetSourceRadius`** is not the size of a light. Only the 2D renderer uses it, and the default is 10. The game has no size for its 3D lights, so `cLightDefinition::mfSize` is made up: 1% of the range, at most 8 cm.
 - **`GetIntensity`, `GetSpecularColor` and `GetNearAttenuation`** have no effect on 3D lights. The strength of highlights is the alpha channel of the diffuse color.
 - **`p.z` and not `p.w`** divides the coordinates of the projection map, because the original shaders do that. The picture is slightly larger near the light.
 - **`GetOnlyAffectInSector`** lights end at the border of their sector, even without a wall. Ignoring that gives light leaks if the light has no shadows.
@@ -60,6 +62,18 @@ light = falloff * ( diffuse * color * projected.rgb * dot(N, L)
 ### Shadows
 
 A light only has shadows if `mbCastShadows` is set. Objects cast them under the same rules as in `iLight3D::AddShadowCaster`: visible, marked as shadow caster and with a material that has no holes and is not transparent. `SetForceShadow` overrides all of that, also for invisible objects. The shadow setting of the game decides if moving objects are included.
+
+## Effects
+
+`iRayTracing::SetSoftShadows` and `SetIndirectLight` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
+
+**Soft shadows:** `LightVisibility` sends 4 rays to the edge of the lamp and 12 more if they do not agree. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
+
+**Indirect light:** Light that comes back from lit surfaces, with one bounce.
+
+1. `RayIndirectTrace.frag` sends 4 rays per pixel into the room, in a picture with half the size. Where they hit, it adds up all lights with hard shadows. The result is mixed with the last pictures, up to 20, as long as the same surface was visible there.
+2. `RayIndirectFilter.frag` takes out the rest of the noise in 3 passes without mixing different surfaces.
+3. `RayLitObjects.frag` multiplies the light with the color of the surface. The ambient light of the level stays as it is.
 
 ## How it works
 
@@ -71,6 +85,7 @@ A light only has shadows if `mbCastShadows` is set. Objects cast them under the 
 | `VertexBufferNVRHI` | Has the acceleration structure of its mesh, built again when the vertices change |
 | `shaders/RayScene.glsl` | Access to the scene, `TraceVisible` and `TraceShadow` |
 | `shaders/RayLights.glsl` | `SampleLight`, the formula above |
+| `shaders/RayIndirect.glsl` | `ReadIndirectLight`, the indirect light for a pixel |
 | `shaders/RayLitObjects.frag` | Puts it together for every pixel |
 
 New effects should use the two `.glsl` files, then they have the same lights and shadows as the rest.
@@ -86,6 +101,8 @@ PenumbraRenderTest lights raytracing core rays
 PenumbraRenderTest compare vk rays
 ```
 
+`effects` instead of `raytracing` turns on both effects. There is nothing to compare these pictures with, they are for looking at.
+
 `world raytracing` draws the bigger scene. There the highlights on the floor are different: the normal shaders calculate their direction per vertex, and the floor has only four of them. The rays do it per pixel. With shader quality `Low` and `Medium` the rays still use the full quality.
 
 ## Known limits
@@ -93,4 +110,6 @@ PenumbraRenderTest compare vk rays
 - The silhouettes have no multisampling.
 - Materials without lights, for example `Flat` and `EnvironmentMapReflect`, are drawn by the normal renderer. They still cast shadows.
 - Every pixel checks all lights. That is fine for a base, but levels with many lights will need a selection.
-- Lights can not be reached through mirrors or by bouncing yet.
+- Mirrors do not reflect anything yet.
+- Indirect light needs up to 20 pictures to follow a change. Surfaces with an illumination map, the sky and transparent objects do not give any.
+- Soft shadows have a fine, fixed pattern in wide half shadows.

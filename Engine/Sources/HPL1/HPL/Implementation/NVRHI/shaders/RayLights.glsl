@@ -15,6 +15,11 @@ struct Light
 	uint falloffMap;
 	uint projectionMap;
 	uint sector;
+	// Radius of the part that shines, for soft shadows
+	float size;
+	float padding0;
+	float padding1;
+	float padding2;
 	mat4 worldToProjection;
 };
 
@@ -61,4 +66,35 @@ bool ReachesObject(Light light, Instance i)
 {
 	return (light.flags & LIGHT_ONLY_IN_SECTOR) == 0 ||
 			((sectorBits[i.sectorWord + light.sector / 32] >> (light.sector % 32)) & 1) != 0;
+}
+
+/** How much of a light can be seen from a point, 0 to 1. \param noise 0 to 1, different for neighbour pixels */
+float LightVisibility(Light light, vec3 from, float noise)
+{
+	if((light.flags & LIGHT_SHADOWS) == 0) return 1.0;
+	if(effects.x == 0) return TraceShadow(from, light.position) ? 0.0 : 1.0;
+
+	// Points on a disc that faces the surface. The ones at the edge come first,
+	// most pixels are not in a half shadow and the first ones show that.
+	const int count = 16, first = 4;
+	// The cages around many lamps are so close to the light that their shadows would
+	// dissolve. So no half shadow is wider than this part of the distance: the rays
+	// go to the disc at first, and from the turning point on to the center.
+	const float maxWidth = 0.03;
+	float limit = maxWidth * distance(light.position, from);
+	float turn = limit / (limit + light.size);
+	vec3 w = normalize(light.position - from);
+	vec3 u = normalize(cross(w, abs(w.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0)));
+	vec3 v = cross(w, u);
+	int open = 0;
+	for(int i = 0; i < count; ++i)
+	{
+		float angle = float(i) * 2.3999632 + noise * 6.2831853;
+		float radius = light.size * sqrt((float(count - i) - 0.5) / float(count));
+		vec3 target = light.position + (u * cos(angle) + v * sin(angle)) * radius;
+		vec3 middle = mix(from, target, turn);
+		if(!TraceShadow(from, middle) && !TraceShadow(middle, light.position)) ++open;
+		if(i == first - 1 && (open == 0 || open == first)) return open == 0 ? 0.0 : 1.0;
+	}
+	return float(open) / float(count);
 }

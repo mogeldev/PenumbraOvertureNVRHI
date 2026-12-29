@@ -94,9 +94,66 @@ namespace hpl {
 	//---------------------------------------------------
 
 	/**
+	 * The pictures with the indirect light. They have half the size of the real
+	 * one. Two sets take turns, because every picture continues the last one.
+	 */
+	class cIndirectLightNVRHI
+	{
+	public:
+		explicit cIndirectLightNVRHI(cLowLevelGraphicsNVRHI *apGraphics);
+
+		bool Init(nvrhi::IBindingLayout *apSceneLayout, nvrhi::IBindingLayout *apTextureLayout, nvrhi::IShader *apVertexShader);
+
+		/** Has to be called before the constants are written. \return false if there are no pictures */
+		bool BeginFrame();
+		/** Is there a last picture that the next one can continue? */
+		bool HasLast() const { return mbHasLast; }
+		int GetWidth() const { return mlWidth; }
+		int GetHeight() const { return mlHeight; }
+
+		static const int klFilterPasses = 3;
+		void Trace(nvrhi::IBindingSet *apScene, nvrhi::IDescriptorTable *apTextures);
+		void Filter(int alPass, nvrhi::IBindingSet *apScene, nvrhi::IDescriptorTable *apTextures);
+
+		nvrhi::IBindingLayout* GetLayout(){ return mpLayout; }
+		/** What the shaders need to read the finished light, also if there is none. */
+		nvrhi::IBindingSet* GetResult(bool abActive){ return abActive ? mvInputs[mlCurrent][1] : mpNoInput; }
+
+	private:
+		bool CreatePictures();
+		nvrhi::BindingSetHandle CreateInput(nvrhi::ITexture *apLight, nvrhi::ITexture *apSurface);
+		void Draw(nvrhi::GraphicsPipelineHandle &apPipeline, nvrhi::IShader *apShader, nvrhi::IFramebuffer *apTarget,
+					nvrhi::IBindingSet *apInput, nvrhi::IBindingSet *apScene, nvrhi::IDescriptorTable *apTextures);
+
+		cLowLevelGraphicsNVRHI *mpGraphics;
+		nvrhi::IBindingLayout *mpSceneLayout;
+		nvrhi::IBindingLayout *mpTextureLayout;
+		nvrhi::IShader *mpVertexShader;
+
+		cShaderStageNVRHI mTraceStage;
+		cShaderStageNVRHI mFilterStage;
+		nvrhi::BindingLayoutHandle mpLayout;
+		nvrhi::GraphicsPipelineHandle mpTracePipeline;
+		nvrhi::GraphicsPipelineHandle mpFilterPipeline;
+
+		nvrhi::FramebufferHandle mvTraced[2];
+		nvrhi::FramebufferHandle mvFiltered[2];
+		// The surfaces of set i with 0: its traced light, 1 and 2: the filtered light
+		nvrhi::BindingSetHandle mvInputs[2][3];
+		nvrhi::BindingSetHandle mpNoInput;
+
+		int mlWidth, mlHeight;
+		int mlCurrent;
+		unsigned int mlLastFrame;
+		bool mbHasLast;
+	};
+
+	//---------------------------------------------------
+
+	/**
 	 * Ray tracing on top of the normal renderer. In every frame it collects all
 	 * objects and lights of the world, also the ones the camera does not see.
-	 * The shaders are in RayScene.glsl, RayLights.glsl and RayLitObjects.frag.
+	 * The shaders are in RayScene.glsl, RayLights.glsl, RayIndirect*.* and RayLitObjects.frag.
 	 */
 	class cRayTracingNVRHI : public iRayTracing
 	{
@@ -175,20 +232,30 @@ namespace hpl {
 			uint32_t mlFalloffMap;
 			uint32_t mlProjectionMap;
 			uint32_t mlSector;
+			float mfSize;
+			float mvPadding[3];
 			// Column major
 			float mvWorldToProjection[16];
 		};
-		static_assert(sizeof(cRayLight) == 128, "Must match RayLights.glsl");
+		static_assert(sizeof(cRayLight) == 144, "Must match RayLights.glsl");
+
+		struct cRayCamera
+		{
+			float mvPosition[4];
+			float mvRight[4];
+			float mvUp[4];
+			float mvBack[4];
+			float mvProjection[4];
+		};
 
 		struct cRayConstants
 		{
-			float mvCameraPosition[4];
-			float mvCameraRight[4];
-			float mvCameraUp[4];
-			float mvCameraBack[4];
-			float mvProjection[4];
+			cRayCamera mCamera;
 			float mvView[4];
 			uint32_t mvCounts[4];
+			cRayCamera mLastCamera;
+			uint32_t mvEffects[4];
+			uint32_t mvIndirectSize[4];
 		};
 
 		/** Grows with the data */
@@ -230,6 +297,9 @@ namespace hpl {
 		nvrhi::GraphicsPipelineHandle mpPipeline;
 		nvrhi::BindingSetHandle mpBindings;
 		nvrhi::BufferHandle mpConstants;
+
+		cIndirectLightNVRHI mIndirectLight;
+		cRayCamera mLastCamera;
 
 		cTextureArrayNVRHI mTextures;
 		// The backend keeps them until the end.

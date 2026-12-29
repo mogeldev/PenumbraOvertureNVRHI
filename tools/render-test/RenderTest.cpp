@@ -21,8 +21,8 @@
 // data, only the shaders in core/programs.
 //
 //   PenumbraRenderTest <opengl|vulkan> <core directory> <output directory> [samples]
-//   PenumbraRenderTest world <opengl|vulkan|raytracing> <core directory> <output directory>
-//   PenumbraRenderTest lights <opengl|vulkan|raytracing> <core directory> <output directory>
+//   PenumbraRenderTest world <opengl|vulkan|raytracing|effects> <core directory> <output directory>
+//   PenumbraRenderTest lights <opengl|vulkan|raytracing|effects> <core directory> <output directory>
 //   PenumbraRenderTest compare <directory A> <directory B>
 //
 // "world" and "lights" draw with the whole engine, see WorldTest.cpp.
@@ -963,8 +963,8 @@ int hplMain(const tString &asCommandLine)
 	else
 	{
 		printf("Usage: PenumbraRenderTest <opengl|vulkan> <core directory> <output directory> [samples]\n"
-				"       PenumbraRenderTest world <opengl|vulkan|raytracing> <core directory> <output directory>\n"
-				"       PenumbraRenderTest lights <opengl|vulkan|raytracing> <core directory> <output directory>\n"
+				"       PenumbraRenderTest world <opengl|vulkan|raytracing|effects> <core directory> <output directory>\n"
+				"       PenumbraRenderTest lights <opengl|vulkan|raytracing|effects> <core directory> <output directory>\n"
 				"       PenumbraRenderTest compare <directory A> <directory B>\n");
 	}
 	fflush(stdout);

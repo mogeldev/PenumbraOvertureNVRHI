@@ -66,6 +66,7 @@
 #include <cmath>
 
 // MUST include Last as Unix X11 header defined DestroyAll which blows up MapHandler.h class definition
+#include "Graphics/RayTracing.h"
 #include "Implementation/SDLGameSetup.h"
 
 //Global init...
@@ -463,6 +464,11 @@ bool cInit::Init(tString asCommandLine)
 	pSetUp = hplNew( cSDLGameSetup, (bUseVulkan ? eRenderBackend_Vulkan : eRenderBackend_OpenGL, bRayTracing) );
 	mpGame = hplNew( cGame, ( pSetUp,Vars) );
 	mpGame->GetGraphics()->GetRenderer3D()->SetRayTracingActive(bRayTracing);
+	if(iRayTracing *pRayTracing = mpGame->GetGraphics()->GetLowLevel()->GetRayTracing())
+	{
+		pRayTracing->SetSoftShadows(mpConfig->GetBool("Graphics","SoftShadows",true));
+		pRayTracing->SetIndirectLight(mpConfig->GetBool("Graphics","IndirectLight",true));
+	}
     
 #ifdef  TIMELIMIT
 	CheckTimeLimit();
@@ -880,6 +886,8 @@ void cInit::Exit()
 	// Write the setting even if it was never changed, so that it is easy to find.
 	mpConfig->SetString("Graphics","RenderBackend",mpConfig->GetString("Graphics","RenderBackend","OpenGL"));
 	mpConfig->SetBool("Graphics","RayTracing",mpConfig->GetBool("Graphics","RayTracing",false));
+	mpConfig->SetBool("Graphics","SoftShadows",mpConfig->GetBool("Graphics","SoftShadows",true));
+	mpConfig->SetBool("Graphics","IndirectLight",mpConfig->GetBool("Graphics","IndirectLight",true));
 	mpConfig->SetInt("Graphics","FSAA",mlFSAA);
 	mpConfig->SetBool("Graphics","PostEffects",mbPostEffects);
 	mpConfig->SetInt("Graphics","ShaderQuality",iMaterial::GetQuality());

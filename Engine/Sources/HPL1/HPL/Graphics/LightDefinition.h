@@ -69,6 +69,8 @@ namespace hpl {
 		cVector3f mvPosition;
 		/** No light from here on. The falloff map covers the way until there. */
 		float mfRange;
+		/** Radius of the part that shines. The game has no value for it, so it follows the range. */
+		float mfSize;
 		/** Can be above 1. The values are display values, not linear ones. */
 		cColor mColor;
 		/** Strength of the highlight, it is white and does not use the color. */

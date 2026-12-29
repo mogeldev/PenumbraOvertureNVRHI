@@ -470,7 +470,8 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 	vars.AddInt("LogicUpdateRate", 60);
 	vars.AddString("WindowCaption", "Render test");
 
-	const bool bRayTracing = asBackend == "raytracing";
+	const bool bEffects = asBackend == "effects";
+	const bool bRayTracing = asBackend == "raytracing" || bEffects;
 	const eRenderBackend backend = asBackend == "vulkan" || bRayTracing ? eRenderBackend_Vulkan : eRenderBackend_OpenGL;
 	gpGame = hplNew( cGame, (hplNew( cSDLGameSetup, (backend, bRayTracing) ), vars) );
 	if(bRayTracing && gpGame->GetGraphics()->GetLowLevel()->GetRayTracing() == NULL)
@@ -480,6 +481,11 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 		return 1;
 	}
 	gpGame->GetGraphics()->GetRenderer3D()->SetRayTracingActive(bRayTracing);
+	if(bEffects)
+	{
+		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetSoftShadows(true);
+		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetIndirectLight(true);
+	}
 	cResources *pResources = gpGame->GetResources();
 	pResources->AddResourceDir(sCoreDir + "/programs");
 	pResources->AddResourceDir(sCoreDir + "/textures");

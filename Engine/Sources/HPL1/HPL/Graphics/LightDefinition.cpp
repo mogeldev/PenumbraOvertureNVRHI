@@ -68,6 +68,8 @@ namespace hpl {
 		mvPosition = apLight->GetLightPosition();
 		// Fading and flickering are part of these two.
 		mfRange = apLight->GetFarAttenuation();
+		// About the size of the lamps in the game
+		mfSize = cMath::Min(mfRange * 0.01f, 0.08f);
 		mColor = apLight->GetDiffuseColor();
 		mfSpecular = mColor.a;
 		mbCastShadows = apLight->GetCastShadows();
@@ -130,10 +132,10 @@ namespace hpl {
 						" projection='" + (light.mpProjectionMap ? light.mpProjectionMap->GetName() : tString("")) + "'";
 			}
 
-			Log(" %s '%s' %s position=(%s) range=%.3f color=(%.3f, %.3f, %.3f) specular=%.3f shadows=%d%s sector='%s'%s "
+			Log(" %s '%s' %s position=(%s) range=%.3f size=%.3f color=(%.3f, %.3f, %.3f) specular=%.3f shadows=%d%s sector='%s'%s "
 				"falloff='%s'%s\n",
 				light.mType == eLight3DType_Spot ? "spot" : "point", pLight->GetName().c_str(),
-				cLightDefinition::GetStateName(state), light.mvPosition.ToString().c_str(), light.mfRange,
+				cLightDefinition::GetStateName(state), light.mvPosition.ToString().c_str(), light.mfRange, light.mfSize,
 				light.mColor.r, light.mColor.g, light.mColor.b, light.mfSpecular, light.mbCastShadows ? 1 : 0,
 				pLight->GetFlickerActive() ? " flickers" : "",
 				light.mpSector ? light.mpSector->GetId().c_str() : "", light.mbOnlyInSector ? " (only there)" : "",

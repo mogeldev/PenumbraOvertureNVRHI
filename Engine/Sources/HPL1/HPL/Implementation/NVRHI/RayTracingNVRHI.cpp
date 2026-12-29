@@ -120,13 +120,175 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
+	// INDIRECT LIGHT
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	cIndirectLightNVRHI::cIndirectLightNVRHI(cLowLevelGraphicsNVRHI *apGraphics)
+	{
+		mpGraphics = apGraphics;
+		mpSceneLayout = nullptr;
+		mpTextureLayout = nullptr;
+		mpVertexShader = nullptr;
+		mlWidth = mlHeight = 0;
+		mlCurrent = 0;
+		mlLastFrame = 0;
+		mbHasLast = false;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cIndirectLightNVRHI::Init(nvrhi::IBindingLayout *apSceneLayout, nvrhi::IBindingLayout *apTextureLayout,
+									nvrhi::IShader *apVertexShader)
+	{
+		nvrhi::IDevice *pDevice = mpGraphics->GetDevice();
+		mpSceneLayout = apSceneLayout;
+		mpTextureLayout = apTextureLayout;
+		mpVertexShader = apVertexShader;
+
+		if(!mTraceStage.Create(pDevice, "RayIndirectTrace.frag", eGpuProgramType_Fragment) ||
+			!mFilterStage.Create(pDevice, "RayIndirectFilter.frag", eGpuProgramType_Fragment)) return false;
+
+		nvrhi::BindingLayoutDesc desc;
+		desc.visibility = nvrhi::ShaderType::Pixel;
+		// NVRHI wants different numbers than in the layout of the scene.
+		desc.bindings = { nvrhi::BindingLayoutItem::Texture_SRV(4), nvrhi::BindingLayoutItem::Texture_SRV(5) };
+		mpLayout = pDevice->createBindingLayout(desc);
+		if(!mpLayout) return false;
+
+		mpNoInput = CreateInput(mpGraphics->GetBlackTexture(), mpGraphics->GetBlackTexture());
+		return mpNoInput != nullptr;
+	}
+
+	//-----------------------------------------------------------------------
+
+	nvrhi::BindingSetHandle cIndirectLightNVRHI::CreateInput(nvrhi::ITexture *apLight, nvrhi::ITexture *apSurface)
+	{
+		nvrhi::BindingSetDesc desc;
+		desc.bindings = { nvrhi::BindingSetItem::Texture_SRV(4, apLight), nvrhi::BindingSetItem::Texture_SRV(5, apSurface) };
+		return mpGraphics->GetDevice()->createBindingSet(desc, mpLayout);
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cIndirectLightNVRHI::CreatePictures()
+	{
+		nvrhi::IDevice *pDevice = mpGraphics->GetDevice();
+
+		nvrhi::TextureDesc desc;
+		desc.width = mlWidth;
+		desc.height = mlHeight;
+		desc.format = nvrhi::Format::RGBA16_FLOAT;
+		desc.isRenderTarget = true;
+		desc.initialState = nvrhi::ResourceStates::ShaderResource;
+		desc.keepInitialState = true;
+
+		nvrhi::TextureHandle vLight[2], vSurface[2], vFiltered[2];
+		for(int i=0; i<2; ++i)
+		{
+			desc.debugName = "Indirect light";
+			vLight[i] = pDevice->createTexture(desc);
+			desc.debugName = "Indirect light surfaces";
+			vSurface[i] = pDevice->createTexture(desc);
+			desc.debugName = "Filtered indirect light";
+			vFiltered[i] = pDevice->createTexture(desc);
+			if(!vLight[i] || !vSurface[i] || !vFiltered[i]) return false;
+
+			mvTraced[i] = pDevice->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(vLight[i]).addColorAttachment(vSurface[i]));
+			mvFiltered[i] = pDevice->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(vFiltered[i]));
+			if(!mvTraced[i] || !mvFiltered[i]) return false;
+		}
+		for(int i=0; i<2; ++i)
+		{
+			mvInputs[i][0] = CreateInput(vLight[i], vSurface[i]);
+			mvInputs[i][1] = CreateInput(vFiltered[0], vSurface[i]);
+			mvInputs[i][2] = CreateInput(vFiltered[1], vSurface[i]);
+			for(int j=0; j<3; ++j) if(!mvInputs[i][j]) return false;
+		}
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cIndirectLightNVRHI::BeginFrame()
+	{
+		const cVector2f vScreenSize = mpGraphics->GetScreenSize();
+		const int lWidth = std::max(((int)vScreenSize.x + 1) / 2, 1);
+		const int lHeight = std::max(((int)vScreenSize.y + 1) / 2, 1);
+
+		mbHasLast = mlLastFrame + 1 == mpGraphics->GetFrame();
+		if(lWidth != mlWidth || lHeight != mlHeight)
+		{
+			mlWidth = lWidth;
+			mlHeight = lHeight;
+			mbHasLast = false;
+			if(!CreatePictures())
+			{
+				Error("Could not create the pictures for the indirect light\n");
+				// Try again in the next frame.
+				mlWidth = mlHeight = 0;
+				return false;
+			}
+		}
+		mlLastFrame = mpGraphics->GetFrame();
+		mlCurrent = 1 - mlCurrent;
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cIndirectLightNVRHI::Trace(nvrhi::IBindingSet *apScene, nvrhi::IDescriptorTable *apTextures)
+	{
+		Draw(mpTracePipeline, mTraceStage.mpShader, mvTraced[mlCurrent], mvInputs[1 - mlCurrent][0], apScene, apTextures);
+	}
+
+	void cIndirectLightNVRHI::Filter(int alPass, nvrhi::IBindingSet *apScene, nvrhi::IDescriptorTable *apTextures)
+	{
+		// The number of passes is odd, so the last one writes the first picture.
+		nvrhi::IBindingSet *pInput = mvInputs[mlCurrent][alPass == 0 ? 0 : 1 + (alPass - 1) % 2];
+		Draw(mpFilterPipeline, mFilterStage.mpShader, mvFiltered[alPass % 2], pInput, apScene, apTextures);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cIndirectLightNVRHI::Draw(nvrhi::GraphicsPipelineHandle &apPipeline, nvrhi::IShader *apShader, nvrhi::IFramebuffer *apTarget,
+									nvrhi::IBindingSet *apInput, nvrhi::IBindingSet *apScene, nvrhi::IDescriptorTable *apTextures)
+	{
+		if(!apPipeline)
+		{
+			nvrhi::GraphicsPipelineDesc desc;
+			desc.primType = nvrhi::PrimitiveType::TriangleList;
+			desc.VS = mpVertexShader;
+			desc.PS = apShader;
+			desc.bindingLayouts = { mpSceneLayout, mpTextureLayout, mpLayout };
+			desc.renderState.rasterState.cullMode = nvrhi::RasterCullMode::None;
+			desc.renderState.depthStencilState.depthTestEnable = false;
+			desc.renderState.depthStencilState.depthWriteEnable = false;
+			apPipeline = mpGraphics->GetDevice()->createGraphicsPipeline(desc, apTarget->getFramebufferInfo());
+			if(!apPipeline) return;
+		}
+
+		nvrhi::GraphicsState state;
+		state.pipeline = apPipeline;
+		state.framebuffer = apTarget;
+		state.bindings = { apScene, apTextures, apInput };
+		state.viewport.addViewportAndScissorRect(nvrhi::Viewport((float)mlWidth, (float)mlHeight));
+		mpGraphics->GetCommandList()->setGraphicsState(state);
+		mpGraphics->GetCommandList()->draw(nvrhi::DrawArguments().setVertexCount(3));
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
 	// CONSTRUCTORS
 	//////////////////////////////////////////////////////////////////////////
 
 	//-----------------------------------------------------------------------
 
-	cRayTracingNVRHI::cRayTracingNVRHI(cLowLevelGraphicsNVRHI *apGraphics)
+	cRayTracingNVRHI::cRayTracingNVRHI(cLowLevelGraphicsNVRHI *apGraphics) : mIndirectLight(apGraphics)
 	{
+		mLastCamera = cRayCamera();
 		mpGraphics = apGraphics;
 		mlSceneCapacity = 0;
 		mInstanceBuffer = { nullptr, sizeof(cRayInstance), "Ray instances" };
@@ -161,9 +323,10 @@ namespace hpl {
 			nvrhi::BindingLayoutItem::Sampler(0).setSize(klRayTracingSamplers)
 		};
 		mpLayout = pDevice->createBindingLayout(desc);
-		mpConstants = pDevice->createBuffer(nvrhi::utils::CreateVolatileConstantBufferDesc(sizeof(cRayConstants), "Ray constants", 16));
+		mpConstants = pDevice->createBuffer(nvrhi::utils::CreateVolatileConstantBufferDesc(sizeof(cRayConstants), "Ray constants", 64));
 
-		return mpLayout && mpConstants && mTextures.Init(pDevice);
+		return mpLayout && mpConstants && mTextures.Init(pDevice) &&
+				mIndirectLight.Init(mpLayout, mTextures.GetLayout(), mVertexStage.mpShader);
 	}
 
 	//-----------------------------------------------------------------------
@@ -212,15 +375,15 @@ namespace hpl {
 		cRayConstants constants = {};
 		for(int i=0; i<3; ++i)
 		{
-			constants.mvCameraRight[i] = mtxCamera.m[i][0];
-			constants.mvCameraUp[i] = mtxCamera.m[i][1];
-			constants.mvCameraBack[i] = mtxCamera.m[i][2];
-			constants.mvCameraPosition[i] = mtxCamera.m[i][3];
+			constants.mCamera.mvRight[i] = mtxCamera.m[i][0];
+			constants.mCamera.mvUp[i] = mtxCamera.m[i][1];
+			constants.mCamera.mvBack[i] = mtxCamera.m[i][2];
+			constants.mCamera.mvPosition[i] = mtxCamera.m[i][3];
 		}
-		constants.mvProjection[0] = mtxProjection.m[0][0];
-		constants.mvProjection[1] = mtxProjection.m[1][1];
-		constants.mvProjection[2] = mtxProjection.m[0][2];
-		constants.mvProjection[3] = mtxProjection.m[1][2];
+		constants.mCamera.mvProjection[0] = mtxProjection.m[0][0];
+		constants.mCamera.mvProjection[1] = mtxProjection.m[1][1];
+		constants.mCamera.mvProjection[2] = mtxProjection.m[0][2];
+		constants.mCamera.mvProjection[3] = mtxProjection.m[1][2];
 		constants.mvView[0] = pCamera->GetNearClipPlane();
 		constants.mvView[1] = pCamera->GetFarClipPlane();
 		constants.mvView[2] = vScreenSize.x;
@@ -229,6 +392,16 @@ namespace hpl {
 		constants.mvCounts[1] = (uint32_t)mSectors.GetWordNum();
 		constants.mvCounts[2] = apSettings->mShowShadows == eRendererShowShadows_All ? eRayMask_StaticShadow | eRayMask_DynamicShadow :
 								apSettings->mShowShadows == eRendererShowShadows_Static ? eRayMask_StaticShadow : 0;
+
+		const bool bIndirectLight = GetIndirectLight() && mIndirectLight.BeginFrame();
+		constants.mLastCamera = mLastCamera;
+		constants.mvEffects[0] = GetSoftShadows() ? 1 : 0;
+		constants.mvEffects[1] = bIndirectLight ? 1 : 0;
+		constants.mvEffects[2] = mpGraphics->GetFrame();
+		constants.mvEffects[3] = bIndirectLight && mIndirectLight.HasLast() ? 1 : 0;
+		constants.mvIndirectSize[0] = mIndirectLight.GetWidth();
+		constants.mvIndirectSize[1] = mIndirectLight.GetHeight();
+		mLastCamera = constants.mCamera;
 		pCommandList->writeBuffer(mpConstants, &constants, sizeof(constants));
 
 		////////////////////////////////
@@ -238,10 +411,21 @@ namespace hpl {
 			pCommandList->setTextureState(pTexture, nvrhi::AllSubresources, nvrhi::ResourceStates::ShaderResource);
 		pCommandList->commitBarriers();
 
+		if(bIndirectLight)
+		{
+			mIndirectLight.Trace(mpBindings, pTextures);
+			for(int i=0; i<cIndirectLightNVRHI::klFilterPasses; ++i)
+			{
+				constants.mvIndirectSize[2] = 1u << i;
+				pCommandList->writeBuffer(mpConstants, &constants, sizeof(constants));
+				mIndirectLight.Filter(i, mpBindings, pTextures);
+			}
+		}
+
 		nvrhi::GraphicsState state;
 		state.pipeline = mpPipeline;
 		state.framebuffer = pFramebuffer;
-		state.bindings = { mpBindings, pTextures };
+		state.bindings = { mpBindings, pTextures, mIndirectLight.GetResult(bIndirectLight) };
 		state.viewport.addViewportAndScissorRect(nvrhi::Viewport(vScreenSize.x, vScreenSize.y));
 		pCommandList->setGraphicsState(state);
 		pCommandList->draw(nvrhi::DrawArguments().setVertexCount(3));
@@ -448,6 +632,7 @@ namespace hpl {
 				data.mvDirection[i] = light.mvDirection.v[i];
 			}
 			data.mfRange = light.mfRange;
+			data.mfSize = light.mfSize;
 			data.mvColor[0] = light.mColor.r;
 			data.mvColor[1] = light.mColor.g;
 			data.mvColor[2] = light.mColor.b;
@@ -621,7 +806,7 @@ namespace hpl {
 		desc.primType = nvrhi::PrimitiveType::TriangleList;
 		desc.VS = mVertexStage.mpShader;
 		desc.PS = mFragmentStage.mpShader;
-		desc.bindingLayouts = { mpLayout, mTextures.GetLayout() };
+		desc.bindingLayouts = { mpLayout, mTextures.GetLayout(), mIndirectLight.GetLayout() };
 		desc.renderState.rasterState.cullMode = nvrhi::RasterCullMode::None;
 		desc.renderState.rasterState.multisampleEnable = mpGraphics->GetMultisampling() > 0;
 		desc.renderState.depthStencilState.depthTestEnable = false;

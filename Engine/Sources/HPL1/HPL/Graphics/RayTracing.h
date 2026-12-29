@@ -28,7 +28,18 @@ namespace hpl {
 	class iRayTracing
 	{
 	public:
+		iRayTracing() : mbSoftShadows(false), mbIndirectLight(false) {}
 		virtual ~iRayTracing(){}
+
+		// The effects are off by default, then the picture is the same as without rays.
+
+		/** Lights have a size, so shadows get softer with the distance to their caster. */
+		void SetSoftShadows(bool abX){ mbSoftShadows = abX;}
+		bool GetSoftShadows() const { return mbSoftShadows;}
+
+		/** Lit surfaces light the surfaces around them, with one bounce. */
+		void SetIndirectLight(bool abX){ mbIndirectLight = abX;}
+		bool GetIndirectLight() const { return mbIndirectLight;}
 
 		/**
 		 * Draws the solid objects with ambient light, lights and shadows over the
@@ -38,6 +49,10 @@ namespace hpl {
 		 * \return false if nothing was drawn
 		 */
 		virtual bool DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings)=0;
+
+	private:
+		bool mbSoftShadows;
+		bool mbIndirectLight;
 	};
 
 };

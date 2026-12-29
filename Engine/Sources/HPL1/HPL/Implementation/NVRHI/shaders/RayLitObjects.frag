@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "RayScene.glsl"
 #include "RayLights.glsl"
+#include "RayIndirect.glsl"
 
 // The solid objects with ambient light, all lights and shadows. Pixels without
 // a lit object keep what the normal renderer has drawn.
@@ -9,12 +10,9 @@
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 outColor;
 
-vec3 CameraRay(vec2 pixel)
+vec3 PixelRay(vec2 pixel)
 {
-	// Row 0 is at the bottom.
-	vec2 p = (pixel / view.zw * 2.0 - 1.0 + projection.zw) / projection.xy;
-	// One unit along the ray is one unit of depth.
-	return cameraRight.xyz * p.x + cameraUp.xyz * p.y - cameraBack.xyz;
+	return CameraRay(camera, pixel / view.zw);
 }
 
 /** Barycentrics of the point where a ray hits the plane of a triangle */
@@ -28,9 +26,9 @@ vec2 PlaneBarycentrics(vec3 a, vec3 ab, vec3 ac, vec3 origin, vec3 direction)
 
 void main()
 {
-	vec3 ray = CameraRay(gl_FragCoord.xy);
+	vec3 ray = PixelRay(gl_FragCoord.xy);
 	Hit hit;
-	if(!TraceVisible(cameraPosition.xyz, ray, view.x, view.y, hit)) discard;
+	if(!TraceVisible(camera.position.xyz, ray, view.x, view.y, hit)) discard;
 	Instance i = instances[hit.instance];
 	if((i.flags & INSTANCE_LIT) == 0) discard;
 
@@ -48,14 +46,15 @@ void main()
 
 	// The neighbour pixels on the same triangle, for the filter of the textures
 	vec2 texCoord = LoadTexCoord(i, tri, hit.barycentrics);
-	vec2 dx = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, cameraPosition.xyz, CameraRay(gl_FragCoord.xy + vec2(1,0)))) - texCoord;
-	vec2 dy = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, cameraPosition.xyz, CameraRay(gl_FragCoord.xy + vec2(0,1)))) - texCoord;
+	vec2 dx = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, camera.position.xyz, PixelRay(gl_FragCoord.xy + vec2(1,0)))) - texCoord;
+	vec2 dy = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, camera.position.xyz, PixelRay(gl_FragCoord.xy + vec2(0,1)))) - texCoord;
 
 	vec3 diffuse = textureGrad(TEXTURE(i.diffuseMap), texCoord, dx, dy).rgb;
 
 	vec3 objectNormal = LoadVec3(i.normals, tri.x) * weights.x + LoadVec3(i.normals, tri.y) * weights.y +
 						LoadVec3(i.normals, tri.z) * weights.z;
 	vec3 normal = normalize(objectNormal * mat3(hit.worldToObject));
+	vec3 smoothNormal = normal;
 	vec3 specularColor = vec3(1.0);
 	if((i.flags & INSTANCE_NORMAL_MAP) != 0)
 	{
@@ -75,7 +74,11 @@ void main()
 	////////////////////////////////
 	// Light
 	vec3 color = diffuse * i.ambient.rgb;
+	if(effects.y != 0) color += diffuse * ReadIndirectLight(gl_FragCoord.xy / view.zw, position, smoothNormal);
+
 	vec3 shadowStart = position + faceNormal * 0.002;
+	// Interleaved gradient noise, the same in every picture so that nothing flickers
+	float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 	for(uint l = 0; l < counts.x; ++l)
 	{
 		Light light = lights[l];
@@ -87,10 +90,11 @@ void main()
 		float highlight = pow(clamp(dot(normalize(toLight + toEye), normal), 0.0, 1.0), 16.0);
 		vec3 result = diffuse * s.diffuse * dot(toLight, normal) + specularColor * s.specular * highlight;
 		if(all(lessThanEqual(result, vec3(0.0)))) continue;
-		if((light.flags & LIGHT_SHADOWS) != 0 && TraceShadow(shadowStart, light.position)) continue;
+		float visibility = LightVisibility(light, shadowStart, noise);
+		if(visibility == 0.0) continue;
 
 		// The normal renderer adds the lights in the picture, which has values from 0 to 1.
-		color += clamp(result, 0.0, 1.0);
+		color += clamp(result, 0.0, 1.0) * visibility;
 	}
 	outColor = vec4(color, 1.0);
 }
