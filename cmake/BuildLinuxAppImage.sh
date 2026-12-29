@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a self-contained, portable Linux AppImage for NakedPenumbra.
+# Builds a self-contained, portable Linux AppImage for PenumbraOvertureNVRHI.
 #
 # Usage:
 #   bash cmake/BuildLinuxAppImage.sh [options]

@@ -1,5 +1,5 @@
 {
-  "name": "naked-penumbra",
+  "name": "penumbra-overture-nvrhi",
   "version-string": "1.0.0",
   "description": "Penumbra: Overture port using SDL3 and GLSL",
   "dependencies": [

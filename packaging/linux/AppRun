@@ -6,7 +6,7 @@ HERE="$(dirname "$(readlink -f "$0")")"
 # Make bundled non-system libraries (e.g. libGLU) available to the binary.
 export LD_LIBRARY_PATH="${HERE}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 
-# Point NakedPenumbra at the translated GLSL shaders bundled inside the AppImage
+# Point PenumbraOvertureNVRHI at the translated GLSL shaders bundled inside the AppImage
 # so users can launch directly against an unmodified commercial Penumbra install.
 export PENUMBRA_CORE_DIR="${PENUMBRA_CORE_DIR:-${HERE}/usr/share/penumbra/core}"
 

@@ -730,7 +730,7 @@ bool cInit::Init(tString asCommandLine)
 		gbUsingUserSettings = true;
 	}
 
-	SetWindowCaption("Naked Penumbra");
+	SetWindowCaption("Penumbra: Overture NVRHI");
 	
 	return true;
 }

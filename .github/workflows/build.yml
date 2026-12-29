@@ -1,4 +1,4 @@
-name: Build NakedPenumbra
+name: Build PenumbraOvertureNVRHI
 
 on:
   push:

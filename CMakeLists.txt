@@ -93,7 +93,7 @@ if(CMAKE_HOST_WIN32 AND NOT DEFINED VCPKG_TARGET_TRIPLET)
         set(_penumbra_vcpkg_triplet "x64-windows")
     endif()
     set(VCPKG_TARGET_TRIPLET "${_penumbra_vcpkg_triplet}" CACHE STRING
-        "vcpkg triplet used by NakedPenumbra")
+        "vcpkg triplet used by PenumbraOvertureNVRHI")
 endif()
 
 if(NOT DEFINED VCPKG_OVERLAY_TRIPLETS)
@@ -107,14 +107,14 @@ if(PENUMBRA_WITH_VULKAN)
     list(APPEND VCPKG_MANIFEST_FEATURES "vulkan")
 endif()
 
-project(NakedPenumbra
+project(PenumbraOvertureNVRHI
     VERSION 1.0.0
     DESCRIPTION "Penumbra: Overture HPL1 SDL3 / GLSL port"
     LANGUAGES C CXX
 )
 
 if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    message(FATAL_ERROR "Unsupported platform '${CMAKE_SYSTEM_NAME}': NakedPenumbra targets Windows and Linux only.")
+    message(FATAL_ERROR "Unsupported platform '${CMAKE_SYSTEM_NAME}': PenumbraOvertureNVRHI targets Windows and Linux only.")
 endif()
 
 add_compile_definitions(PENUMBRA_CMAKE_BUILD=1)

@@ -20,8 +20,8 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "Frictional Games / NakedPenumbra\0"
-            VALUE "FileDescription", "Penumbra: Overture (NakedPenumbra SDL3/GLSL x64)\0"
+            VALUE "CompanyName", "Frictional Games / PenumbraOvertureNVRHI\0"
+            VALUE "FileDescription", "Penumbra: Overture NVRHI (SDL3 x64)\0"
             VALUE "FileVersion", "1.0.0.0\0"
             VALUE "InternalName", "PenumbraOverture\0"
             VALUE "LegalCopyright", "Copyright (C) 2006-2010 Frictional Games (GPLv3)\0"
