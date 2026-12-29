@@ -27,7 +27,9 @@ namespace hpl {
 
 	void InitVulkanDispatcher(PFN_vkGetInstanceProcAddr apGetProc, VkInstance aInstance, VkDevice aDevice)
 	{
-		VULKAN_HPP_DEFAULT_DISPATCHER.init(aInstance, apGetProc, aDevice);
+		// In two steps, because the version with all three arguments is gone in newer versions of Vulkan-Hpp.
+		VULKAN_HPP_DEFAULT_DISPATCHER.init(aInstance, apGetProc);
+		VULKAN_HPP_DEFAULT_DISPATCHER.init(vk::Device(aDevice));
 	}
 
 }
