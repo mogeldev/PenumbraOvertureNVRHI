@@ -36,7 +36,7 @@ This is a fork of [atsb/NakedPenumbra](https://github.com/atsb/NakedPenumbra) th
 | **Vulkan 1.3** ([NVRHI](https://github.com/NVIDIA-RTX/NVRHI)) | New and optional. Covers menus, materials, lights, shadows, fog, water and post effects |
 | **Ray tracing** | Optional base for later effects. Light and shadows of solid objects, meant to look the same as without rays |
 
-Vulkan and ray tracing have only been tested with generated scenes on a software driver so far, not in the real game or on a real GPU. With shader quality `Low` and `Medium`, Vulkan and OpenGL still look different.
+Both run in the real game on Windows with a GeForce RTX 2080 Ti. At the start of the levels tested so far, Vulkan looks the same as OpenGL. With ray tracing, highlights on large surfaces look different, see [docs/RayTracing.md](docs/RayTracing.md#test). The flashlight, videos and a longer playthrough are still untested, and so is Linux on a real GPU.
 
 ---
 
