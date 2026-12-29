@@ -22,13 +22,10 @@
 #include <GL/GLee.h>
 
 #include <SDL3/SDL.h>
-#include <SDL3_ttf/SDL_ttf.h>
 // Unix's X11 Defines DestoryAll which collides with methods
 #undef DestroyAll
 
-#include "Graphics/LowLevelGraphics.h"
-#include "Implementation/SDLPixelFormat.h"
-#include "Math/MathTypes.h"
+#include "Implementation/LowLevelGraphicsWindowSDL.h"
 
 
 
@@ -42,7 +39,10 @@ namespace hpl {
 
 	//-------------------------------------------------
 
-	class cLowLevelGraphicsSDL : public iLowLevelGraphics
+	/**
+	 * The OpenGL 2.1 render backend.
+	 */
+	class cLowLevelGraphicsSDL : public iLowLevelGraphicsWindowSDL
 	{
 	public:
 		cLowLevelGraphicsSDL();
@@ -52,8 +52,6 @@ namespace hpl {
 					const tString& asWindowCaption);
 
 		int GetCaps(eGraphicCaps aType);
-
-		void ShowCursor(bool abX);
 
 		void SetVsyncActive(bool abX);
 
@@ -68,17 +66,6 @@ namespace hpl {
 		cPlanef GetClipPlane(int alIdx, const cPlanef& aPlane);
 		void SetClipPlaneActive(int alIdx, bool abX);
 
-		cVector2f GetScreenSize();
-		// SDL mouse event coordinates are in window space, which can differ from
-		// the OpenGL drawable size on high-DPI displays.
-		cVector2f GetWindowSize();
-		void RefreshScreenSize();
-		cVector2f GetVirtualSize();
-		void SetVirtualSize(cVector2f avSize);
-
-		iBitmap2D* CreateBitmap2D(const cVector2l &avSize, unsigned int alBpp);
-		iFontData* CreateFontData(const tString &asName);
-
 		iTexture* CreateTexture(bool abUseMipMaps, eTextureType aType, eTextureTarget aTarget);
 		iTexture* CreateTexture(const tString &asName,bool abUseMipMaps, eTextureType aType, eTextureTarget aTarget);
 		iTexture* CreateTexture(iBitmap2D* apBmp,bool abUseMipMaps, eTextureType aType, eTextureTarget aTarget);
@@ -86,9 +73,8 @@ namespace hpl {
 								bool abUseMipMaps, eTextureType aType, eTextureTarget aTarget);
 
 
-		iPixelFormat* GetPixelFormat();
-
 		iGpuProgram* CreateGpuProgram(const tString& asName, eGpuProgramType aType);
+		iGpuProgram* GetBuiltinFragmentProgram(eBuiltinFragmentProgram aProgram);
 
 		void SaveScreenToBMP(const tString& asFile);
 
@@ -228,45 +214,28 @@ namespace hpl {
 		void FlushRendering();
 		void SwapBuffers();
 
-		///// SDL Specific ////////////////////////////
-
-		iBitmap2D* CreateBitmap2DFromSurface(SDL_Surface* apSurface,const tString& asType);
-
-		void SetMouseGrab(bool abGrab);
-		void SynchronizeMouseGrab();
-		// Toggle between the selected fullscreen display mode and a normal window.
-		// The drawable size and OpenGL viewport are refreshed after the transition.
-		bool ToggleFullscreen();
-		SDL_Window* GetWindow() const { return mpWindow; }
-
 		void SetupGL();
 
 		GLenum GetGLTextureTargetEnum(eTextureTarget aType);
 
+	protected:
+		bool OnWindowModeChanged();
+		void OnDrawableResized();
+
 	private:
-		cVector2l mvScreenSize;
-		cVector2f mvVirtualSize;
 		int mlMultisampling;
 		int mlBpp;
 
-		// SDL3 owns the native window and OpenGL context on every platform.
-		SDL_Window *mpWindow;
 		SDL_GLContext mSDLGLContext;
-		bool mbMouseGrabDesired;
-		bool mbFullscreenActive;
-		int mlSelectedWidth;
-		int mlSelectedHeight;
-		int mlWindowedWidth;
-		int mlWindowedHeight;
+
+		//Created on first use
+		iGpuProgram* mpBuiltinPrograms[eBuiltinFragmentProgram_LastEnum];
 
 		//Gamma
 		float mfGammaCorrection;
 
 		//Clipping
 		cPlanef mvClipPlanes[kMaxClipPlanes];
-
-		//SDL Variables
-		cSDLPixelFormat *mpPixelFormat;
 
 		//Vertex Array variables
 		//The vertex arrays used:
@@ -296,7 +265,6 @@ namespace hpl {
 
 		//Multisample
 		void CheckMultisampleCaps();
-		void ApplyMouseGrabState(bool abWarpAfterUnlock);
 
 
 		//Batch helper

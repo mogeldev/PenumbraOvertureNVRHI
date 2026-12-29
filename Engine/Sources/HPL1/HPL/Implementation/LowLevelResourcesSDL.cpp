@@ -45,7 +45,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cLowLevelResourcesSDL::cLowLevelResourcesSDL(cLowLevelGraphicsSDL *apLowLevelGraphics)
+	cLowLevelResourcesSDL::cLowLevelResourcesSDL(iLowLevelGraphicsWindowSDL *apLowLevelGraphics)
 	{
 		mvImageFormats[0] = "BMP";mvImageFormats[1] = "LBM";mvImageFormats[2] = "PCX";
 		mvImageFormats[3] = "GIF";mvImageFormats[4] = "JPEG";mvImageFormats[5] = "PNG";

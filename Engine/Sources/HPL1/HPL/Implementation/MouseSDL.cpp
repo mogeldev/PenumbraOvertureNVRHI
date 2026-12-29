@@ -22,7 +22,7 @@
 
 #include "Graphics/LowLevelGraphics.h"
 #include "Implementation/LowLevelInputSDL.h"
-#include "Implementation/LowLevelGraphicsSDL.h"
+#include "Implementation/LowLevelGraphicsWindowSDL.h"
 
 namespace hpl {
 
@@ -65,7 +65,7 @@ namespace hpl {
 		// coordinates, not OpenGL drawable pixels. The main-menu cursor is an
 		// engine-owned virtual cursor driven by relative deltas; this absolute
 		// position remains available to any UI/tool that explicitly needs it.
-		cLowLevelGraphicsSDL *pGraphicsSDL = static_cast<cLowLevelGraphicsSDL *>(mpLowLevelGraphics);
+		iLowLevelGraphicsWindowSDL *pGraphicsSDL = static_cast<iLowLevelGraphicsWindowSDL *>(mpLowLevelGraphics);
 		cVector2f vScreenSize = pGraphicsSDL->GetWindowSize();
 		if (vScreenSize.x <= 0.0f || vScreenSize.y <= 0.0f)
 			vScreenSize = mpLowLevelGraphics->GetScreenSize();

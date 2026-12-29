@@ -102,23 +102,6 @@ namespace hpl {
 
 	//---------------------------------------------------------------
 
-	class cGLState_ATIDiffuse : public iGLStateProgram
-	{
-	public:
-		cGLState_ATIDiffuse();
-		~cGLState_ATIDiffuse();
-
-		void Bind();
-		void UnBind();
-	private:
-		void InitData();
-
-		int mlBind;
-	};
-
-	//---------------------------------------------------------------
-
-
 	class cGLState_Bump : public iGLStateProgram
 	{
 	public:
@@ -132,22 +115,6 @@ namespace hpl {
 
 	//---------------------------------------------------------------
 
-	class cGLState_ATIBump : public iGLStateProgram
-	{
-	public:
-		cGLState_ATIBump();
-		~cGLState_ATIBump();
-
-		void Bind();
-		void UnBind();
-	private:
-		void InitData();
-
-		int mlBind;
-	};
-
-	//---------------------------------------------------------------
-
 	class cGLState_Spot : public iGLStateProgram
 	{
 	public:
@@ -157,22 +124,6 @@ namespace hpl {
 		void UnBind();
 	private:
 		void InitData(){}
-	};
-
-	//---------------------------------------------------------------
-
-	class cGLState_ATISpot : public iGLStateProgram
-	{
-	public:
-		cGLState_ATISpot();
-		~cGLState_ATISpot();
-
-		void Bind();
-		void UnBind();
-	private:
-		void InitData();
-
-		int mlBind;
 	};
 
 	//---------------------------------------------------------------

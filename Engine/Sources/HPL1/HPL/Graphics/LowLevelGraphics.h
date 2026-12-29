@@ -186,6 +186,19 @@ namespace hpl {
 		eGraphicCaps_LastEnum
 	};
 
+	/**
+	 * Fragment programs that a backend can supply for the fallback light
+	 * materials, instead of the texture environment setup they use otherwise.
+	 */
+	enum eBuiltinFragmentProgram
+	{
+		eBuiltinFragmentProgram_Diffuse,
+		eBuiltinFragmentProgram_DiffuseTwoUnits,
+		eBuiltinFragmentProgram_Bump,
+		eBuiltinFragmentProgram_Spot,
+		eBuiltinFragmentProgram_LastEnum
+	};
+
 	typedef tFlag tVtxBatchFlag;
 
 	#define eVtxBatchFlag_Normal		(0x00000001)
@@ -271,6 +284,11 @@ namespace hpl {
 		virtual iPixelFormat* GetPixelFormat()=0;
 
 		virtual iGpuProgram* CreateGpuProgram(const tString& asName, eGpuProgramType aType)=0;
+		/**
+		 * The program is owned by the backend.
+		 * \return NULL if the backend has no such programs. Then none of them exist.
+		 */
+		virtual iGpuProgram* GetBuiltinFragmentProgram(eBuiltinFragmentProgram aProgram)=0;
 
 		//TODO: Kinda quick and diry, better to have a screen to Bitmap.
 		// and then a save as in the Bitmap.

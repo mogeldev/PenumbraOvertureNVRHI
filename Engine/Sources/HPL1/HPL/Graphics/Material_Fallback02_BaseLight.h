@@ -96,22 +96,6 @@ namespace hpl {
 
 	//---------------------------------------------------------------
 
-	class cGLStateTwoUnits_ATIDiffuse : public iGLStateProgram
-	{
-	public:
-		cGLStateTwoUnits_ATIDiffuse();
-		~cGLStateTwoUnits_ATIDiffuse();
-
-		void Bind();
-		void UnBind();
-	private:
-		void InitData();
-
-		int mlBind;
-	};
-
-	//---------------------------------------------------------------
-
 	class cGLStateTwoUnits_Spot : public iGLStateProgram
 	{
 	public:

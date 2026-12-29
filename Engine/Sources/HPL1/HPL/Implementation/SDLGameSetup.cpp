@@ -55,9 +55,10 @@ namespace hpl {
 		}
 
 		mpLowLevelSystem = hplNew( cLowLevelSystemSDL, () );
-		mpLowLevelGraphics = hplNew( cLowLevelGraphicsSDL,() );
+		iLowLevelGraphicsWindowSDL *pGraphicsSDL = hplNew( cLowLevelGraphicsSDL,() );
+		mpLowLevelGraphics = pGraphicsSDL;
 		mpLowLevelInput = hplNew( cLowLevelInputSDL,(mpLowLevelGraphics) );
-		mpLowLevelResources = hplNew( cLowLevelResourcesSDL,((cLowLevelGraphicsSDL *)mpLowLevelGraphics) );
+		mpLowLevelResources = hplNew( cLowLevelResourcesSDL,(pGraphicsSDL) );
 //		#ifdef WIN32
 //			mpLowLevelSound = hplNew( cLowLevelSoundFmod, () );
 //		#else

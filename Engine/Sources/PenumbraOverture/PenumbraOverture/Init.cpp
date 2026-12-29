@@ -17,7 +17,6 @@
  * along with Penumbra Overture.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "Init.h"
-#include "Implementation/GLSLProgram.h"
 #include <cstdlib>
 #include <fstream>
 #include "Player.h"
