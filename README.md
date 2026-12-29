@@ -1,12 +1,11 @@
 <p align="center">
-  <img src="packaging/linux/penumbra-overture.png" alt="NakedPenumbra" width="144" />
+  <img src="packaging/linux/penumbra-overture.png" alt="Penumbra: Overture NVRHI" width="144" />
 </p>
 
-<h1 align="center">NakedPenumbra</h1>
+<h1 align="center">Penumbra: Overture NVRHI</h1>
 
 <p align="center">
-  <strong>A modern, 64-bit, cross-platform engine resurrection of <em>Penumbra: Overture</em> (HPL1)</strong><br />
-  Powered by SDL3 &bull; OpenGL &amp; Vulkan &bull; OpenAL Soft &bull; AngelScript &bull; NewtonPenumbra
+  <strong>64-bit port of <em>Penumbra: Overture</em> (HPL1) with a Vulkan renderer and ray tracing</strong>
 </p>
 
 <p align="center">
@@ -22,116 +21,74 @@
   <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux-2ea44f" alt="Platforms" />
 </p>
 
----
+The engine and game code of *Penumbra: Overture* for 64-bit Windows and Linux. You need your own copy of the game to play.
 
-In 2007, *Penumbra: Overture* shipped as a 32-bit title locked to SDL 1.2, NVIDIA's discontinued Cg shader toolkit, FLTK dialog boxes, and a closed-source 32-bit `Newton.dll` (Newton Game Dynamics 1.53). Keeping that stack alive on modern 64-bit hardware was practically impossible.
+This is a fork of [NakedPenumbra](https://github.com/atsb/NakedPenumbra) by atsb, which serves as its base. The fork adds:
 
-**NakedPenumbra** strips away every obsolete binary dependency and modernizes the entire HPL1 stack from the ground up — running natively on **Windows** and **Linux (AppImage)**.
+- **Vulkan 1.3 renderer**, built on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI), the rendering interface from NVIDIA
+- **Ray tracing** with soft shadows, indirect light, a modern light with exposure, reflections, and smooth edges
 
-This is a fork of [atsb/NakedPenumbra](https://github.com/atsb/NakedPenumbra) that adds a **Vulkan renderer** and a base for **ray tracing**. It no longer supports macOS and Android, use the original project for them.
+macOS and Android are not supported.
 
-| Part | State |
+## State
+
+| Renderer | State |
 |---|---|
-| **OpenGL 2.1** | Default |
-| **Vulkan 1.3** ([NVRHI](https://github.com/NVIDIA-RTX/NVRHI)) | New and optional. Covers menus, materials, lights, shadows, fog, water and post effects |
-| **Ray tracing** | Optional. Soft shadows, indirect light and a modern look with exposure on solid objects, and smooth edges |
+| OpenGL 2.1 | Default |
+| Vulkan 1.3 | New, optional. Covers menus, materials, lights, shadows, fog, water and post effects |
+| Ray tracing | Optional, needs the Vulkan renderer |
 
-Both run in the real game on Windows with a GeForce RTX 2080 Ti. At the start of the levels tested so far, Vulkan looks the same as OpenGL. With ray tracing and without its effects, only highlights on large surfaces look different, see [docs/RayTracing.md](docs/RayTracing.md#test). Videos and a longer playthrough are still untested, and so is Linux on a real GPU.
+- **Tested:** all three run in the real game on Windows with a GeForce RTX 2080 Ti. At the start of the levels tested so far, Vulkan looks the same as OpenGL. With ray tracing and without its effects, only highlights on large surfaces look different, see [docs/RayTracing.md](docs/RayTracing.md#test).
+- **Untested:** videos, a longer playthrough, and Linux on a real GPU.
 
----
+## Running the game
 
-## Architecture
+This repository has no textures, models, levels or sounds of the game. You need a legitimate copy (Steam, GOG or retail).
 
-```mermaid
-flowchart TB
-    Game["Penumbra: Overture Gameplay Layer<br/>(Entities, AI, Physics Interactions, Menus, Scripts)"]
-    HPL["HPL1 Engine Core<br/>(Scene Graph, Materials, Stencil Shadows, Post-Effects, Resources)"]
+- **Windows:** put `resources.cfg`, `materials.cfg`, `config/` and the asset folders of the game next to `PenumbraOverture.exe`. Keep the `core/` folder of the build.
+- **Linux:** put the AppImage next to `resources.cfg`, or set `PENUMBRA_GAME_DATA_DIR` to the folder of the game data.
 
-    subgraph Backends["Modern Cross-Platform Backends"]
-        direction LR
-        SDL["SDL3 / SDL3_image / SDL3_ttf<br/>Windowing, Input, Gamepad, Surfaces"]
-        GL["OpenGL 2.1<br/>GLSL 1.20"]
-        VK["NVRHI / Vulkan 1.3<br/>(new, optional)"]
-        AL["OALWrapper + OpenAL Soft<br/>3D Spatial Audio (WASAPI / PulseAudio / ALSA)"]
-        NP["NewtonPenumbra (64-bit C++14)<br/>GJK/EPA, BVH, Sequential-Impulse Solver, CCD"]
-        AS["AngelScript 2.39 + Ogg/Vorbis/Theora<br/>Level Scripting &amp; Media"]
-    end
+## Settings
 
-    Game --> HPL
-    HPL --> SDL
-    HPL --> GL
-    HPL --> VK
-    HPL --> AL
-    HPL --> NP
-    HPL --> AS
-```
+The game creates `settings.cfg` on the first start. Close the game before you edit it.
 
-### Key Engineering Changes
+- **Windows:** `Penumbra Overture/Episode1/` in your documents folder
+- **Linux:** `~/.frictionalgames/Penumbra/Overture/`
 
-- **First SDL3 Port of HPL1:** Migrated window management, OpenGL context creation, keyboard/mouse/gamepad input, `SDL3_image`, `SDL3_ttf`, threading, clipboard, and URL launching to SDL3. Legacy FLTK and OS-specific glue are gone.
-- **Zero NVIDIA Cg — Pure GLSL:** `cGLSLProgram` compiles and links standard GLSL 1.20 shaders (`core/programs/`).
-- **64-bit Newton 1.53 Reimplementation (`NewtonPenumbra`):** [`third_party/NewtonPenumbra/newton_penumbra.cpp`](third_party/NewtonPenumbra/newton_penumbra.cpp) implements the Newton 1.53 C API surface used by HPL1 directly in portable C++14 — GJK/EPA convex collision, BVH-accelerated static level meshes, sequential-impulse contact/joint solving, split positional stabilization, island sleeping, and swept CCD.
-- **Full SDL3 Gamepad Support:** Play start-to-finish on Xbox, PlayStation, Switch Pro, or Steam Deck controllers with hot-plug support, analog movement/camera/physics dragging, virtual menu cursor, and a dedicated **Configure Gamepad** rebinding menu alongside mouse and keyboard.
-- **Device-Native Resolutions:** The graphics menu dynamically queries the active display's native aspect ratio and supported modes rather than exposing a hardcoded 4:3 desktop table.
-- **Zero Vendored SDK Binaries:** Every third-party library (`SDL3`, `SDL3_image`, `SDL3_ttf`, `openal-soft`, `angelscript`, `libogg`, `libvorbis`, `libtheora`, `zlib`) is resolved cleanly through `vcpkg` via [`vcpkg.json`](vcpkg.json).
+The log `hpl.log` is in the same folder.
 
----
+| Setting | Section | Default | Description |
+|---|---|---|---|
+| `RenderBackend` | `Graphics` | `OpenGL` | `OpenGL` or `Vulkan` |
+| `RayTracing` | `Graphics` | `false` | Ray tracing, needs `RenderBackend="Vulkan"` |
+| `SoftShadows` | `Graphics` | `true` | Soft shadows, only with ray tracing |
+| `IndirectLight` | `Graphics` | `true` | Indirect light, only with ray tracing |
+| `ModernLight` | `Graphics` | `true` | Brighter lamps, darker corners and exposure, only with ray tracing. `false` brings back the light of the original game |
+| `Reflections` | `Graphics` | `true` | Reflections on metal, wet rock, glass and water, only with ray tracing |
+| `AntiAliasing` | `Graphics` | `true` | Smooth edges, only with ray tracing |
+| `TextureAnisotropy` | `Graphics` | `1` | `16` makes textures sharper that are seen from the side, with every renderer |
+| `LimitFPS` | `Graphics` | `true` | Frame rate limit |
+| `ShowFPS` | `Debug` | `false` | Show the frame rate in the game |
 
-## Platform Matrix
+### Vulkan
 
-| Platform | Architecture | Graphics Backend | Packaging | CI Artifact |
-|---|---|---|---|---|
-| **Windows** | `x64` | OpenGL 2.1, Vulkan 1.3 | Portable folder + DLLs | `PenumbraOverture-windows-x64.zip` |
-| **Linux** | `x86_64` | OpenGL 2.1, Vulkan 1.3 | Portable `.AppImage` | `PenumbraOverture-linux-x86_64.AppImage` |
+Needs a GPU with Vulkan 1.3, otherwise the game uses OpenGL. The log shows which renderer is used.
 
----
+### Ray tracing
 
-## Vulkan Backend
+Needs a GPU with hardware ray tracing (`VK_KHR_ray_query`, `VK_KHR_acceleration_structure` and `VK_KHR_ray_tracing_pipeline`), for example a GeForce RTX. Otherwise the game uses the normal lighting. The log says `Ray tracing: on` or why it is not possible.
 
-A second render backend based on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI) is built next to the OpenGL one. It is new and OpenGL stays the default. It needs a GPU with Vulkan 1.3, otherwise the game falls back to OpenGL.
+[docs/RayTracing.md](docs/RayTracing.md) explains the light sources, the effects and the [known limits](docs/RayTracing.md#known-limits).
 
-- **Turn it on:** set `RenderBackend="Vulkan"` in the `Graphics` section of `settings.cfg`, or start the game with the environment variable `PENUMBRA_RENDER_BACKEND=Vulkan`. The log shows which backend is used.
-- **Build it:** `nvrhi` is a young `vcpkg` port. If the configure step can not find it, update your `vcpkg` checkout (`git pull`, then run the bootstrap script) or configure with `-DPENUMBRA_WITH_VULKAN=OFF`.
-- **Find errors:** `PENUMBRA_VULKAN_VALIDATION=1` turns on the Vulkan validation layer, if it is installed. Its messages are written to the log.
-- **Shaders:** both backends use the stages in `core/programs/`. The build translates them to SPIR-V and puts them in the executable, so changes to them need a new build.
-- **Compare the backends:** configure with `-DPENUMBRA_BUILD_RENDER_TEST=ON`. `PenumbraRenderTest` draws the same scenes with both backends, no game data is needed:
-  ```bash
-  mkdir gl vk
-  PenumbraRenderTest opengl core gl
-  PenumbraRenderTest vulkan core vk
-  PenumbraRenderTest world opengl core gl
-  PenumbraRenderTest world vulkan core vk
-  PenumbraRenderTest lights opengl core gl
-  PenumbraRenderTest lights vulkan core vk
-  PenumbraRenderTest compare gl vk
-  ```
+## Building
 
----
+You need Git, CMake 3.25+ and a compiler:
 
-## Ray Tracing
-
-Needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, for example a GeForce RTX. Without one, the game uses the normal lighting.
-
-- **Turn it on:** set `RayTracing="true"` next to `RenderBackend="Vulkan"` in `settings.cfg`, or set the environment variable `PENUMBRA_RAYTRACING=1`. The log says `Ray tracing: on` or why it is not possible.
-- **Effects:** soft shadows and indirect light are on by default. `SoftShadows="false"` and `IndirectLight="false"` in the same section turn them off.
-- **Modern light:** a look of its own with brighter lamps, darker corners and an exposure that follows the brightness. It is on by default, `ModernLight="false"` brings back the light of the original game.
-- **Smooth edges:** `AntiAliasing="false"` turns them off. `TextureAnisotropy="16"` makes textures sharper that are seen from the side, with every backend.
-- **Light sources:** [docs/RayTracing.md](docs/RayTracing.md) defines what a light in the game is, with the formula and all rules. `PENUMBRA_LIGHT_TRACE=1` writes all lights of a level to the log, with every backend.
-
----
-
-## Building From Source
-
-The root [`CMakeLists.txt`](CMakeLists.txt) automatically discovers an existing `vcpkg` installation (`VCPKG_ROOT`, `C:\vcpkg`, or `$HOME/vcpkg`) or clones and bootstraps a local copy into `build/vcpkg`.
-
-### Prerequisites
-
-- **CMake 3.25+** and **Git**
 - **Windows:** Visual Studio 2022/2026 with *Desktop development with C++*
 - **Linux (Ubuntu/Debian):**
   ```bash
   sudo apt-get install -y \
-    build-essential ninja-build pkg-config zip unzip tar curl gettext \
+    build-essential ninja-build pkg-config zip unzip tar curl gettext file patchelf \
     autoconf automake autoconf-archive libtool bison flex gperf m4 nasm \
     python3-jinja2 libltdl-dev \
     libgl1-mesa-dev libglu1-mesa-dev libegl-dev \
@@ -142,89 +99,117 @@ The root [`CMakeLists.txt`](CMakeLists.txt) automatically discovers an existing 
     libudev-dev libasound2-dev libpulse-dev
   ```
 
-### Build Commands
-
 **Windows (x64):**
 ```bat
 cmake -S . -B build -A x64
 cmake --build build --config Release --parallel
 ```
 
-**Linux (x64 + optional AppImage):**
+**Linux (x64), the last line builds the optional AppImage:**
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 bash cmake/BuildLinuxAppImage.sh
 ```
 
----
+The game is in `build/bin/Release`, the AppImage in `build/dist`.
 
-## Running With Game Data
+All libraries come from `vcpkg`, see [`vcpkg.json`](vcpkg.json). CMake looks for it in `PENUMBRA_VCPKG_ROOT` (CMake option), `VCPKG_ROOT`, `VCPKG_INSTALLATION_ROOT`, and `C:\vcpkg` or `$HOME/vcpkg`. If there is none, it downloads one into `build/vcpkg`.
 
-This repository contains **source code and translated GLSL shaders only** — none of the commercial *Penumbra: Overture* textures, models, levels, or audio files are included. You need a legitimate copy of the game (Steam, GOG, or retail).
+`nvrhi` is a young `vcpkg` port. If CMake can not find it, update your `vcpkg` checkout (`git pull`, then run the bootstrap script) or build with `-DPENUMBRA_WITH_VULKAN=OFF`.
 
-- **Build-time staging:** pass `-DPENUMBRA_GAME_DATA_DIR="/path/to/Penumbra Overture/redist"` to CMake.
-- **Windows:** place `resources.cfg`, `materials.cfg`, `config/`, and asset folders next to `PenumbraOverture.exe` (keeping the built `core/` directory intact).
-- **Linux (AppImage):** drop `PenumbraOverture-linux-x86_64.AppImage` next to `resources.cfg` (or set `PENUMBRA_GAME_DATA_DIR`).
+### CMake options
 
----
-
-## Gamepad Defaults
-
-Controller bindings work alongside keyboard and mouse without overwriting them, and every binding can be customized under **Options &rarr; Controls &rarr; Configure Gamepad**:
-
-| Action | Default Gamepad Input |
-|---|---|
-| Move | Left Stick |
-| Look / Drag Doors, Drawers &amp; Valves | Right Stick |
-| Interact / Grab / Swing | `RT` (`R2`) |
-| Examine / Throw / Secondary | `LT` (`L2`) |
-| Jump / Menu Confirm | `A` (`Cross`) |
-| Crouch / Menu Back | `B` (`Circle`) |
-| Flashlight / Inventory Examine | `X` (`Square`) |
-| Glowstick | `Y` (`Triangle`) |
-| Sprint (click-latch while moving) | `L3` |
-| Interact Mode | `R3` |
-| Lean Left / Lean Right | `LB` / `RB` (`L1` / `R1`) |
-| Inventory | `Back` / `View` |
-| Notebook / Personal Notes *(Grab distance when holding an object)* | `D-Pad Up` / `D-Pad Down` |
-| Holster / Look Mode | `D-Pad Left` / `D-Pad Right` |
-| Pause / Menu | `Start` / `Menu` |
-
----
-
-## CMake Options &amp; Diagnostics
-
-| Option / Env Var | Default | Description |
+| Option | Default | Description |
 |---|---|---|
-| `PENUMBRA_GAME_DATA_DIR` | repo root | Path to an existing *Penumbra: Overture* data directory to stage at build time |
-| `PENUMBRA_COPY_GAME_DATA` | `ON` | Stage commercial game data from `PENUMBRA_GAME_DATA_DIR` when present |
-| `PENUMBRA_COPY_CORE_ASSETS` | `ON` | Copy translated GLSL `core/` shaders beside the binary |
-| `PENUMBRA_USE_SOURCE_NEWTON_PENUMBRA` | `ON` | Build and link the native 64-bit `NewtonPenumbra` static library |
-| `PENUMBRA_WITH_VULKAN` | `ON` | Build the Vulkan render backend (needs `nvrhi`, `vulkan-headers` and `glslang`, all from `vcpkg`) |
-| `PENUMBRA_BUILD_RENDER_TEST` | `OFF` | Build `PenumbraRenderTest`, which compares the pictures of both backends |
-| `PENUMBRA_AUTO_VCPKG` | `ON` | Automatically clone and bootstrap `vcpkg` if no installation is found |
-| `NEWTONPENUMBRA_TRACE=1` | unset | Write per-stage physics timings to `NewtonPenumbra.trace.log` |
-| `PENUMBRA_RENDER_BACKEND` | unset | `OpenGL` or `Vulkan`, overrides the setting |
-| `PENUMBRA_RAYTRACING` | unset | `1` or `0`, overrides the `RayTracing` setting |
-| `PENUMBRA_LIGHT_TRACE=1` | unset | Write all light sources of a level to the log |
-| `ShowFPS="true"` in `settings.cfg`, section `Debug` | `false` | Show the frame rate in the game. `LimitFPS="false"` in the section `Graphics` turns off the limit |
-| `PENUMBRA_VULKAN_VALIDATION=1` | unset | Use the Vulkan validation layer and log its messages |
-| `PENUMBRA_STARTUP_TRACE=1` | unset | Write loading-stage timestamps to `PenumbraStartup.trace.log` |
+| `PENUMBRA_WITH_VULKAN` | `ON` | Build the Vulkan renderer and ray tracing |
+| `PENUMBRA_BUILD_RENDER_TEST` | `OFF` | Build `PenumbraRenderTest`, see [Comparing the renderers](#comparing-the-renderers) |
+| `PENUMBRA_GAME_DATA_DIR` | repo root | Folder with the game data (`resources.cfg`), copied next to the executable. The environment variable with the same name changes the default |
+| `PENUMBRA_COPY_GAME_DATA` | `ON` | Copy the game data if it is there |
+| `PENUMBRA_COPY_CORE_ASSETS` | `ON` | Copy `core/` next to the executable |
+| `PENUMBRA_USE_SOURCE_NEWTON_PENUMBRA` | `ON` | Build the physics library `NewtonPenumbra` from source |
+| `PENUMBRA_AUTO_VCPKG` | `ON` | Download `vcpkg` if it is not found |
 
----
+### Shaders
 
-## Releases
+Both renderers use the GLSL shaders in `core/programs/`. For Vulkan, the build translates them to SPIR-V and puts them in the executable, so changes to them need a new build.
 
-Pushing a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) automatically triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), builds both platforms, generates `SHA256SUMS.txt`, and publishes every artifact to the corresponding GitHub Release.
+### Releases
 
----
+Pushing a version tag like `v1.0.0` starts [`release.yml`](.github/workflows/release.yml). It builds both platforms and publishes a GitHub Release with these files:
 
-## Credits &amp; License
+- `PenumbraOverture-windows-x64.zip`
+- `PenumbraOverture-linux-x86_64.AppImage`
+- `SHA256SUMS.txt`
 
-Original open-source releases by **Frictional Games** (GPLv3):
-- [HPL1Engine](https://github.com/FrictionalGames/HPL1Engine)
-- [OALWrapper](https://github.com/FrictionalGames/OALWrapper)
-- [PenumbraOverture](https://github.com/FrictionalGames/PenumbraOverture)
+## Diagnostics
 
-NakedPenumbra preserves the **GPLv3** license of the upstream HPL1 and *Penumbra: Overture* codebases. Commercial game assets remain the property of Frictional Games.
+| Environment variable | Description |
+|---|---|
+| `PENUMBRA_RENDER_BACKEND` | `OpenGL` or `Vulkan`, overrides `RenderBackend` |
+| `PENUMBRA_RAYTRACING` | `1` or `0`, overrides `RayTracing` |
+| `PENUMBRA_VULKAN_VALIDATION=1` | Use the Vulkan validation layer, if it is installed, and log its messages |
+| `PENUMBRA_LIGHT_TRACE=1` | Log all light sources of a level, with every renderer |
+| `PENUMBRA_LEVEL_RENDER_TRACE=1` | Log what is drawn in a level. Also turns on `PENUMBRA_STARTUP_TRACE` |
+| `PENUMBRA_STARTUP_TRACE=1` | Write the times of the loading stages to `PenumbraStartup.trace.log` |
+| `PENUMBRA_CABIN_PHYSICS_TRACE=1` | Log the physics of some objects in the boat cabin |
+| `NEWTONPENUMBRA_TRACE=1` | Write physics timings to `NewtonPenumbra.trace.log` |
+| `NEWTONPENUMBRA_TRACE_PAIRS=1` | Write details about colliding pairs to the same file |
+| `PENUMBRA_CORE_DIR` | Another place for the `core/` folder. The AppImage uses it for its own copy |
+
+### Comparing the renderers
+
+`PenumbraRenderTest` draws the same scenes with both renderers and compares the pictures. It needs no game data.
+
+```bash
+mkdir gl vk
+PenumbraRenderTest opengl core gl
+PenumbraRenderTest vulkan core vk
+PenumbraRenderTest world opengl core gl
+PenumbraRenderTest world vulkan core vk
+PenumbraRenderTest lights opengl core gl
+PenumbraRenderTest lights vulkan core vk
+PenumbraRenderTest compare gl vk
+```
+
+`PENUMBRA_TEST_SAMPLES` sets the multisampling for `world` and `lights`. For ray tracing, see [docs/RayTracing.md](docs/RayTracing.md#test).
+
+## Gamepad
+
+Gamepads work next to keyboard and mouse. You can change the buttons under **Options &rarr; Controls &rarr; Configure Gamepad**.
+
+| Action | Default |
+|---|---|
+| Move | Left stick |
+| Look, drag doors, drawers and valves | Right stick |
+| Interact, grab, swing | `RT` (`R2`) |
+| Examine, throw, secondary | `LT` (`L2`) |
+| Jump, menu confirm | `A` (`Cross`) |
+| Crouch, menu back | `B` (`Circle`) |
+| Flashlight, inventory examine | `X` (`Square`) |
+| Glowstick | `Y` (`Triangle`) |
+| Sprint (click while moving) | `L3` |
+| Interact mode | `R3` |
+| Lean left / right | `LB` / `RB` (`L1` / `R1`) |
+| Inventory | `Back` / `View` |
+| Notebook / personal notes, or grab distance while holding an object | `D-Pad Up` / `D-Pad Down` |
+| Holster / look mode | `D-Pad Left` / `D-Pad Right` |
+| Pause, menu | `Start` / `Menu` |
+
+## What comes from the base project
+
+The original game was a 32-bit program with SDL 1.2, NVIDIA Cg, FLTK and a closed `Newton.dll`. The base project replaced these parts, and this fork builds on that work:
+
+- **SDL3** for window, input, gamepad, images, fonts, threads and clipboard, without FLTK
+- **GLSL 1.20** instead of Cg
+- **[NewtonPenumbra](third_party/NewtonPenumbra/newton_penumbra.cpp)**, a 64-bit C++14 version of the Newton 1.53 functions that HPL1 uses. It has GJK/EPA collision, a BVH for level meshes, a sequential impulse solver, sleeping islands and swept CCD
+- **Gamepad support** with hot-plug, a menu cursor and its own menu for the buttons
+- **Screen resolutions** from the display instead of a fixed list
+- **OpenAL Soft** for sound, **AngelScript** for level scripts, **Ogg, Vorbis and Theora** for media, all from `vcpkg`
+
+## Credits and license
+
+- **Frictional Games** for the original game and its source code: [HPL1Engine](https://github.com/FrictionalGames/HPL1Engine), [OALWrapper](https://github.com/FrictionalGames/OALWrapper) and [PenumbraOverture](https://github.com/FrictionalGames/PenumbraOverture)
+- **atsb** for the project that this fork is based on
+
+The code is under the [GPLv3](COPYING.txt), like the original releases. The game assets remain the property of Frictional Games.
