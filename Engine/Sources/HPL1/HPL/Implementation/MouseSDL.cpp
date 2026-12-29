@@ -22,7 +22,7 @@
 
 #include "Graphics/LowLevelGraphics.h"
 #include "Implementation/LowLevelInputSDL.h"
-#include "Implementation/LowLevelGraphicsSDL.h"
+#include "Implementation/LowLevelGraphicsWindowSDL.h"
 
 namespace hpl {
 
@@ -65,7 +65,7 @@ namespace hpl {
 		// coordinates, not OpenGL drawable pixels. The main-menu cursor is an
 		// engine-owned virtual cursor driven by relative deltas; this absolute
 		// position remains available to any UI/tool that explicitly needs it.
-		cLowLevelGraphicsSDL *pGraphicsSDL = static_cast<cLowLevelGraphicsSDL *>(mpLowLevelGraphics);
+		iLowLevelGraphicsWindowSDL *pGraphicsSDL = static_cast<iLowLevelGraphicsWindowSDL *>(mpLowLevelGraphics);
 		cVector2f vScreenSize = pGraphicsSDL->GetWindowSize();
 		if (vScreenSize.x <= 0.0f || vScreenSize.y <= 0.0f)
 			vScreenSize = mpLowLevelGraphics->GetScreenSize();
@@ -84,9 +84,6 @@ namespace hpl {
 
 			if (pEvent->type == SDL_EVENT_MOUSE_WHEEL)
 			{
-#ifdef __ANDROID__
-				if (pEvent->wheel.which == SDL_TOUCH_MOUSEID) continue;
-#endif
 				if (pEvent->wheel.y > 0.0f) mbWheelUpMoved = true;
 				if (pEvent->wheel.y < 0.0f) mbWheelDownMoved = true;
 				continue;
@@ -101,9 +98,6 @@ namespace hpl {
 
 			if(pEvent->type == SDL_EVENT_MOUSE_MOTION)
 			{
-#ifdef __ANDROID__
-				if (pEvent->motion.which == SDL_TOUCH_MOUSEID) continue;
-#endif
 				mvMouseAbsPos = cVector2f((float)pEvent->motion.x,(float)pEvent->motion.y);
 				mvMouseAbsPos = (mvMouseAbsPos/vScreenSize)*vVirtualSize;
 
@@ -116,9 +110,6 @@ namespace hpl {
 			}
 			else
 			{
-#ifdef __ANDROID__
-				if (pEvent->button.which == SDL_TOUCH_MOUSEID) continue;
-#endif
 				bool bButtonIsDown = pEvent->type==SDL_EVENT_MOUSE_BUTTON_DOWN;
 
 				//if(pEvent->button.button == SDL_BUTTON_LEFT)Log(" Wheel %d!\n",bButtonIsDown);

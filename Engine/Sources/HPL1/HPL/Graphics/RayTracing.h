@@ -1,0 +1,44 @@
+/*
+ * Copyright (C) 2006-2010 - Frictional Games
+ *
+ * This file is part of HPL1 Engine.
+ *
+ * HPL1 Engine is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * HPL1 Engine is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with HPL1 Engine.  If not, see <http://www.gnu.org/licenses/>.
+ */
+#ifndef HPL_RAY_TRACING_H
+#define HPL_RAY_TRACING_H
+
+namespace hpl {
+
+	class cRenderSettings;
+	class cWorld3D;
+
+	/** What a render backend offers if the GPU can trace rays, see iLowLevelGraphics::GetRayTracing. */
+	class iRayTracing
+	{
+	public:
+		virtual ~iRayTracing(){}
+
+		/**
+		 * Draws the solid objects with ambient light, lights and shadows over the
+		 * current picture. Materials that do not use lights are left as they are.
+		 * The depth buffer does not change.
+		 * \param apSettings The camera, the ambient color and the shadows are used.
+		 * \return false if nothing was drawn
+		 */
+		virtual bool DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings)=0;
+	};
+
+};
+#endif // HPL_RAY_TRACING_H

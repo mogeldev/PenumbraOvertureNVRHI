@@ -1,0 +1,827 @@
+/*
+ * Copyright (C) 2006-2010 - Frictional Games
+ *
+ * This file is part of HPL1 Engine.
+ *
+ * HPL1 Engine is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * HPL1 Engine is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with HPL1 Engine.  If not, see <http://www.gnu.org/licenses/>.
+ */
+#include "Implementation/NVRHI/VulkanContext.h"
+
+#include "System/LowLevelSystem.h"
+
+#include <nvrhi/validation.h>
+#include <SDL3/SDL_vulkan.h>
+
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+
+namespace hpl {
+
+	static const char* const gvRayTracingExtensions[] = {
+		VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,
+		VK_KHR_RAY_QUERY_EXTENSION_NAME,
+		// Not used, but the barriers of NVRHI include its shader stage.
+		VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME,
+		VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME
+	};
+
+	// VulkanDispatcher.cpp
+	void InitVulkanDispatcher(PFN_vkGetInstanceProcAddr apGetProc, VkInstance aInstance, VkDevice aDevice);
+
+	//////////////////////////////////////////////////////////////////////////
+	// CONSTRUCTORS
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	cVulkanContext::cVulkanContext(bool abRayTracing)
+	{
+		mbRayTracingWanted = abRayTracing;
+		mbRayTracing = false;
+		const char *pValidation = getenv("PENUMBRA_VULKAN_VALIDATION");
+		mbValidation = pValidation && pValidation[0] != '\0' && pValidation[0] != '0';
+		mlErrorCount = 0;
+		mbLibraryLoaded = false;
+
+		mpWindow = NULL;
+		mInstance = VK_NULL_HANDLE;
+		mDebugMessenger = VK_NULL_HANDLE;
+		mSurface = VK_NULL_HANDLE;
+		mPhysicalDevice = VK_NULL_HANDLE;
+		memset(&mProperties, 0, sizeof(mProperties));
+		mlQueueFamily = 0;
+		mVkDevice = VK_NULL_HANDLE;
+		mQueue = VK_NULL_HANDLE;
+		mDepthFormat = nvrhi::Format::UNKNOWN;
+
+		mbVsync = false;
+		mSwapchain = VK_NULL_HANDLE;
+		mlNextAcquire = 0;
+		mlCurrentImage = 0;
+		mbSwapchainOutdated = false;
+	}
+
+	//-----------------------------------------------------------------------
+
+	cVulkanContext::~cVulkanContext()
+	{
+		Destroy();
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
+	// PUBLIC METHODS
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	bool cVulkanContext::IsSupported()
+	{
+		cVulkanContext context(false);
+		return context.CreateInstance() && context.PickPhysicalDevice(true);
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cVulkanContext::Init(SDL_Window *apWindow, bool abVsync)
+	{
+		mpWindow = apWindow;
+		mbVsync = abVsync;
+
+		if(!CreateInstance()) return false;
+
+		if(!SDL_Vulkan_CreateSurface(mpWindow, mInstance, NULL, &mSurface))
+		{
+			Error("Could not create a Vulkan surface: %s\n", SDL_GetError());
+			return false;
+		}
+
+		if(!PickPhysicalDevice(false) || !CreateDevice()) return false;
+
+		// No swapchain is not fatal, the window may be minimized.
+		CreateSwapchain();
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cVulkanContext::Destroy()
+	{
+		if(mVkDevice)
+		{
+			vkDeviceWaitIdle(mVkDevice);
+			DestroySwapchain();
+			if(mpDevice) mpDevice->runGarbageCollection();
+			mpDevice = nullptr;
+			mpVulkanDevice = nullptr;
+			vkDestroyDevice(mVkDevice, NULL);
+			mVkDevice = VK_NULL_HANDLE;
+		}
+		if(mInstance)
+		{
+			if(mSurface) vkDestroySurfaceKHR(mInstance, mSurface, NULL);
+			mSurface = VK_NULL_HANDLE;
+
+			if(mDebugMessenger)
+			{
+				PFN_vkGetInstanceProcAddr pGetProc = (PFN_vkGetInstanceProcAddr)SDL_Vulkan_GetVkGetInstanceProcAddr();
+				PFN_vkDestroyDebugUtilsMessengerEXT pDestroy =
+					(PFN_vkDestroyDebugUtilsMessengerEXT)pGetProc(mInstance, "vkDestroyDebugUtilsMessengerEXT");
+				if(pDestroy) pDestroy(mInstance, mDebugMessenger, NULL);
+				mDebugMessenger = VK_NULL_HANDLE;
+			}
+			vkDestroyInstance(mInstance, NULL);
+			mInstance = VK_NULL_HANDLE;
+		}
+		if(mbLibraryLoaded) SDL_Vulkan_UnloadLibrary();
+		mbLibraryLoaded = false;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cVulkanContext::RecreateSwapchain()
+	{
+		WaitIdle();
+		DestroySwapchain();
+		return CreateSwapchain();
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cVulkanContext::SetVsync(bool abX)
+	{
+		if(mbVsync == abX) return;
+		mbVsync = abX;
+		mbSwapchainOutdated = true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	nvrhi::IFramebuffer* cVulkanContext::BeginPresent()
+	{
+		for(int lAttempt=0; lAttempt<2; ++lAttempt)
+		{
+			if(mSwapchain == VK_NULL_HANDLE || mbSwapchainOutdated)
+			{
+				if(!RecreateSwapchain()) return NULL;
+			}
+
+			// The semaphore is free once the submission that waited for it is done.
+			cAcquire &acquire = mvAcquires[mlNextAcquire];
+			WaitForSubmission(acquire.mlSubmission);
+
+			VkResult result = vkAcquireNextImageKHR(mVkDevice, mSwapchain, UINT64_MAX, acquire.mSemaphore,
+													VK_NULL_HANDLE, &mlCurrentImage);
+			if(result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
+			{
+				mpVulkanDevice->queueWaitForSemaphore(nvrhi::CommandQueue::Graphics, acquire.mSemaphore, 0);
+				return mvImages[mlCurrentImage].mpFramebuffer;
+			}
+
+			if(result != VK_ERROR_OUT_OF_DATE_KHR)
+			{
+				Error("vkAcquireNextImageKHR failed: %s\n", nvrhi::vulkan::resultToString(result));
+				return NULL;
+			}
+			mbSwapchainOutdated = true;
+		}
+		return NULL;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cVulkanContext::SignalPresent()
+	{
+		mpVulkanDevice->queueSignalSemaphore(nvrhi::CommandQueue::Graphics, mvImages[mlCurrentImage].mRenderDone, 0);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cVulkanContext::EndPresent(uint64_t alSubmission)
+	{
+		mvAcquires[mlNextAcquire].mlSubmission = alSubmission;
+		mlNextAcquire = (mlNextAcquire + 1) % mvAcquires.size();
+
+		VkPresentInfoKHR info = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
+		info.waitSemaphoreCount = 1;
+		info.pWaitSemaphores = &mvImages[mlCurrentImage].mRenderDone;
+		info.swapchainCount = 1;
+		info.pSwapchains = &mSwapchain;
+		info.pImageIndices = &mlCurrentImage;
+
+		VkResult result = vkQueuePresentKHR(mQueue, &info);
+		if(result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
+			mbSwapchainOutdated = true;
+		else if(result != VK_SUCCESS)
+			Error("vkQueuePresentKHR failed: %s\n", nvrhi::vulkan::resultToString(result));
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cVulkanContext::WaitForSubmission(uint64_t alId)
+	{
+		if(alId == 0) return;
+
+		VkSemaphore semaphore = mpVulkanDevice->getQueueSemaphore(nvrhi::CommandQueue::Graphics);
+		VkSemaphoreWaitInfo info = { VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO };
+		info.semaphoreCount = 1;
+		info.pSemaphores = &semaphore;
+		info.pValues = &alId;
+		VkResult result = vkWaitSemaphores(mVkDevice, &info, UINT64_MAX);
+		if(result != VK_SUCCESS)
+			FatalError("Waiting for the GPU failed: %s\n", nvrhi::vulkan::resultToString(result));
+	}
+
+	bool cVulkanContext::IsSubmissionDone(uint64_t alId)
+	{
+		return mpVulkanDevice->queueGetCompletedInstance(nvrhi::CommandQueue::Graphics) >= alId;
+	}
+
+	void cVulkanContext::WaitIdle()
+	{
+		if(mVkDevice) vkDeviceWaitIdle(mVkDevice);
+	}
+
+	//-----------------------------------------------------------------------
+
+	int cVulkanContext::GetMaxSamples(int alWanted) const
+	{
+		VkSampleCountFlags supported = mProperties.limits.framebufferColorSampleCounts &
+										mProperties.limits.framebufferDepthSampleCounts &
+										mProperties.limits.framebufferStencilSampleCounts;
+		int lSamples = 1;
+		for(int i=2; i<=16 && i<=alWanted; i*=2)
+			if(supported & i) lSamples = i;
+		return lSamples;
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
+	// PRIVATE METHODS
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	void cVulkanContext::message(nvrhi::MessageSeverity aSeverity, const char* apText)
+	{
+		if(aSeverity == nvrhi::MessageSeverity::Error || aSeverity == nvrhi::MessageSeverity::Fatal)
+		{
+			++mlErrorCount;
+			Error("NVRHI: %s\n", apText);
+		}
+		else if(aSeverity == nvrhi::MessageSeverity::Warning)
+		{
+			Warning("NVRHI: %s\n", apText);
+		}
+	}
+
+	VKAPI_ATTR VkBool32 VKAPI_CALL cVulkanContext::DebugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT aSeverity,
+							VkDebugUtilsMessageTypeFlagsEXT aTypes,
+							const VkDebugUtilsMessengerCallbackDataEXT *apData, void *apUserData)
+	{
+		cVulkanContext *pContext = static_cast<cVulkanContext*>(apUserData);
+		if(aSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
+		{
+			++pContext->mlErrorCount;
+			// The message can be longer than the buffer of the log functions.
+			Error("Vulkan: %.900s\n", apData->pMessage);
+		}
+		else
+		{
+			Warning("Vulkan: %.900s\n", apData->pMessage);
+		}
+		return VK_FALSE;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cVulkanContext::CreateInstance()
+	{
+		if(!SDL_Vulkan_LoadLibrary(NULL))
+		{
+			Log("Vulkan is not available: %s\n", SDL_GetError());
+			return false;
+		}
+		mbLibraryLoaded = true;
+
+		PFN_vkGetInstanceProcAddr pGetProc = (PFN_vkGetInstanceProcAddr)SDL_Vulkan_GetVkGetInstanceProcAddr();
+		if(pGetProc == NULL) return false;
+
+		#define HPL_VULKAN_LOAD(name) name = (PFN_##name)pGetProc(VK_NULL_HANDLE, #name);
+		HPL_VULKAN_GLOBAL_FUNCTIONS(HPL_VULKAN_LOAD)
+		#undef HPL_VULKAN_LOAD
+
+		uint32_t lVersion = VK_API_VERSION_1_0;
+		if(vkEnumerateInstanceVersion) vkEnumerateInstanceVersion(&lVersion);
+		if(lVersion < VK_API_VERSION_1_3)
+		{
+			Log("Vulkan 1.3 is needed, the installed loader only has %d.%d\n",
+				VK_API_VERSION_MAJOR(lVersion), VK_API_VERSION_MINOR(lVersion));
+			return false;
+		}
+
+		Uint32 lExtensionNum = 0;
+		const char *const *ppExtensions = SDL_Vulkan_GetInstanceExtensions(&lExtensionNum);
+		mvInstanceExtensions.assign(ppExtensions, ppExtensions + (ppExtensions ? lExtensionNum : 0));
+
+		std::vector<const char*> vLayers;
+		if(mbValidation)
+		{
+			uint32_t lNum = 0;
+			vkEnumerateInstanceLayerProperties(&lNum, NULL);
+			std::vector<VkLayerProperties> vAvailable(lNum);
+			vkEnumerateInstanceLayerProperties(&lNum, vAvailable.data());
+			for(const VkLayerProperties &layer : vAvailable)
+				if(strcmp(layer.layerName, "VK_LAYER_KHRONOS_validation")==0)
+					vLayers.push_back("VK_LAYER_KHRONOS_validation");
+
+			if(vLayers.empty())
+				Warning("The Vulkan validation layer is not installed\n");
+			else
+				mvInstanceExtensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+		}
+
+		VkApplicationInfo appInfo = { VK_STRUCTURE_TYPE_APPLICATION_INFO };
+		appInfo.pApplicationName = "Penumbra Overture";
+		appInfo.pEngineName = "HPL1";
+		appInfo.apiVersion = VK_API_VERSION_1_3;
+
+		VkInstanceCreateInfo info = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
+		info.pApplicationInfo = &appInfo;
+		info.enabledLayerCount = (uint32_t)vLayers.size();
+		info.ppEnabledLayerNames = vLayers.data();
+		info.enabledExtensionCount = (uint32_t)mvInstanceExtensions.size();
+		info.ppEnabledExtensionNames = mvInstanceExtensions.data();
+
+		VkResult result = vkCreateInstance(&info, NULL, &mInstance);
+		if(result != VK_SUCCESS)
+		{
+			Log("vkCreateInstance failed: %s\n", nvrhi::vulkan::resultToString(result));
+			mInstance = VK_NULL_HANDLE;
+			return false;
+		}
+
+		#define HPL_VULKAN_LOAD(name) name = (PFN_##name)pGetProc(mInstance, #name);
+		HPL_VULKAN_INSTANCE_FUNCTIONS(HPL_VULKAN_LOAD)
+		#undef HPL_VULKAN_LOAD
+
+		if(!vLayers.empty())
+		{
+			PFN_vkCreateDebugUtilsMessengerEXT pCreate =
+				(PFN_vkCreateDebugUtilsMessengerEXT)pGetProc(mInstance, "vkCreateDebugUtilsMessengerEXT");
+			VkDebugUtilsMessengerCreateInfoEXT debugInfo = { VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT };
+			debugInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT |
+										VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT;
+			debugInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT;
+			debugInfo.pfnUserCallback = DebugCallback;
+			debugInfo.pUserData = this;
+			if(pCreate) pCreate(mInstance, &debugInfo, NULL, &mDebugMessenger);
+		}
+
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cVulkanContext::CheckPhysicalDevice(VkPhysicalDevice aDevice, std::string &asReason)
+	{
+		VkPhysicalDeviceProperties properties;
+		vkGetPhysicalDeviceProperties(aDevice, &properties);
+		if(properties.apiVersion < VK_API_VERSION_1_3)
+		{
+			asReason = "no Vulkan 1.3";
+			return false;
+		}
+
+		VkPhysicalDeviceVulkan13Features features13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
+		VkPhysicalDeviceVulkan12Features features12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
+		features12.pNext = &features13;
+		VkPhysicalDeviceFeatures2 features = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+		features.pNext = &features12;
+		vkGetPhysicalDeviceFeatures2(aDevice, &features);
+		if(!features13.dynamicRendering || !features13.synchronization2 || !features12.timelineSemaphore ||
+			!features.features.shaderClipDistance || !features.features.samplerAnisotropy ||
+			!features.features.occlusionQueryPrecise)
+		{
+			asReason = "a needed feature is missing";
+			return false;
+		}
+
+		uint32_t lNum = 0;
+		vkEnumerateDeviceExtensionProperties(aDevice, NULL, &lNum, NULL);
+		std::vector<VkExtensionProperties> vExtensions(lNum);
+		vkEnumerateDeviceExtensionProperties(aDevice, NULL, &lNum, vExtensions.data());
+		bool bSwapchain = false;
+		for(const VkExtensionProperties &extension : vExtensions)
+			if(strcmp(extension.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME)==0) bSwapchain = true;
+		if(!bSwapchain)
+		{
+			asReason = "it cannot show pictures";
+			return false;
+		}
+
+		// One queue that can draw and show.
+		vkGetPhysicalDeviceQueueFamilyProperties(aDevice, &lNum, NULL);
+		std::vector<VkQueueFamilyProperties> vFamilies(lNum);
+		vkGetPhysicalDeviceQueueFamilyProperties(aDevice, &lNum, vFamilies.data());
+		bool bQueue = false;
+		uint32_t lFamily = 0;
+		for(uint32_t i=0; i<lNum && !bQueue; ++i)
+		{
+			if((vFamilies[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0) continue;
+			VkBool32 bPresent = VK_TRUE;
+			if(mSurface) vkGetPhysicalDeviceSurfaceSupportKHR(aDevice, i, mSurface, &bPresent);
+			if(!bPresent) continue;
+			lFamily = i;
+			bQueue = true;
+		}
+		if(!bQueue)
+		{
+			asReason = "no queue can draw to the window";
+			return false;
+		}
+
+		nvrhi::Format depthFormat = nvrhi::Format::UNKNOWN;
+		const nvrhi::Format vDepthFormats[] = { nvrhi::Format::D24S8, nvrhi::Format::D32S8 };
+		for(nvrhi::Format format : vDepthFormats)
+		{
+			VkFormatProperties formatProperties;
+			vkGetPhysicalDeviceFormatProperties(aDevice, nvrhi::vulkan::convertFormat(format), &formatProperties);
+			if(formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
+			{
+				depthFormat = format;
+				break;
+			}
+		}
+		if(depthFormat == nvrhi::Format::UNKNOWN)
+		{
+			asReason = "no depth buffer with stencil";
+			return false;
+		}
+
+		mPhysicalDevice = aDevice;
+		mProperties = properties;
+		mlQueueFamily = lFamily;
+		mDepthFormat = depthFormat;
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cVulkanContext::PickPhysicalDevice(bool abLogReasons)
+	{
+		uint32_t lNum = 0;
+		vkEnumeratePhysicalDevices(mInstance, &lNum, NULL);
+		std::vector<VkPhysicalDevice> vDevices(lNum);
+		vkEnumeratePhysicalDevices(mInstance, &lNum, vDevices.data());
+
+		// The fastest kind first, otherwise the order of the system.
+		auto pRank = [this](VkPhysicalDevice aDevice)
+		{
+			VkPhysicalDeviceProperties properties;
+			vkGetPhysicalDeviceProperties(aDevice, &properties);
+			switch(properties.deviceType)
+			{
+			case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:		return 0;
+			case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU:	return 1;
+			case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU:		return 2;
+			default:										return 3;
+			}
+		};
+		std::stable_sort(vDevices.begin(), vDevices.end(), [&](VkPhysicalDevice a, VkPhysicalDevice b)
+							{ return pRank(a) < pRank(b); });
+
+		for(VkPhysicalDevice device : vDevices)
+		{
+			std::string sReason;
+			if(CheckPhysicalDevice(device, sReason)) return true;
+
+			if(abLogReasons)
+			{
+				VkPhysicalDeviceProperties properties;
+				vkGetPhysicalDeviceProperties(device, &properties);
+				Log("Vulkan device '%s' can not be used: %s\n", properties.deviceName, sReason.c_str());
+			}
+		}
+
+		Log("No usable Vulkan device was found\n");
+		return false;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cVulkanContext::CheckRayTracing(std::string &asReason)
+	{
+		uint32_t lNum = 0;
+		vkEnumerateDeviceExtensionProperties(mPhysicalDevice, NULL, &lNum, NULL);
+		std::vector<VkExtensionProperties> vExtensions(lNum);
+		vkEnumerateDeviceExtensionProperties(mPhysicalDevice, NULL, &lNum, vExtensions.data());
+		for(const char *pWanted : gvRayTracingExtensions)
+		{
+			if(std::none_of(vExtensions.begin(), vExtensions.end(), [&](const VkExtensionProperties &aExtension)
+							{ return strcmp(aExtension.extensionName, pWanted) == 0; }))
+			{
+				asReason = std::string(pWanted) + " is missing";
+				return false;
+			}
+		}
+
+		VkPhysicalDeviceRayTracingPipelineFeaturesKHR pipeline = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR };
+		VkPhysicalDeviceRayQueryFeaturesKHR rayQuery = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+		rayQuery.pNext = &pipeline;
+		VkPhysicalDeviceAccelerationStructureFeaturesKHR accelStruct = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR };
+		accelStruct.pNext = &rayQuery;
+		VkPhysicalDeviceVulkan12Features features12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
+		features12.pNext = &accelStruct;
+		VkPhysicalDeviceFeatures2 features = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+		features.pNext = &features12;
+		vkGetPhysicalDeviceFeatures2(mPhysicalDevice, &features);
+		if(!pipeline.rayTracingPipeline || !rayQuery.rayQuery || !accelStruct.accelerationStructure || !features12.bufferDeviceAddress ||
+			!features12.runtimeDescriptorArray || !features12.descriptorBindingPartiallyBound ||
+			!features12.shaderSampledImageArrayNonUniformIndexing)
+		{
+			asReason = "a needed feature is missing";
+			return false;
+		}
+
+		const VkPhysicalDeviceLimits &limits = mProperties.limits;
+		if(limits.maxPerStageDescriptorSampledImages < klRayTracingTextures || limits.maxDescriptorSetSampledImages < klRayTracingTextures)
+		{
+			asReason = "it can not use enough textures at once";
+			return false;
+		}
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cVulkanContext::CreateDevice()
+	{
+		Log("  Vulkan device: %s (Vulkan %d.%d.%d)\n", mProperties.deviceName,
+			VK_API_VERSION_MAJOR(mProperties.apiVersion), VK_API_VERSION_MINOR(mProperties.apiVersion),
+			VK_API_VERSION_PATCH(mProperties.apiVersion));
+
+		float fPriority = 1.0f;
+		VkDeviceQueueCreateInfo queueInfo = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO };
+		queueInfo.queueFamilyIndex = mlQueueFamily;
+		queueInfo.queueCount = 1;
+		queueInfo.pQueuePriorities = &fPriority;
+
+		VkPhysicalDeviceVulkan13Features features13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
+		features13.dynamicRendering = VK_TRUE;
+		features13.synchronization2 = VK_TRUE;
+		VkPhysicalDeviceVulkan12Features features12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
+		features12.pNext = &features13;
+		features12.timelineSemaphore = VK_TRUE;
+		VkPhysicalDeviceFeatures2 features = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+		features.pNext = &features12;
+		features.features.shaderClipDistance = VK_TRUE;
+		features.features.samplerAnisotropy = VK_TRUE;
+		features.features.occlusionQueryPrecise = VK_TRUE;
+
+		mvDeviceExtensions.assign(1, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+
+		// Only if wanted, so that everybody else gets the same device as before.
+		VkPhysicalDeviceRayTracingPipelineFeaturesKHR pipeline = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR };
+		VkPhysicalDeviceRayQueryFeaturesKHR rayQuery = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+		rayQuery.pNext = &pipeline;
+		VkPhysicalDeviceAccelerationStructureFeaturesKHR accelStruct = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR };
+		if(mbRayTracingWanted)
+		{
+			std::string sReason;
+			mbRayTracing = CheckRayTracing(sReason);
+			if(mbRayTracing)	Log("  Ray tracing: on\n");
+			else				Log("  Ray tracing: not possible, %s\n", sReason.c_str());
+		}
+		if(mbRayTracing)
+		{
+			for(const char *pExtension : gvRayTracingExtensions) mvDeviceExtensions.push_back(pExtension);
+			pipeline.rayTracingPipeline = VK_TRUE;
+			rayQuery.rayQuery = VK_TRUE;
+			accelStruct.accelerationStructure = VK_TRUE;
+			accelStruct.pNext = &rayQuery;
+			features13.pNext = &accelStruct;
+			features12.bufferDeviceAddress = VK_TRUE;
+			features12.runtimeDescriptorArray = VK_TRUE;
+			features12.descriptorBindingPartiallyBound = VK_TRUE;
+			features12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+		}
+
+		VkDeviceCreateInfo info = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
+		info.pNext = &features;
+		info.queueCreateInfoCount = 1;
+		info.pQueueCreateInfos = &queueInfo;
+		info.enabledExtensionCount = (uint32_t)mvDeviceExtensions.size();
+		info.ppEnabledExtensionNames = mvDeviceExtensions.data();
+
+		VkResult result = vkCreateDevice(mPhysicalDevice, &info, NULL, &mVkDevice);
+		if(result != VK_SUCCESS)
+		{
+			Error("vkCreateDevice failed: %s\n", nvrhi::vulkan::resultToString(result));
+			mVkDevice = VK_NULL_HANDLE;
+			return false;
+		}
+
+		#define HPL_VULKAN_LOAD(name) name = (PFN_##name)vkGetDeviceProcAddr(mVkDevice, #name);
+		HPL_VULKAN_DEVICE_FUNCTIONS(HPL_VULKAN_LOAD)
+		#undef HPL_VULKAN_LOAD
+
+		vkGetDeviceQueue(mVkDevice, mlQueueFamily, 0, &mQueue);
+
+		InitVulkanDispatcher((PFN_vkGetInstanceProcAddr)SDL_Vulkan_GetVkGetInstanceProcAddr(), mInstance, mVkDevice);
+
+		nvrhi::vulkan::DeviceDesc desc;
+		desc.errorCB = this;
+		desc.instance = mInstance;
+		desc.physicalDevice = mPhysicalDevice;
+		desc.device = mVkDevice;
+		desc.graphicsQueue = mQueue;
+		desc.graphicsQueueIndex = (int)mlQueueFamily;
+		desc.transferQueue = VK_NULL_HANDLE;
+		desc.computeQueue = VK_NULL_HANDLE;
+		desc.instanceExtensions = mvInstanceExtensions.data();
+		desc.numInstanceExtensions = mvInstanceExtensions.size();
+		desc.deviceExtensions = mvDeviceExtensions.data();
+		desc.numDeviceExtensions = mvDeviceExtensions.size();
+		desc.bufferDeviceAddressSupported = mbRayTracing;
+
+		mpVulkanDevice = nvrhi::vulkan::createDevice(desc);
+		if(!mpVulkanDevice)
+		{
+			Error("NVRHI could not use the Vulkan device\n");
+			return false;
+		}
+
+		mpDevice = mpVulkanDevice;
+		if(mbValidation) mpDevice = nvrhi::validation::createValidationLayer(mpDevice);
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cVulkanContext::CreateSwapchain()
+	{
+		mbSwapchainOutdated = false;
+
+		VkSurfaceCapabilitiesKHR caps;
+		VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(mPhysicalDevice, mSurface, &caps);
+		if(result != VK_SUCCESS)
+		{
+			Error("Could not get the surface capabilities: %s\n", nvrhi::vulkan::resultToString(result));
+			return false;
+		}
+
+		VkExtent2D extent = caps.currentExtent;
+		if(extent.width == UINT32_MAX)
+		{
+			int lW=0, lH=0;
+			SDL_GetWindowSizeInPixels(mpWindow, &lW, &lH);
+			extent.width = std::min(std::max((uint32_t)std::max(lW,0), caps.minImageExtent.width), caps.maxImageExtent.width);
+			extent.height = std::min(std::max((uint32_t)std::max(lH,0), caps.minImageExtent.height), caps.maxImageExtent.height);
+		}
+		// Minimized
+		if(extent.width == 0 || extent.height == 0) return false;
+
+		uint32_t lNum = 0;
+		vkGetPhysicalDeviceSurfaceFormatsKHR(mPhysicalDevice, mSurface, &lNum, NULL);
+		std::vector<VkSurfaceFormatKHR> vFormats(lNum);
+		vkGetPhysicalDeviceSurfaceFormatsKHR(mPhysicalDevice, mSurface, &lNum, vFormats.data());
+
+		// The game writes display values, so the format must not be an sRGB one.
+		nvrhi::Format format = nvrhi::Format::UNKNOWN;
+		VkColorSpaceKHR colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+		const nvrhi::Format vWanted[] = { nvrhi::Format::BGRA8_UNORM, nvrhi::Format::RGBA8_UNORM };
+		for(nvrhi::Format wanted : vWanted)
+		{
+			for(const VkSurfaceFormatKHR &available : vFormats)
+			{
+				if(format == nvrhi::Format::UNKNOWN && available.format == nvrhi::vulkan::convertFormat(wanted) &&
+					available.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
+				{
+					format = wanted;
+				}
+			}
+		}
+		if(format == nvrhi::Format::UNKNOWN)
+		{
+			Error("The window has no usable color format\n");
+			return false;
+		}
+
+		vkGetPhysicalDeviceSurfacePresentModesKHR(mPhysicalDevice, mSurface, &lNum, NULL);
+		std::vector<VkPresentModeKHR> vModes(lNum);
+		vkGetPhysicalDeviceSurfacePresentModesKHR(mPhysicalDevice, mSurface, &lNum, vModes.data());
+		VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
+		if(!mbVsync)
+		{
+			if(std::find(vModes.begin(), vModes.end(), VK_PRESENT_MODE_IMMEDIATE_KHR) != vModes.end())
+				presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+			else if(std::find(vModes.begin(), vModes.end(), VK_PRESENT_MODE_MAILBOX_KHR) != vModes.end())
+				presentMode = VK_PRESENT_MODE_MAILBOX_KHR;
+		}
+
+		uint32_t lImages = std::max(caps.minImageCount + 1, 3u);
+		if(caps.maxImageCount > 0) lImages = std::min(lImages, caps.maxImageCount);
+
+		VkSwapchainCreateInfoKHR info = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR };
+		info.surface = mSurface;
+		info.minImageCount = lImages;
+		info.imageFormat = nvrhi::vulkan::convertFormat(format);
+		info.imageColorSpace = colorSpace;
+		info.imageExtent = extent;
+		info.imageArrayLayers = 1;
+		info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+		info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+		info.preTransform = caps.currentTransform;
+		info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+		if((caps.supportedCompositeAlpha & info.compositeAlpha) == 0)
+			info.compositeAlpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
+		info.presentMode = presentMode;
+		info.clipped = VK_TRUE;
+
+		result = vkCreateSwapchainKHR(mVkDevice, &info, NULL, &mSwapchain);
+		if(result != VK_SUCCESS)
+		{
+			Error("vkCreateSwapchainKHR failed: %s\n", nvrhi::vulkan::resultToString(result));
+			mSwapchain = VK_NULL_HANDLE;
+			return false;
+		}
+
+		vkGetSwapchainImagesKHR(mVkDevice, mSwapchain, &lNum, NULL);
+		std::vector<VkImage> vImages(lNum);
+		vkGetSwapchainImagesKHR(mVkDevice, mSwapchain, &lNum, vImages.data());
+
+		VkSemaphoreCreateInfo semaphoreInfo = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+		mvImages.resize(lNum);
+		for(uint32_t i=0; i<lNum; ++i)
+		{
+			nvrhi::TextureDesc desc;
+			desc.width = extent.width;
+			desc.height = extent.height;
+			desc.format = format;
+			desc.debugName = "Swapchain";
+			desc.isShaderResource = false;
+			desc.isRenderTarget = true;
+			desc.initialState = nvrhi::ResourceStates::Present;
+			desc.keepInitialState = true;
+
+			mvImages[i].mpTexture = mpDevice->createHandleForNativeTexture(nvrhi::ObjectTypes::VK_Image,
+											nvrhi::Object(vImages[i]), desc);
+			mvImages[i].mpFramebuffer = mpDevice->createFramebuffer(
+											nvrhi::FramebufferDesc().addColorAttachment(mvImages[i].mpTexture));
+			vkCreateSemaphore(mVkDevice, &semaphoreInfo, NULL, &mvImages[i].mRenderDone);
+		}
+
+		mvAcquires.resize(lNum);
+		for(cAcquire &acquire : mvAcquires)
+		{
+			acquire.mlSubmission = 0;
+			vkCreateSemaphore(mVkDevice, &semaphoreInfo, NULL, &acquire.mSemaphore);
+		}
+		mlNextAcquire = 0;
+
+		Log("  Vulkan swapchain: %dx%d, %d images, %s\n", extent.width, extent.height, lNum,
+			presentMode == VK_PRESENT_MODE_FIFO_KHR ? "vsync" :
+			(presentMode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "no vsync" : "no vsync (mailbox)"));
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cVulkanContext::DestroySwapchain()
+	{
+		for(cSwapchainImage &image : mvImages)
+		{
+			image.mpFramebuffer = nullptr;
+			image.mpTexture = nullptr;
+			vkDestroySemaphore(mVkDevice, image.mRenderDone, NULL);
+		}
+		mvImages.clear();
+
+		for(cAcquire &acquire : mvAcquires) vkDestroySemaphore(mVkDevice, acquire.mSemaphore, NULL);
+		mvAcquires.clear();
+
+		// Finished command lists still hold references to the image views.
+		if(mpDevice) mpDevice->runGarbageCollection();
+
+		if(mSwapchain) vkDestroySwapchainKHR(mVkDevice, mSwapchain, NULL);
+		mSwapchain = VK_NULL_HANDLE;
+	}
+
+	//-----------------------------------------------------------------------
+
+}

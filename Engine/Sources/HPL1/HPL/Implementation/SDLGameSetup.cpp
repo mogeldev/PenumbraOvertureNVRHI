@@ -24,6 +24,9 @@
 #include "Implementation/KeyboardSDL.h"
 #include "Implementation/MouseSDL.h"
 #include "Implementation/LowLevelGraphicsSDL.h"
+#ifdef PENUMBRA_WITH_VULKAN
+#include "Implementation/NVRHI/CreateGraphicsNVRHI.h"
+#endif
 #include "Implementation/LowLevelResourcesSDL.h"
 #include "Implementation/LowLevelSystemSDL.h"
 #include "Implementation/LowLevelInputSDL.h"
@@ -44,13 +47,32 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cSDLGameSetup::cSDLGameSetup()
+	static iLowLevelGraphicsWindowSDL* CreateLowLevelGraphics(eRenderBackend aBackend, bool abRayTracing)
 	{
-#ifdef __ANDROID__
-		SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-		SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
-		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown");
+		if(aBackend == eRenderBackend_Vulkan)
+		{
+#ifdef PENUMBRA_WITH_VULKAN
+			iLowLevelGraphicsWindowSDL *pGraphics = CreateGraphicsNVRHI(abRayTracing);
+			if(pGraphics)
+			{
+				Log(" Render backend: Vulkan\n");
+				return pGraphics;
+			}
+			Warning("Vulkan does not work on this system, using OpenGL instead\n");
+#else
+			Warning("This version was built without Vulkan, using OpenGL instead\n");
 #endif
+		}
+
+		Log(" Render backend: OpenGL\n");
+		if(abRayTracing) Log(" No ray tracing, it needs the Vulkan backend\n");
+		return hplNew( cLowLevelGraphicsSDL,() );
+	}
+
+	//-----------------------------------------------------------------------
+
+	cSDLGameSetup::cSDLGameSetup(eRenderBackend aBackend, bool abRayTracing)
+	{
 		if (!SDL_Init(SDL_INIT_VIDEO)) {
 			FatalError("Error Initializing Display: %s",SDL_GetError());
 			exit(1);
@@ -60,9 +82,10 @@ namespace hpl {
 		}
 
 		mpLowLevelSystem = hplNew( cLowLevelSystemSDL, () );
-		mpLowLevelGraphics = hplNew( cLowLevelGraphicsSDL,() );
+		iLowLevelGraphicsWindowSDL *pGraphicsSDL = CreateLowLevelGraphics(aBackend, abRayTracing);
+		mpLowLevelGraphics = pGraphicsSDL;
 		mpLowLevelInput = hplNew( cLowLevelInputSDL,(mpLowLevelGraphics) );
-		mpLowLevelResources = hplNew( cLowLevelResourcesSDL,((cLowLevelGraphicsSDL *)mpLowLevelGraphics) );
+		mpLowLevelResources = hplNew( cLowLevelResourcesSDL,(pGraphicsSDL) );
 //		#ifdef WIN32
 //			mpLowLevelSound = hplNew( cLowLevelSoundFmod, () );
 //		#else

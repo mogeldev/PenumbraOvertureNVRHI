@@ -43,10 +43,6 @@
 #include "Implementation/SqScript.h"
 
 #include <SDL3/SDL.h>
-#ifdef __ANDROID__
-#include <SDL3/SDL_main.h>
-#include <android/log.h>
-#endif
 
 #include "Implementation/stdstring.h"
 
@@ -73,48 +69,8 @@ int main(int argc, char *argv[])
 		}
 	}
 
-#if defined(__ANDROID__)
-	// Switch working directory to the Android local game data directory set via JNI.
-	const char *pGameDataDir = getenv("PENUMBRA_GAME_DATA_DIR");
-	if (pGameDataDir && pGameDataDir[0] != '\0') {
-		(void)chdir(pGameDataDir);
-	}
-#elif defined(__APPLE__)
-	// Inside a macOS .app bundle, SDL_GetBasePath() returns ".../<App>.app/Contents/Resources/".
-	// Switch the working directory there so all relative game data lookups (resources.cfg,
-	// config/, core/, textures/, etc.) resolve inside Contents/Resources when launched from
-	// Finder, Dock, Spotlight, or `open PenumbraOverture.app`.
-	const char *pBasePath = SDL_GetBasePath();
-	if(pBasePath && pBasePath[0] != '\0') {
-		std::string sBasePath(pBasePath);
-		const std::string sBundleSuffix = "/Contents/Resources/";
-		bool bInsideBundle = sBasePath.size() >= sBundleSuffix.size() &&
-			sBasePath.compare(sBasePath.size() - sBundleSuffix.size(), sBundleSuffix.size(), sBundleSuffix) == 0;
-		if(bInsideBundle) {
-			(void)chdir(sBasePath.c_str());
-		} else {
-			struct stat st;
-			if(stat("core", &st) != 0 && stat("resources.cfg", &st) != 0) {
-				(void)chdir(sBasePath.c_str());
-			}
-		}
-	}
-#endif
-
 	hpl::tString cmdline = "";
 	for (int i=1; i < argc; i++) {
-#if defined(__ANDROID__)
-	// Switch working directory to the Android local game data directory set via JNI.
-	const char *pGameDataDir = getenv("PENUMBRA_GAME_DATA_DIR");
-	if (pGameDataDir && pGameDataDir[0] != '\0') {
-		(void)chdir(pGameDataDir);
-	}
-#elif defined(__APPLE__)
-		// Ignore macOS LaunchServices process serial number arguments (-psn_0_...).
-		if (strncmp(argv[i], "-psn_", 5) == 0) {
-			continue;
-		}
-#endif
 		if (cmdline.length()>0) {
 			cmdline.append(" ").append(argv[i]);
 		} else {
@@ -151,11 +107,7 @@ namespace hpl {
 
 	void cLogWriter::Write(const tString& asMessage)
 	{
-#ifdef __ANDROID__
-		__android_log_print(ANDROID_LOG_INFO, "NakedPenumbra", "%s", asMessage.c_str());
-#else
 		std::cout << asMessage << std::endl;
-#endif
 		if(!mpFile) ReopenFile();
 
 		if(mpFile)
@@ -596,14 +548,6 @@ namespace hpl {
 		switch (aPathType)
 		{
 		case eSystemPath_Personal: {
-#ifdef __ANDROID__
-			const char *userData = getenv("PENUMBRA_USER_DATA_DIR");
-			if (userData && userData[0] != '\0')
-				return cString::To16Char(tString(userData));
-			const char *internalPath = SDL_GetAndroidInternalStoragePath();
-			if (internalPath && internalPath[0] != '\0')
-				return cString::To16Char(tString(internalPath));
-#endif
 			const char *home = getenv("HOME");
 			return cString::To16Char(tString(home ? home : "."));
 		}

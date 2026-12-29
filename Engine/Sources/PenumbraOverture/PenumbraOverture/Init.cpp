@@ -17,7 +17,6 @@
  * along with Penumbra Overture.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "Init.h"
-#include "Implementation/GLSLProgram.h"
 #include <cstdlib>
 #include <fstream>
 #include "Player.h"
@@ -271,7 +270,7 @@ bool cInit::Init(tString asCommandLine)
 	// CREATE NEEDED DIRS /////////////////////
 	gsUserSettingsPath = sPersonalDir + PERSONAL_RELATIVEROOT PERSONAL_RELATIVEGAME _W("settings.cfg");
 	#ifndef WIN32
-	// For Mac OS X and Linux move the OLD Episode 1 folder to Penumbra/Overture and symlink to the old path
+	// On Linux move the OLD Episode 1 folder to Penumbra/Overture and symlink to the old path
 	if (FolderExists(sPersonalDir + PERSONAL_RELATIVEROOT _W("Penumbra Overture/Episode1"))
 			&& !IsFileLink(sPersonalDir + PERSONAL_RELATIVEROOT _W("Penumbra Overture/Episode1"))) {
 		// Create the new folder
@@ -392,12 +391,7 @@ bool cInit::Init(tString asCommandLine)
 
 	mlFSAA = mpConfig->GetInt("Graphics","FSAA",0);
 	mbPostEffects = mpConfig->GetBool("Graphics","PostEffects",true);
-#ifdef __ANDROID__
-	iMaterial::SetQuality(eMaterialQuality_High);
-	mpConfig->SetInt("Graphics", "ShaderQuality", eMaterialQuality_High);
-#else
 	iMaterial::SetQuality((eMaterialQuality)mpConfig->GetInt("Graphics","ShaderQuality",eMaterialQuality_High));
-#endif
 	
 	mPhysicsAccuracy = (ePhysicsAccuracy)mpConfig->GetInt("Physics","Accuracy",ePhysicsAccuracy_High);
 	mfPhysicsUpdatesPerSec = mpConfig->GetFloat("Physics","UpdatesPerSec",60.0f);
@@ -456,8 +450,19 @@ bool cInit::Init(tString asCommandLine)
 
 	iLowLevelGameSetup *pSetUp = NULL;
 
-	pSetUp = hplNew( cSDLGameSetup, () );
+	// OpenGL is the default as long as the Vulkan backend is new.
+	tString sRenderBackend = mpConfig->GetString("Graphics","RenderBackend","OpenGL");
+	const char *pRenderBackendEnv = getenv("PENUMBRA_RENDER_BACKEND");
+	if(pRenderBackendEnv && pRenderBackendEnv[0] != '\0') sRenderBackend = pRenderBackendEnv;
+	const bool bUseVulkan = cString::ToLowerCase(sRenderBackend) == "vulkan";
+
+	bool bRayTracing = mpConfig->GetBool("Graphics","RayTracing",false);
+	const char *pRayTracingEnv = getenv("PENUMBRA_RAYTRACING");
+	if(pRayTracingEnv && pRayTracingEnv[0] != '\0') bRayTracing = pRayTracingEnv[0] != '0';
+
+	pSetUp = hplNew( cSDLGameSetup, (bUseVulkan ? eRenderBackend_Vulkan : eRenderBackend_OpenGL, bRayTracing) );
 	mpGame = hplNew( cGame, ( pSetUp,Vars) );
+	mpGame->GetGraphics()->GetRenderer3D()->SetRayTracingActive(bRayTracing);
     
 #ifdef  TIMELIMIT
 	CheckTimeLimit();
@@ -872,6 +877,9 @@ void cInit::Exit()
 
 	mpConfig->SetFloat("Graphics","Gamma",mpGame->GetGraphics()->GetLowLevel()->GetGammaCorrection());
 
+	// Write the setting even if it was never changed, so that it is easy to find.
+	mpConfig->SetString("Graphics","RenderBackend",mpConfig->GetString("Graphics","RenderBackend","OpenGL"));
+	mpConfig->SetBool("Graphics","RayTracing",mpConfig->GetBool("Graphics","RayTracing",false));
 	mpConfig->SetInt("Graphics","FSAA",mlFSAA);
 	mpConfig->SetBool("Graphics","PostEffects",mbPostEffects);
 	mpConfig->SetInt("Graphics","ShaderQuality",iMaterial::GetQuality());

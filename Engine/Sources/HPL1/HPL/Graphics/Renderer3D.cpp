@@ -39,6 +39,8 @@
 #include "Resources/GpuProgramManager.h"
 #include "Graphics/GPUProgram.h"
 #include "Graphics/RendererPostEffects.h"
+#include "Graphics/LightDefinition.h"
+#include "Graphics/RayTracing.h"
 
 #include <cstdlib>
 #include <cmath>
@@ -89,6 +91,7 @@ namespace hpl {
 		mpRenderList = apRenderList;
 
 		mDebugFlags = 0;
+		mbRayTracingActive = false;
 
 		mbLog = false;
 
@@ -363,6 +366,22 @@ namespace hpl {
 		//Compile an optimized render list.
 		mpRenderList->Compile();
 
+		// Lists all lights when a level starts and when lights are added or removed.
+		// Set PENUMBRA_LIGHT_TRACE=1 before launching the executable.
+		static const bool sbTraceLights = []() {
+			const char* pValue = std::getenv("PENUMBRA_LIGHT_TRACE");
+			return pValue && pValue[0] == '1';
+		}();
+		if(sbTraceLights)
+		{
+			static cWorld3D *spLastWorld = NULL;
+			static size_t slLastLightNum = 0;
+			const size_t lLightNum = apWorld->GetLightList()->size();
+			if(apWorld != spLastWorld || lLightNum != slLastLightNum) LogLights(apWorld);
+			spLastWorld = apWorld;
+			slLastLightNum = lLightNum;
+		}
+
 		// Opt-in diagnostics for a successfully loaded level which only shows
 		// its backdrop. Do not pay for iteration on normal gameplay frames.
 		// Set PENUMBRA_LEVEL_RENDER_TRACE=1 before launching the executable.
@@ -480,7 +499,9 @@ namespace hpl {
 		mpLowLevelGraphics->SetDepthTestFunc(eDepthTestFunc_Equal);
 
 		if(mbLog) Log("Rendering Lighting:\n");
-		RenderLight(apCamera);
+		iRayTracing *pRayTracing = mbRayTracingActive ? mpLowLevelGraphics->GetRayTracing() : NULL;
+		if(pRayTracing == NULL || !pRayTracing->DrawLitObjects(apWorld, &mRenderSettings))
+			RenderLight(apCamera);
 
 		////////////////////////////
 		//Render Diffuse

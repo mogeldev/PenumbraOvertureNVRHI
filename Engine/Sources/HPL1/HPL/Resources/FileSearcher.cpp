@@ -53,7 +53,7 @@ namespace hpl {
 	{
 		tWStringList lstFileNames;
 		// Normalize separators; only lowercase the directory path on Windows so
-		// case-sensitive filesystems (Linux/macOS) can index mixed-case paths such
+		// case-sensitive filesystems (Linux) can index mixed-case paths such
 		// as AppImage mount points (/tmp/.mount_PenumbXXXXXX/...).
 #ifdef WIN32
 		asPath = cString::ToLowerCase(cString::ReplaceCharTo(asPath,"\\","/"));

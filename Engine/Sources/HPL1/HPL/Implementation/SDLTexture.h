@@ -25,13 +25,7 @@
 #include "Implementation/SDLBitmap2D.h"
 
 #include <GL/GLee.h>
-#if defined(__ANDROID__) || defined(HPL_USE_GLES)
-// GLU mipmap helpers are emulated by HplGLES.h on OpenGL ES.
-#elif defined(__APPLE__)&&defined(__MACH__)
-#include <OpenGL/glu.h>
-#else
 #include <GL/glu.h>
-#endif
 #include <SDL3/SDL.h>
 
 

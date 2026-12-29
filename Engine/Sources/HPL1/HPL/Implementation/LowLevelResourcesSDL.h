@@ -20,7 +20,7 @@
 #define HPL_LOWLEVELRESOURCES_SDL_H
 
 #include "Resources/LowLevelResources.h"
-#include "Implementation/LowLevelGraphicsSDL.h"
+#include "Implementation/LowLevelGraphicsWindowSDL.h"
 #include "System/SystemTypes.h"
 
 namespace hpl {
@@ -28,7 +28,7 @@ namespace hpl {
 	class cLowLevelResourcesSDL : public iLowLevelResources
 	{
 	public:
-		cLowLevelResourcesSDL(cLowLevelGraphicsSDL *apLowLevelGraphics);
+		cLowLevelResourcesSDL(iLowLevelGraphicsWindowSDL *apLowLevelGraphics);
 		~cLowLevelResourcesSDL();
 
 		void FindFilesInDir(tWStringList &alstStrings, tWString asDir, tWString asMask);
@@ -41,7 +41,7 @@ namespace hpl {
 
 	private:
 		tString mvImageFormats[30];
-		cLowLevelGraphicsSDL *mpLowLevelGraphics;
+		iLowLevelGraphicsWindowSDL *mpLowLevelGraphics;
 	};
 };
 #endif // HPL_LOWLEVELRESOURCES_SDL_H

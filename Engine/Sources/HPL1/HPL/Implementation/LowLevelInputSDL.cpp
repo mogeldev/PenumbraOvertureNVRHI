@@ -21,7 +21,7 @@
 #include "Implementation/MouseSDL.h"
 #include "Implementation/KeyboardSDL.h"
 #include "Implementation/GamepadSDL.h"
-#include "Implementation/LowLevelGraphicsSDL.h"
+#include "Implementation/LowLevelGraphicsWindowSDL.h"
 
 #include "System/LowLevelSystem.h"
 
@@ -56,7 +56,7 @@ namespace hpl {
 
 	void cLowLevelInputSDL::LockInput(bool abX)
 	{
-		static_cast<cLowLevelGraphicsSDL*>(mpLowLevelGraphics)->SetMouseGrab(abX);
+		static_cast<iLowLevelGraphicsWindowSDL*>(mpLowLevelGraphics)->SetMouseGrab(abX);
 	}
 
 	//-----------------------------------------------------------------------
@@ -66,7 +66,7 @@ namespace hpl {
 		// Reconcile SDL3 relative/absolute mouse mode before sampling events. SDL3
 		// may defer a mode transition during focus changes; this is especially
 		// visible when Escape opens the menu while gameplay owns relative mode.
-		static_cast<cLowLevelGraphicsSDL *>(mpLowLevelGraphics)->SynchronizeMouseGrab();
+		static_cast<iLowLevelGraphicsWindowSDL *>(mpLowLevelGraphics)->SynchronizeMouseGrab();
 
 		SDL_Event sdlEvent;
 
@@ -82,7 +82,7 @@ namespace hpl {
 				(sdlEvent.key.mod & SDL_KMOD_ALT) != 0)
 			{
 				if (!sdlEvent.key.repeat)
-					static_cast<cLowLevelGraphicsSDL *>(mpLowLevelGraphics)->ToggleFullscreen();
+					static_cast<iLowLevelGraphicsWindowSDL *>(mpLowLevelGraphics)->ToggleFullscreen();
 				mbAltEnterKeyDown = true;
 				continue;
 			}
@@ -100,7 +100,7 @@ namespace hpl {
 				sdlEvent.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
 				sdlEvent.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED)
 			{
-				static_cast<cLowLevelGraphicsSDL *>(mpLowLevelGraphics)->RefreshScreenSize();
+				static_cast<iLowLevelGraphicsWindowSDL *>(mpLowLevelGraphics)->RefreshScreenSize();
 			}
 			mlstEvents.push_back(sdlEvent);
 		}

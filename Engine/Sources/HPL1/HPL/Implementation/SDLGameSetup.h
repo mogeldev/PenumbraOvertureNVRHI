@@ -30,10 +30,22 @@
 
 namespace hpl {
 
+	enum eRenderBackend
+	{
+		eRenderBackend_OpenGL,
+		eRenderBackend_Vulkan,
+		eRenderBackend_LastEnum
+	};
+
 	class cSDLGameSetup : public iLowLevelGameSetup
 	{
 	public:
-		cSDLGameSetup();
+		/**
+		 * \param aBackend OpenGL is used instead if the wanted backend does not work on this system.
+		 * \param abRayTracing Prepare the GPU for ray tracing, only Vulkan can do that. The log
+		 * shows if it works, see iLowLevelGraphics::GetRayTracing.
+		 */
+		cSDLGameSetup(eRenderBackend aBackend = eRenderBackend_OpenGL, bool abRayTracing = false);
 		~cSDLGameSetup();
 
 		cInput* CreateInput(cGraphics* apGraphics);

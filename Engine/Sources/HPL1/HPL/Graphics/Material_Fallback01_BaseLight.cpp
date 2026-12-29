@@ -27,8 +27,6 @@
 #include "System/String.h"
 #include "Scene/Light3DSpot.h"
 
-#include <GL/GLee.h>
-
 namespace hpl {
 
 	//////////////////////////////////////////////////////////////////////////
@@ -55,60 +53,6 @@ namespace hpl {
 		mpLowGfx->SetActiveTextureUnit(0);
 		mpLowGfx->SetTextureEnv(eTextureParam_ColorFunc,eTextureFunc_Modulate);
 		mpLowGfx->SetTextureEnv(eTextureParam_ColorSource1,eTextureSource_Previous);
-	}
-
-	//-----------------------------------------------------------------------
-
-	cGLState_ATIDiffuse::cGLState_ATIDiffuse()
-		: iGLStateProgram("Internal_ATIDiffuse"), mlBind(0)
-	{
-	}
-
-	void cGLState_ATIDiffuse::InitData()
-	{
-		mlBind = glGenFragmentShadersATI(1);
-
-		Log("Creating and binding ATI diffuse shader to %d\n",mlBind);
-		glBindFragmentShaderATI(mlBind);
-
-		glBeginFragmentShaderATI();
-
-		glSampleMapATI(GL_REG_0_ATI, GL_TEXTURE0_ARB, GL_SWIZZLE_STR_ATI);
-		glSampleMapATI(GL_REG_2_ATI, GL_TEXTURE2_ARB, GL_SWIZZLE_STR_ATI);
-
-		//Reg0 = NormlizedVec dot3 Vector(0,0,1)
-		float vConst[4] = {0,0,1,0};
-		glSetFragmentShaderConstantATI( GL_CON_0_ATI,vConst);
-		glColorFragmentOp2ATI(	GL_DOT3_ATI, GL_REG_0_ATI, GL_NONE, GL_NONE,
-								GL_REG_0_ATI, GL_NONE, GL_2X_BIT_ATI|GL_BIAS_BIT_ATI,
-								GL_CON_0_ATI, GL_NONE, GL_NONE);
-		glAlphaFragmentOp2ATI(	GL_DOT3_ATI, GL_REG_0_ATI, GL_NONE,
-								GL_REG_0_ATI, GL_NONE, GL_2X_BIT_ATI|GL_BIAS_BIT_ATI,
-								GL_CON_0_ATI, GL_NONE, GL_NONE);
-
-		//Reg0 = Light * Attenuation
-		glAlphaFragmentOp2ATI(	GL_MUL_ATI, GL_REG_0_ATI, GL_NONE,
-								GL_REG_0_ATI, GL_NONE, GL_NONE,
-								GL_REG_2_ATI, GL_NONE, GL_NONE);
-
-		glEndFragmentShaderATI();
-	}
-
-	cGLState_ATIDiffuse::~cGLState_ATIDiffuse()
-	{
-		Log("Deleting ATI shader to %d\n",mlBind);
-		if (mlBind) glDeleteFragmentShaderATI(mlBind);
-	}
-
-	void cGLState_ATIDiffuse::Bind()
-	{
-		glEnable(GL_FRAGMENT_SHADER_ATI);
-		glBindFragmentShaderATI(mlBind);
-	}
-
-	void cGLState_ATIDiffuse::UnBind()
-	{
-		glDisable(GL_FRAGMENT_SHADER_ATI);
 	}
 
 	//-----------------------------------------------------------------------
@@ -140,59 +84,6 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cGLState_ATIBump::cGLState_ATIBump()
-		: iGLStateProgram("Internal_ATIBump"), mlBind(0)
-	{
-	}
-
-	void cGLState_ATIBump::InitData()
-	{
-		mlBind = glGenFragmentShadersATI(1);
-
-		Log("Creating and binding ATI bump shader to %d\n",mlBind);
-		glBindFragmentShaderATI(mlBind);
-
-		glBeginFragmentShaderATI();
-
-		glSampleMapATI(GL_REG_0_ATI, GL_TEXTURE0_ARB, GL_SWIZZLE_STR_ATI);
-		glSampleMapATI(GL_REG_1_ATI, GL_TEXTURE1_ARB, GL_SWIZZLE_STR_ATI);
-		glSampleMapATI(GL_REG_2_ATI, GL_TEXTURE2_ARB, GL_SWIZZLE_STR_ATI);
-
-		//Reg0 = NormlizedVec dot3 NormalMap
-		glColorFragmentOp2ATI(	GL_DOT3_ATI, GL_REG_0_ATI, GL_NONE, GL_NONE,
-								GL_REG_1_ATI, GL_NONE, GL_2X_BIT_ATI|GL_BIAS_BIT_ATI,
-								GL_REG_0_ATI, GL_NONE, GL_2X_BIT_ATI|GL_BIAS_BIT_ATI);
-		glAlphaFragmentOp2ATI(	GL_DOT3_ATI, GL_REG_0_ATI, GL_NONE,
-								GL_REG_1_ATI, GL_NONE, GL_2X_BIT_ATI|GL_BIAS_BIT_ATI,
-								GL_REG_0_ATI, GL_NONE, GL_2X_BIT_ATI|GL_BIAS_BIT_ATI);
-
-		//Reg0 = Light * Attenuation
-		glAlphaFragmentOp2ATI(	GL_MUL_ATI, GL_REG_0_ATI, GL_NONE,
-								GL_REG_0_ATI, GL_NONE, GL_NONE,
-								GL_REG_2_ATI, GL_NONE, GL_NONE);
-
-		glEndFragmentShaderATI();
-	}
-
-	cGLState_ATIBump::~cGLState_ATIBump()
-	{
-		Log("Deleting ATI shader to %d\n",mlBind);
-		if (mlBind) glDeleteFragmentShaderATI(mlBind);
-	}
-
-	void cGLState_ATIBump::Bind()
-	{
-		glEnable(GL_FRAGMENT_SHADER_ATI);
-		glBindFragmentShaderATI(mlBind);
-	}
-
-	void cGLState_ATIBump::UnBind()
-	{
-		glDisable(GL_FRAGMENT_SHADER_ATI);
-	}
-
-	//-----------------------------------------------------------------------
-
 	cGLState_Spot::cGLState_Spot()
 		: iGLStateProgram("Internal_Spot")
 	{
@@ -208,65 +99,8 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cGLState_ATISpot::cGLState_ATISpot()
-		: iGLStateProgram("Internal_ATISpot"), mlBind(0)
-	{
-	}
-
-	void cGLState_ATISpot::InitData()
-	{
-		mlBind = glGenFragmentShadersATI(1);
-
-		Log("Creating and binding ATI spot shader to %d\n",mlBind);
-		glBindFragmentShaderATI(mlBind);
-
-		glBeginFragmentShaderATI();
-
-		glSampleMapATI(GL_REG_0_ATI, GL_TEXTURE0_ARB, GL_SWIZZLE_STR_ATI);
-		glSampleMapATI(GL_REG_1_ATI, GL_TEXTURE1_ARB, GL_SWIZZLE_STR_DR_ATI);
-		glSampleMapATI(GL_REG_2_ATI, GL_TEXTURE2_ARB, GL_SWIZZLE_STR_ATI);
-
-		//Reg0 = Diffuse * Spot
-		glColorFragmentOp2ATI(GL_MUL_ATI, GL_REG_0_ATI, GL_NONE, GL_NONE,
-			GL_REG_0_ATI, GL_NONE, GL_NONE,
-			GL_REG_1_ATI, GL_NONE, GL_NONE);
-
-		//Reg0 = NegRejection * Reg0
-		glColorFragmentOp2ATI(GL_MUL_ATI, GL_REG_0_ATI, GL_NONE, GL_NONE,
-			GL_REG_0_ATI, GL_NONE, GL_NONE,
-			GL_REG_2_ATI, GL_NONE, GL_NONE);
-
-		//Reg0 = LightColor * Reg0
-		glColorFragmentOp2ATI(GL_MUL_ATI, GL_REG_0_ATI, GL_NONE, GL_NONE,
-			GL_REG_0_ATI, GL_NONE, GL_NONE,
-			GL_PRIMARY_COLOR_ARB, GL_NONE, GL_NONE);
-
-		glEndFragmentShaderATI();
-	}
-
-	cGLState_ATISpot::~cGLState_ATISpot()
-	{
-		Log("Deleting ATI shader to %d\n",mlBind);
-		if (mlBind) glDeleteFragmentShaderATI(mlBind);
-	}
-
-	void cGLState_ATISpot::Bind()
-	{
-		glEnable(GL_FRAGMENT_SHADER_ATI);
-		glBindFragmentShaderATI(mlBind);
-	}
-
-	void cGLState_ATISpot::UnBind()
-	{
-		glDisable(GL_FRAGMENT_SHADER_ATI);
-	}
-
-	//-----------------------------------------------------------------------
 	static cGLState_Diffuse gDiffuseGLState;
-	static cGLState_ATIDiffuse gATIDiffuseGLState;
 	static cGLState_Bump gBumpGLState;
-	static cGLState_ATIBump gATIBumpGLState;
-	static cGLState_ATISpot gATISpotGLState;
 	static cGLState_Spot gSpotGLState;
 
 	//-----------------------------------------------------------------------
@@ -283,12 +117,6 @@ namespace hpl {
 		gDiffuseGLState.SetUp(mpLowLevelGraphics);
 		gBumpGLState.SetUp(mpLowLevelGraphics);
 		gSpotGLState.SetUp(mpLowLevelGraphics);
-		if(mpLowLevelGraphics->GetCaps(eGraphicCaps_GL_ATIFragmentShader))
-		{
-			gATISpotGLState.SetUp(mpLowLevelGraphics);
-			gATIBumpGLState.SetUp(mpLowLevelGraphics);
-			gATIDiffuseGLState.SetUp(mpLowLevelGraphics);
-		}
 
 		mbUseNormalMap = abNormalMap;
 		mbUseSpecular = abSpecular;
@@ -327,12 +155,13 @@ namespace hpl {
 		//											"main",	eGpuProgramType_Fragment);
 		if(mbUseNormalMap)
 		{
-			if(mpLowLevelGraphics->GetCaps(eGraphicCaps_GL_ATIFragmentShader))
+			iGpuProgram *pBuiltinProgram = mpLowLevelGraphics->GetBuiltinFragmentProgram(eBuiltinFragmentProgram_Bump);
+			if(pBuiltinProgram)
 			{
-				mvFragPrograms[eBaseLightProgram_Point1] = &gATIBumpGLState;
-				mvFragPrograms[eBaseLightProgram_Spot1] =  &gATIBumpGLState;
+				mvFragPrograms[eBaseLightProgram_Point1] = pBuiltinProgram;
+				mvFragPrograms[eBaseLightProgram_Spot1] =  pBuiltinProgram;
 
-				mvFragPrograms[eBaseLightProgram_Spot2] =  &gATISpotGLState;
+				mvFragPrograms[eBaseLightProgram_Spot2] =  mpLowLevelGraphics->GetBuiltinFragmentProgram(eBuiltinFragmentProgram_Spot);
 			}
 			else
 			{
@@ -343,19 +172,19 @@ namespace hpl {
 			}
 
 			//mvFragPrograms[eBaseLightProgram_Spot2] =  hplNew( cGLState_Spot,(mpLowLevelGraphics) );
-			//mvFragPrograms[eBaseLightProgram_Spot2] =  hplNew( cGLState_ATISpot, (mpLowLevelGraphics) );
 			//mvFragPrograms[eBaseLightProgram_Spot2] = mpProgramManager->CreateProgram(
 			//											"_Test_Diffuse_Light_fp.cg",
 			//											"main", eGpuProgramType_Fragment);
 		}
 		else
 		{
-			if(mpLowLevelGraphics->GetCaps(eGraphicCaps_GL_ATIFragmentShader))
+			iGpuProgram *pBuiltinProgram = mpLowLevelGraphics->GetBuiltinFragmentProgram(eBuiltinFragmentProgram_Diffuse);
+			if(pBuiltinProgram)
 			{
-				mvFragPrograms[eBaseLightProgram_Point1] = &gATIDiffuseGLState;
-				mvFragPrograms[eBaseLightProgram_Spot1] =  &gATIDiffuseGLState;
+				mvFragPrograms[eBaseLightProgram_Point1] = pBuiltinProgram;
+				mvFragPrograms[eBaseLightProgram_Spot1] =  pBuiltinProgram;
 
-				mvFragPrograms[eBaseLightProgram_Spot2] =  &gATISpotGLState;
+				mvFragPrograms[eBaseLightProgram_Spot2] =  mpLowLevelGraphics->GetBuiltinFragmentProgram(eBuiltinFragmentProgram_Spot);
 			}
 			else
 			{

@@ -48,10 +48,5 @@ Engine/Sources/.idea/
 /Makefile
 /CMakeUserPresets.json
 
-# Android build output & local SDK config
-/android/local.properties
-/android/.gradle/
-/android/build/
-/android/app/build/
-/android/app/.cxx/
-/android/vcpkg_installed/
+# Written by the game and the render test
+/hpl.log

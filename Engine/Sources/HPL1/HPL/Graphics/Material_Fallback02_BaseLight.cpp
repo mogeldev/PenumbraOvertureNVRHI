@@ -28,8 +28,6 @@
 #include "Scene/Light3DSpot.h"
 #include "System/LowLevelSystem.h"
 
-#include <GL/GLee.h>
-
 namespace hpl {
 
 	//////////////////////////////////////////////////////////////////////////
@@ -60,61 +58,6 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cGLStateTwoUnits_ATIDiffuse::cGLStateTwoUnits_ATIDiffuse()
-		: iGLStateProgram("Internal_TwoUnit_ATIDiffuse"), mlBind(0)
-	{
-	}
-
-	void cGLStateTwoUnits_ATIDiffuse::InitData()
-	{
-		mlBind = glGenFragmentShadersATI(1);
-
-		Log("Creating and binding ATI two unit diffuse shader to %d\n",mlBind);
-		glBindFragmentShaderATI(mlBind);
-
-		glBeginFragmentShaderATI();
-
-		glSampleMapATI(GL_REG_0_ATI, GL_TEXTURE0_ARB, GL_SWIZZLE_STR_ATI);
-		glSampleMapATI(GL_REG_1_ATI, GL_TEXTURE1_ARB, GL_SWIZZLE_STR_ATI);
-
-		//Reg0 = NormlizedVec dot3 Vector(0,0,1)
-		float vConst[4] = {0,0,1,0};
-		glSetFragmentShaderConstantATI( GL_CON_0_ATI,vConst);
-		glColorFragmentOp2ATI(	GL_DOT3_ATI, GL_REG_0_ATI, GL_NONE, GL_NONE,
-								GL_REG_0_ATI, GL_NONE, GL_2X_BIT_ATI|GL_BIAS_BIT_ATI,
-								GL_CON_0_ATI, GL_NONE, GL_NONE);
-		glAlphaFragmentOp2ATI(	GL_DOT3_ATI, GL_REG_0_ATI, GL_NONE,
-								GL_REG_0_ATI, GL_NONE, GL_2X_BIT_ATI|GL_BIAS_BIT_ATI,
-								GL_CON_0_ATI, GL_NONE, GL_NONE);
-
-		//Reg0 = Light * Attenuation
-		glAlphaFragmentOp2ATI(	GL_MUL_ATI, GL_REG_0_ATI, GL_NONE,
-								GL_REG_0_ATI, GL_NONE, GL_NONE,
-								GL_REG_1_ATI, GL_NONE, GL_NONE);
-
-		glEndFragmentShaderATI();
-	}
-
-	cGLStateTwoUnits_ATIDiffuse::~cGLStateTwoUnits_ATIDiffuse()
-	{
-		Log("Deleting ATI shader to %d\n",mlBind);
-		if (mlBind) glDeleteFragmentShaderATI(mlBind);
-	}
-
-	void cGLStateTwoUnits_ATIDiffuse::Bind()
-	{
-		glEnable(GL_FRAGMENT_SHADER_ATI);
-		glBindFragmentShaderATI(mlBind);
-	}
-
-	void cGLStateTwoUnits_ATIDiffuse::UnBind()
-	{
-		glDisable(GL_FRAGMENT_SHADER_ATI);
-	}
-
-
-	//-----------------------------------------------------------------------
-
 	cGLStateTwoUnits_Spot::cGLStateTwoUnits_Spot()
 		: iGLStateProgram("Internal_TwoUnit_Spot")
 	{
@@ -130,7 +73,6 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 	static cGLStateTwoUnits_Diffuse gDiffuseGLState;
-	static cGLStateTwoUnits_ATIDiffuse gATIDiffuseGLState;
 	static cGLStateTwoUnits_Spot gSpotGLState;
 
 	//-----------------------------------------------------------------------
@@ -145,11 +87,6 @@ namespace hpl {
 	{
 		gDiffuseGLState.SetUp(mpLowLevelGraphics);
 		gSpotGLState.SetUp(mpLowLevelGraphics);
-
-		if(mpLowLevelGraphics->GetCaps(eGraphicCaps_GL_ATIFragmentShader))
-		{
-			gATIDiffuseGLState.SetUp(mpLowLevelGraphics);
-		}
 
 		mbIsTransperant = false;
 		mbIsGlowing= false;
@@ -185,10 +122,11 @@ namespace hpl {
 		//Load the light pass fragment program
 		//Point
 
-		if(mpLowLevelGraphics->GetCaps(eGraphicCaps_GL_ATIFragmentShader))
+		iGpuProgram *pBuiltinProgram = mpLowLevelGraphics->GetBuiltinFragmentProgram(eBuiltinFragmentProgram_DiffuseTwoUnits);
+		if(pBuiltinProgram)
 		{
-			mvFragPrograms[eBaseLightProgram_Point1] = &gATIDiffuseGLState;
-			mvFragPrograms[eBaseLightProgram_Spot1] =  &gATIDiffuseGLState;
+			mvFragPrograms[eBaseLightProgram_Point1] = pBuiltinProgram;
+			mvFragPrograms[eBaseLightProgram_Spot1] =  pBuiltinProgram;
 
 			mvFragPrograms[eBaseLightProgram_Spot2] =  NULL;//hplNew( cGLStateTwoUnits_Spot, (mpLowLevelGraphics) );
 		}

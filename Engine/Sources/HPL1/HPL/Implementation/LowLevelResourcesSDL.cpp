@@ -34,10 +34,6 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
-#ifdef __ANDROID__
-#include <unistd.h>
-#include <limits.h>
-#endif
 #include "Resources/MeshLoaderHandler.h"
 #include "Resources/VideoManager.h"
 
@@ -49,7 +45,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cLowLevelResourcesSDL::cLowLevelResourcesSDL(cLowLevelGraphicsSDL *apLowLevelGraphics)
+	cLowLevelResourcesSDL::cLowLevelResourcesSDL(iLowLevelGraphicsWindowSDL *apLowLevelGraphics)
 	{
 		mvImageFormats[0] = "BMP";mvImageFormats[1] = "LBM";mvImageFormats[2] = "PCX";
 		mvImageFormats[3] = "GIF";mvImageFormats[4] = "JPEG";mvImageFormats[5] = "PNG";
@@ -82,18 +78,7 @@ namespace hpl {
 			asFilePath = cString::SetFileExt(asFilePath,asType);
 
 		tType = cString::GetFileExt(asFilePath);
-		tString sLoadPath = asFilePath;
-#ifdef __ANDROID__
-		if (!sLoadPath.empty() && sLoadPath[0] != '/')
-		{
-			char cwdBuf[PATH_MAX];
-			if (getcwd(cwdBuf, sizeof(cwdBuf)) != NULL)
-			{
-				sLoadPath = tString(cwdBuf) + "/" + sLoadPath;
-			}
-		}
-#endif
-		SDL_Surface* pLoadedSurface = IMG_Load(sLoadPath.c_str());
+		SDL_Surface* pLoadedSurface = IMG_Load(asFilePath.c_str());
 		if (pLoadedSurface == NULL) return NULL;
 
 		SDL_Surface* pSurface = SDL_ConvertSurface(pLoadedSurface, SDL_PIXELFORMAT_RGBA32);
