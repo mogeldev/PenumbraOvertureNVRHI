@@ -371,6 +371,75 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
+	// ANTI ALIASING
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	cAntiAliasingNVRHI::cAntiAliasingNVRHI()
+	{
+		mlCurrent = 0;
+		mlLastFrame = 0;
+		mbHasLast = false;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cAntiAliasingNVRHI::Init(nvrhi::IDevice *apDevice)
+	{
+		return mMixPass.Create(apDevice, "RayAntiAliasing.frag") && mCopyPass.Create(apDevice, "RayAntiAliasingCopy.frag");
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cAntiAliasingNVRHI::CreatePictures(const cRayPassContextNVRHI &aContext)
+	{
+		const nvrhi::TextureDesc &desc = mpPicture->getDesc();
+		for(int i=0; i<2; ++i)
+		{
+			nvrhi::TextureHandle pMixed = CreatePicture(aContext.mpDevice, desc.width, desc.height, "Smooth picture");
+			if(!pMixed) return false;
+			mvMixed[i] = aContext.mpDevice->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(pMixed));
+			mvInputs[i] = CreatePictureSet(aContext.mpDevice, aContext.mpPictureLayout, mpPicture, pMixed);
+			if(!mvMixed[i] || !mvInputs[i]) return false;
+		}
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cAntiAliasingNVRHI::BeginFrame(const cRayPassContextNVRHI &aContext, nvrhi::ITexture *apPicture, unsigned int alFrame)
+	{
+		mbHasLast = mlLastFrame + 1 == alFrame;
+		// The backend has a new one when the size changes.
+		if(mpPicture != apPicture)
+		{
+			mpPicture = apPicture;
+			mbHasLast = false;
+			if(!CreatePictures(aContext))
+			{
+				Error("Could not create the pictures for the anti aliasing\n");
+				// Try again in the next frame.
+				mpPicture = nullptr;
+				return false;
+			}
+		}
+		mlLastFrame = alFrame;
+		mlCurrent = 1 - mlCurrent;
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cAntiAliasingNVRHI::Draw(const cRayPassContextNVRHI &aContext, nvrhi::IFramebuffer *apFramebuffer)
+	{
+		return mMixPass.Draw(aContext, mvMixed[mlCurrent], mvInputs[1 - mlCurrent]) &&
+				mCopyPass.Draw(aContext, apFramebuffer, mvInputs[mlCurrent], true);
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
 	// CONSTRUCTORS
 	//////////////////////////////////////////////////////////////////////////
 
@@ -379,6 +448,9 @@ namespace hpl {
 	cRayTracingNVRHI::cRayTracingNVRHI(cLowLevelGraphicsNVRHI *apGraphics)
 	{
 		mLastCamera = cRayCamera();
+		mConstants = cRayConstants();
+		mvJitter = cVector2f(0,0);
+		mbDrawn = false;
 		mpGraphics = apGraphics;
 		mlSceneCapacity = 0;
 		mInstanceBuffer = { nullptr, sizeof(cRayInstance), "Ray instances" };
@@ -401,7 +473,7 @@ namespace hpl {
 
 		if(!mVertexStage.Create(pDevice, "Present.vert", eGpuProgramType_Vertex) ||
 			!mLitPass.Create(pDevice, "RayLitObjects.frag") || !mModernLitPass.Create(pDevice, "RayLitObjects.frag") ||
-			!mIndirectLight.Init(pDevice) || !mModernLight.Init(pDevice)) return false;
+			!mIndirectLight.Init(pDevice) || !mModernLight.Init(pDevice) || !mAntiAliasing.Init(pDevice)) return false;
 
 		nvrhi::BindingLayoutDesc desc;
 		desc.visibility = nvrhi::ShaderType::Pixel;
@@ -465,7 +537,8 @@ namespace hpl {
 		const cMatrixf &mtxProjection = pCamera->GetProjectionMatrix();
 		const cVector2f vScreenSize = mpGraphics->GetScreenSize();
 
-		cRayConstants constants = {};
+		cRayConstants &constants = mConstants;
+		constants = cRayConstants();
 		for(int i=0; i<3; ++i)
 		{
 			constants.mCamera.mvRight[i] = mtxCamera.m[i][0];
@@ -486,10 +559,7 @@ namespace hpl {
 		constants.mvCounts[2] = apSettings->mShowShadows == eRendererShowShadows_All ? eRayMask_StaticShadow | eRayMask_DynamicShadow :
 								apSettings->mShowShadows == eRendererShowShadows_Static ? eRayMask_StaticShadow : 0;
 
-		const cRayPassContextNVRHI context = {
-			mpGraphics->GetDevice(), pCommandList, mVertexStage.mpShader,
-			mpLayout, mTextures.GetLayout(), mpPictureLayout, mpBindings, pTextures
-		};
+		const cRayPassContextNVRHI context = GetContext(pTextures);
 		const bool bIndirectLight = (GetIndirectLight() || GetModernLight()) &&
 									mIndirectLight.BeginFrame(context, vScreenSize, mpGraphics->GetFrame());
 		const bool bModernLight = GetModernLight() && bIndirectLight &&
@@ -503,15 +573,11 @@ namespace hpl {
 		constants.mvIndirectSize[1] = mIndirectLight.GetHeight();
 		constants.mvLook[0] = bModernLight ? 1.0f : 0.0f;
 		constants.mvLook[1] = mModernLight.GetAdaptation();
+		constants.mvJitter[0] = mvJitter.x;
+		constants.mvJitter[1] = mvJitter.y;
+		constants.mvJitter[3] = GetAntiAliasing() ? 1.0f : 0.0f;
 		mLastCamera = constants.mCamera;
-		pCommandList->writeBuffer(mpConstants, &constants, sizeof(constants));
-
-		////////////////////////////////
-		// The backend does not know what the shaders read through addresses and arrays.
-		mpGraphics->GetGeometryHeap()->PrepareForShaders(pCommandList);
-		for(const nvrhi::TextureHandle &pTexture : mTextures.GetTextures())
-			pCommandList->setTextureState(pTexture, nvrhi::AllSubresources, nvrhi::ResourceStates::ShaderResource);
-		pCommandList->commitBarriers();
+		PrepareShaders();
 
 		if(bIndirectLight)
 		{
@@ -538,7 +604,53 @@ namespace hpl {
 				(int)mvLights.size(), (int)mTextures.GetTextures().size());
 			mbLogged = true;
 		}
+		mbDrawn = true;
 		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	/** Points that cover the range from 0 to 1 evenly. \param alIndex starts with 1 */
+	static float GetHalton(int alIndex, int alBase)
+	{
+		float fResult = 0, fPart = 1;
+		for(; alIndex > 0; alIndex /= alBase)
+		{
+			fPart /= (float)alBase;
+			fResult += fPart * (float)(alIndex % alBase);
+		}
+		return fResult;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::BeginWorld()
+	{
+		mvJitter = cVector2f(0,0);
+		// Without EndWorld to put the pictures together, the world would only shake.
+		if(GetAntiAliasing() && mbDrawn)
+		{
+			const int lIndex = (int)(mpGraphics->GetFrame() % 8) + 1;
+			mvJitter = cVector2f(GetHalton(lIndex, 2) - 0.5f, GetHalton(lIndex, 3) - 0.5f);
+		}
+		mbDrawn = false;
+		mpGraphics->SetJitter(mvJitter);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::EndWorld()
+	{
+		mpGraphics->SetJitter(cVector2f(0,0));
+		if(!GetAntiAliasing() || !mbDrawn) return;
+
+		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
+		if(!pTextures) return;
+		const cRayPassContextNVRHI context = GetContext(pTextures);
+		if(!mAntiAliasing.BeginFrame(context, mpGraphics->GetFinishedPicture(), mpGraphics->GetFrame())) return;
+		mConstants.mvJitter[2] = mAntiAliasing.HasLast() ? 1.0f : 0.0f;
+		PrepareShaders();
+		mAntiAliasing.Draw(context, mpGraphics->GetFramebuffer());
 	}
 
 	//-----------------------------------------------------------------------
@@ -589,8 +701,34 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	cRayPassContextNVRHI cRayTracingNVRHI::GetContext(nvrhi::IDescriptorTable *apTextures)
+	{
+		return {
+			mpGraphics->GetDevice(), mpGraphics->GetCommandList(), mVertexStage.mpShader,
+			mpLayout, mTextures.GetLayout(), mpPictureLayout, mpBindings, apTextures
+		};
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::PrepareShaders()
+	{
+		nvrhi::ICommandList *pCommandList = mpGraphics->GetCommandList();
+		pCommandList->writeBuffer(mpConstants, &mConstants, sizeof(mConstants));
+
+		// The backend does not know what the shaders read through addresses and arrays.
+		mpGraphics->GetGeometryHeap()->PrepareForShaders(pCommandList);
+		for(const nvrhi::TextureHandle &pTexture : mTextures.GetTextures())
+			pCommandList->setTextureState(pTexture, nvrhi::AllSubresources, nvrhi::ResourceStates::ShaderResource);
+		pCommandList->commitBarriers();
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cRayTracingNVRHI::CollectObjects(cWorld3D *apWorld, cRenderSettings *apSettings)
 	{
+		m_mapLastTransforms.swap(m_mapTransforms);
+		m_mapTransforms.clear();
 		mvSceneInstances.clear();
 		mvInstances.clear();
 		mvSectorBits.clear();
@@ -666,7 +804,13 @@ namespace hpl {
 				{
 					for(int row=0; row<3; ++row)
 						for(int col=0; col<4; ++col) desc.transform[row*4 + col] = pMatrix->m[row][col];
+					m_mapTransforms[pSub] = *pMatrix;
 				}
+				auto lastIt = pMatrix ? m_mapLastTransforms.find(pSub) : m_mapLastTransforms.end();
+				for(int row=0; row<3; ++row)
+					for(int col=0; col<4; ++col)
+						instance.mvLastTransform[row*4 + col] = lastIt != m_mapLastTransforms.end() ? lastIt->second.m[row][col] :
+																pMatrix ? pMatrix->m[row][col] : (row == col ? 1.0f : 0.0f);
 				desc.instanceID = (unsigned)mvInstances.size();
 				desc.instanceMask = lMask;
 				desc.flags = bAlphaTest ? nvrhi::rt::InstanceFlags::ForceNonOpaque : nvrhi::rt::InstanceFlags::ForceOpaque;

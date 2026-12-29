@@ -23,6 +23,8 @@ struct Instance
 	uint specularMap;
 	uint padding;
 	vec4 ambient;
+	// Rows of the matrix from the object to the world in the last picture
+	vec4 lastTransform[3];
 };
 
 // Must match eRayInstanceFlag.
@@ -60,6 +62,8 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	uvec4 indirectSize;
 	// 1 for the modern light, part of the new exposure in the next one
 	vec4 look;
+	// How far everything is moved in pixels, 1 if there is a last smooth picture, 1 for anti aliasing
+	vec4 jitter;
 };
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;

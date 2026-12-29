@@ -12,7 +12,7 @@ layout(location = 0) out vec4 outColor;
 
 vec3 PixelRay(vec2 pixel)
 {
-	return CameraRay(camera, pixel / view.zw);
+	return CameraRay(camera, (pixel - jitter.xy) / view.zw);
 }
 
 /** Barycentrics of the point where a ray hits the plane of a triangle */
@@ -49,6 +49,9 @@ void main()
 	vec2 dx = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, camera.position.xyz, PixelRay(gl_FragCoord.xy + vec2(1,0)))) - texCoord;
 	vec2 dy = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, camera.position.xyz, PixelRay(gl_FragCoord.xy + vec2(0,1)))) - texCoord;
 
+	// The pictures that are put together have more details than one of them.
+	if(jitter.w != 0.0) { dx *= 0.7; dy *= 0.7; }
+
 	vec3 diffuse = textureGrad(TEXTURE(i.diffuseMap), texCoord, dx, dy).rgb;
 
 	vec3 objectNormal = LoadVec3(i.normals, tri.x) * weights.x + LoadVec3(i.normals, tri.y) * weights.y +
@@ -77,11 +80,13 @@ void main()
 	// The modern light has the ambient light in the indirect light.
 	vec3 color = modern ? vec3(0.0) : diffuse * i.ambient.rgb;
 	if(modern) diffuse = ToLinear(diffuse);
-	if(effects.y != 0) color += diffuse * ReadIndirectLight(gl_FragCoord.xy / view.zw, position, smoothNormal);
+	if(effects.y != 0) color += diffuse * ReadIndirectLight((gl_FragCoord.xy - jitter.xy) / view.zw, position, smoothNormal);
 
 	vec3 shadowStart = position + faceNormal * 0.002;
 	// Interleaved gradient noise, the same in every picture so that nothing flickers
 	float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+	// With anti aliasing every picture has a different pattern, together they are smooth.
+	if(jitter.w != 0.0) noise = fract(noise + float(effects.z % 64u) * 0.618034);
 	for(uint l = 0; l < counts.x; ++l)
 	{
 		Light light = lights[l];

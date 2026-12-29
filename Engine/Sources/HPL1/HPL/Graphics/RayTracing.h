@@ -28,7 +28,7 @@ namespace hpl {
 	class iRayTracing
 	{
 	public:
-		iRayTracing() : mbSoftShadows(false), mbIndirectLight(false), mbModernLight(false) {}
+		iRayTracing() : mbSoftShadows(false), mbIndirectLight(false), mbModernLight(false), mbAntiAliasing(false) {}
 		virtual ~iRayTracing(){}
 
 		// The effects are off by default, then the picture is the same as without rays.
@@ -49,6 +49,15 @@ namespace hpl {
 		void SetModernLight(bool abX){ mbModernLight = abX;}
 		bool GetModernLight() const { return mbModernLight;}
 
+		/** Smooths edges by putting several pictures together. Works for everything in the world. */
+		void SetAntiAliasing(bool abX){ mbAntiAliasing = abX;}
+		bool GetAntiAliasing() const { return mbAntiAliasing;}
+
+		/** Has to be called before anything of the world is drawn. */
+		virtual void BeginWorld()=0;
+		/** Has to be called when the world is finished, before post effects and menus. */
+		virtual void EndWorld()=0;
+
 		/**
 		 * Draws the solid objects with ambient light, lights and shadows over the
 		 * current picture. Materials that do not use lights are left as they are.
@@ -62,6 +71,7 @@ namespace hpl {
 		bool mbSoftShadows;
 		bool mbIndirectLight;
 		bool mbModernLight;
+		bool mbAntiAliasing;
 	};
 
 };

@@ -469,6 +469,7 @@ bool cInit::Init(tString asCommandLine)
 		pRayTracing->SetSoftShadows(mpConfig->GetBool("Graphics","SoftShadows",true));
 		pRayTracing->SetIndirectLight(mpConfig->GetBool("Graphics","IndirectLight",true));
 		pRayTracing->SetModernLight(mpConfig->GetBool("Graphics","ModernLight",true));
+		pRayTracing->SetAntiAliasing(mpConfig->GetBool("Graphics","AntiAliasing",true));
 	}
     
 #ifdef  TIMELIMIT
@@ -890,6 +891,7 @@ void cInit::Exit()
 	mpConfig->SetBool("Graphics","SoftShadows",mpConfig->GetBool("Graphics","SoftShadows",true));
 	mpConfig->SetBool("Graphics","IndirectLight",mpConfig->GetBool("Graphics","IndirectLight",true));
 	mpConfig->SetBool("Graphics","ModernLight",mpConfig->GetBool("Graphics","ModernLight",true));
+	mpConfig->SetBool("Graphics","AntiAliasing",mpConfig->GetBool("Graphics","AntiAliasing",true));
 	mpConfig->SetInt("Graphics","FSAA",mlFSAA);
 	mpConfig->SetBool("Graphics","PostEffects",mbPostEffects);
 	mpConfig->SetInt("Graphics","ShaderQuality",iMaterial::GetQuality());

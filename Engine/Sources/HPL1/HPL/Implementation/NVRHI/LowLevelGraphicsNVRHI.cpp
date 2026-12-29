@@ -193,6 +193,7 @@ namespace hpl {
 		mbVsync = false;
 		mlMultisampling = 0;
 		mfGammaCorrection = 1.0f;
+		mvJitter = cVector2f(0,0);
 		mlDrawsInCommandList = 0;
 		mPresentFormat = nvrhi::Format::UNKNOWN;
 
@@ -1700,7 +1701,7 @@ namespace hpl {
 		state.framebuffer = mpFramebuffer;
 		state.dynamicStencilRefValue = (uint8_t)mlStencilRef;
 
-		nvrhi::Viewport viewport((float)mvScreenSize.x, (float)mvScreenSize.y);
+		nvrhi::Viewport viewport(mvJitter.x, mvJitter.x + (float)mvScreenSize.x, mvJitter.y, mvJitter.y + (float)mvScreenSize.y, 0.0f, 1.0f);
 		state.viewport.addViewport(viewport);
 		state.viewport.addScissorRect(mbScissor ? mScissorRect : nvrhi::Rect(mvScreenSize.x, mvScreenSize.y));
 

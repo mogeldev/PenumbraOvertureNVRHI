@@ -281,6 +281,10 @@ namespace hpl {
 		cRayTracingNVRHI* GetRayTracingNVRHI(){ return mpRayTracing.get(); }
 		nvrhi::IFramebuffer* GetFramebuffer(){ return mpFramebuffer; }
 		nvrhi::ITexture* GetBlackTexture(){ return mpBlackTexture; }
+		/** The rendered picture with one sample per pixel. */
+		nvrhi::ITexture* GetFinishedPicture();
+		/** Moves everything that is drawn, in parts of a pixel */
+		void SetJitter(const cVector2f &avX){ mvJitter = avX; }
 
 		/** Never 0 */
 		unsigned int GetFrame() const { return mlFrame; }
@@ -428,8 +432,6 @@ namespace hpl {
 		void FlushBatch(tVtxBatchFlag aFlags, bool abQuads, bool abAutoClear);
 		void AddBatchVertex(const cVector3f &avPos, const cColor &aCol, const cVector3f &avTex, const cVector3f &avNormal);
 
-		/** The rendered picture with one sample per pixel. */
-		nvrhi::ITexture* GetFinishedPicture();
 		bool CreatePresentPipeline(nvrhi::IFramebuffer *apFramebuffer);
 
 		cVulkanContext mContext;
@@ -446,6 +448,7 @@ namespace hpl {
 		bool mbVsync;
 		int mlMultisampling;
 		float mfGammaCorrection;
+		cVector2f mvJitter;
 
 		// Render targets
 		nvrhi::TextureHandle mpColorTarget;

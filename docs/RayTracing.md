@@ -13,6 +13,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, for example a GeF
 | Soft shadows, on by default | `SoftShadows="false"` turns them off | |
 | Indirect light, on by default | `IndirectLight="false"` turns it off | |
 | Modern light, on by default | `ModernLight="false"` turns it off | |
+| Smooth edges, on by default | `AntiAliasing="false"` turns them off | |
 | Write all lights to `hpl.log` | | `PENUMBRA_LIGHT_TRACE=1` |
 
 The log says `Ray tracing: on` or the reason why it is not possible. The list of lights works with every backend. It is written when a level starts and when lights are added or removed.
@@ -66,7 +67,7 @@ A light only has shadows if `mbCastShadows` is set. Objects cast them under the 
 
 ## Effects
 
-`iRayTracing::SetSoftShadows`, `SetIndirectLight` and `SetModernLight` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
+`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight` and `SetAntiAliasing` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
 
 **Soft shadows:** `LightVisibility` sends 4 rays to the edge of the lamp and 12 more if they do not agree. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
 
@@ -84,6 +85,17 @@ This look is not meant to be the one of the original game. It only changes solid
 - **No flat ambient light:** The ambient light of the level only arrives along rays that have up to 4 meters of room, so corners get dark. The indirect light bounces several times, as far as the surfaces were in the last picture. This is always on with the modern light.
 - **Exposure:** `RayExposure.frag` measures the picture and changes the exposure over about a second. It only follows a part of the way, so dark rooms stay dark.
 - **Back to the screen:** `RayToneMapping.frag` lets bright colors fade to white and writes display values into the picture of the normal renderer.
+
+## Smooth edges
+
+Every picture is drawn a part of a pixel further, and `RayAntiAliasing.frag` mixes it with the ones before. This is for everything in the world, also for what the normal renderer draws. Menus and post effects come later and are not touched.
+
+- `iRayTracing::BeginWorld` moves the viewport, so no matrix changes. The rays of `RayLitObjects.frag` move with it.
+- A ray per pixel finds the surface and its place in the last picture. Every object has its last matrix for that, so doors and the things in the hands of the player work too.
+- Colors that are not around the pixel any more are limited to the ones that are. That is what keeps moving things from leaving trails.
+- The noise of the soft shadows changes with every picture here, so they get smooth as well.
+
+`TextureAnisotropy="16"` in `settings.cfg`, or Anisotropy in the graphics menu, makes textures sharp that are seen from the side. It works with every backend.
 
 ## How it works
 
@@ -111,16 +123,17 @@ PenumbraRenderTest lights raytracing core rays
 PenumbraRenderTest compare vk rays
 ```
 
-`effects` instead of `raytracing` turns on both effects, `modern` also the modern light. There is nothing to compare these pictures with, they are for looking at.
+`effects` instead of `raytracing` turns on both effects, `modern` also the modern light and the smooth edges. There is nothing to compare these pictures with, they are for looking at.
 
 `world raytracing` draws the bigger scene. There the highlights on the floor are different: the normal shaders calculate their direction per vertex, and the floor has only four of them. The rays do it per pixel. With shader quality `Low` and `Medium` the rays still use the full quality.
 
 ## Known limits
 
-- The silhouettes have no multisampling.
+- The silhouettes have no multisampling, `AntiAliasing` is there for them.
+- Animated characters, particles and fog have no place in the last picture of their own, only the limit for colors keeps them clean.
 - Materials without lights, for example `Flat` and `EnvironmentMapReflect`, are drawn by the normal renderer. They still cast shadows.
 - Every pixel checks all lights. That is fine for a base, but levels with many lights will need a selection.
 - Mirrors do not reflect anything yet.
 - Indirect light needs up to 20 pictures to follow a change. Surfaces with an illumination map, the sky and transparent objects do not give any.
 - Fog, transparent objects, halos and illumination maps do not follow the exposure of the modern light.
-- Soft shadows have a fine, fixed pattern in wide half shadows.
+- Without smooth edges, soft shadows have a fine, fixed pattern in wide half shadows.

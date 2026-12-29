@@ -33,6 +33,7 @@
 namespace hpl {
 
 	class cLowLevelGraphicsNVRHI;
+	class cSubMeshEntity;
 	class iMaterial;
 
 	//---------------------------------------------------
@@ -206,6 +207,37 @@ namespace hpl {
 
 	//---------------------------------------------------
 
+	/** Puts several pictures together, each of them drawn a part of a pixel further. */
+	class cAntiAliasingNVRHI
+	{
+	public:
+		cAntiAliasingNVRHI();
+
+		bool Init(nvrhi::IDevice *apDevice);
+
+		/** \param apPicture The current picture. \return false if there are no pictures */
+		bool BeginFrame(const cRayPassContextNVRHI &aContext, nvrhi::ITexture *apPicture, unsigned int alFrame);
+		bool HasLast() const { return mbHasLast; }
+		bool Draw(const cRayPassContextNVRHI &aContext, nvrhi::IFramebuffer *apFramebuffer);
+
+	private:
+		bool CreatePictures(const cRayPassContextNVRHI &aContext);
+
+		cRayPassNVRHI mMixPass;
+		cRayPassNVRHI mCopyPass;
+
+		nvrhi::TextureHandle mpPicture;
+		nvrhi::FramebufferHandle mvMixed[2];
+		// The current picture with result i
+		nvrhi::BindingSetHandle mvInputs[2];
+
+		int mlCurrent;
+		unsigned int mlLastFrame;
+		bool mbHasLast;
+	};
+
+	//---------------------------------------------------
+
 	/**
 	 * Ray tracing on top of the normal renderer. In every frame it collects all
 	 * objects and lights of the world, also the ones the camera does not see.
@@ -219,6 +251,8 @@ namespace hpl {
 		bool Init();
 
 		bool DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
+		void BeginWorld();
+		void EndWorld();
 
 		void ReleaseMesh(cRayMeshNVRHI &aMesh);
 		void OnTextureDestroyed();
@@ -265,8 +299,10 @@ namespace hpl {
 			uint32_t mlSpecularMap;
 			uint32_t mlPadding;
 			float mvAmbient[4];
+			// The first rows of the matrix in the last picture
+			float mvLastTransform[12];
 		};
-		static_assert(sizeof(cRayInstance) == 80, "Must match RayScene.glsl");
+		static_assert(sizeof(cRayInstance) == 128, "Must match RayScene.glsl");
 
 		struct cRayMaterial
 		{
@@ -313,6 +349,7 @@ namespace hpl {
 			uint32_t mvEffects[4];
 			uint32_t mvIndirectSize[4];
 			float mvLook[4];
+			float mvJitter[4];
 		};
 
 		/** Grows with the data */
@@ -336,6 +373,9 @@ namespace hpl {
 			std::vector<cRayMeshNVRHI> mvMeshes;
 		};
 
+		cRayPassContextNVRHI GetContext(nvrhi::IDescriptorTable *apTextures);
+		/** Writes the constants and makes everything readable that shaders find through addresses and arrays. */
+		void PrepareShaders();
 		void CollectObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
 		void CollectLightData(cWorld3D *apWorld);
 		const cRayMaterial& GetMaterial(iMaterial *apMaterial);
@@ -359,7 +399,12 @@ namespace hpl {
 
 		cIndirectLightNVRHI mIndirectLight;
 		cModernLightNVRHI mModernLight;
+		cAntiAliasingNVRHI mAntiAliasing;
 		cRayCamera mLastCamera;
+		cRayConstants mConstants;
+		cVector2f mvJitter;
+		/** DrawLitObjects has drawn the current world. */
+		bool mbDrawn;
 
 		cTextureArrayNVRHI mTextures;
 		// The backend keeps them until the end.
@@ -379,6 +424,8 @@ namespace hpl {
 		std::vector<cRayLight> mvLights;
 		std::vector<unsigned int> mvSectorBits;
 		std::unordered_map<iMaterial*, cRayMaterial> m_mapMaterials;
+		std::unordered_map<cSubMeshEntity*, cMatrixf> m_mapTransforms;
+		std::unordered_map<cSubMeshEntity*, cMatrixf> m_mapLastTransforms;
 
 		std::vector<cMemoryPage> mvPages;
 		std::vector<nvrhi::ResourceHandle> mvReleasedResources;

@@ -445,6 +445,9 @@ namespace hpl {
 			(void)mpPostEffects->GetScreenBuffer(0);
 		BeginRendering(apCamera);
 
+		iRayTracing *pRayTracing = mbRayTracingActive ? mpLowLevelGraphics->GetRayTracing() : NULL;
+		if(pRayTracing) pRayTracing->BeginWorld();
+
 		mRenderSettings.Clear();
 
 		////////////////////////////
@@ -499,7 +502,6 @@ namespace hpl {
 		mpLowLevelGraphics->SetDepthTestFunc(eDepthTestFunc_Equal);
 
 		if(mbLog) Log("Rendering Lighting:\n");
-		iRayTracing *pRayTracing = mbRayTracingActive ? mpLowLevelGraphics->GetRayTracing() : NULL;
 		if(pRayTracing == NULL || !pRayTracing->DrawLitObjects(apWorld, &mRenderSettings))
 			RenderLight(apCamera);
 
@@ -527,6 +529,8 @@ namespace hpl {
 		RenderTrans(apCamera);
 
 		mRenderSettings.Reset(mpLowLevelGraphics);
+
+		if(pRayTracing) pRayTracing->EndWorld();
 
 		////////////////////////////
 		//Render debug
