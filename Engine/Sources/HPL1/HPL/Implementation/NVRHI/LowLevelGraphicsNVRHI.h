@@ -363,9 +363,15 @@ namespace hpl {
 		{
 			size_t operator()(const T &aX) const
 			{
-				const unsigned char *p = reinterpret_cast<const unsigned char*>(&aX);
+				static_assert(sizeof(T) % 8 == 0, "Is read in blocks of 8 bytes");
 				uint64_t lHash = 14695981039346656037ull;
-				for(size_t i=0; i<sizeof(T); ++i) lHash = (lHash ^ p[i]) * 1099511628211ull;
+				for(size_t i=0; i<sizeof(T); i+=8)
+				{
+					uint64_t lBlock;
+					memcpy(&lBlock, reinterpret_cast<const unsigned char*>(&aX) + i, 8);
+					lHash = (lHash ^ lBlock) * 1099511628211ull;
+					lHash ^= lHash >> 32;
+				}
 				return (size_t)lHash;
 			}
 		};
@@ -466,6 +472,11 @@ namespace hpl {
 							cMemoryHash<cPipelineState>, cMemoryEqual<cPipelineState> > m_mapPipelines;
 		std::unordered_map<cBindingKey, cCachedBindingSet,
 							cMemoryHash<cBindingKey>, cMemoryEqual<cBindingKey> > m_mapBindingSets;
+		// Most draw calls use the same as the one before.
+		cPipelineState mLastPipelineState;
+		nvrhi::IGraphicsPipeline *mpLastPipeline;
+		cBindingKey mLastBindingKey;
+		nvrhi::IBindingSet *mpLastBindingSet;
 		std::unordered_map<unsigned int, nvrhi::InputLayoutHandle> m_mapInputLayouts;
 		std::map<std::vector<float>, nvrhi::SamplerHandle> m_mapSamplers;
 

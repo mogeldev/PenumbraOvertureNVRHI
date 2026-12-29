@@ -263,6 +263,11 @@ namespace hpl {
 
 		mpBoundBuffer = NULL;
 		mbBoundArraysOutdated = false;
+
+		memset(&mLastPipelineState, 0, sizeof(mLastPipelineState));
+		mpLastPipeline = NULL;
+		memset(&mLastBindingKey, 0, sizeof(mLastBindingKey));
+		mpLastBindingSet = NULL;
 	}
 
 	//-----------------------------------------------------------------------
@@ -1023,6 +1028,8 @@ namespace hpl {
 
 		++mlFrame;
 		if(mlFrame == 0) ++mlFrame;
+		// Look it up again in every frame, so that its age is right.
+		mpLastBindingSet = NULL;
 		// Arrays that change often have to be written again for the next frame.
 		mbBoundArraysOutdated = true;
 
@@ -1475,7 +1482,11 @@ namespace hpl {
 
 	nvrhi::IGraphicsPipeline* cLowLevelGraphicsNVRHI::GetPipeline(const cPipelineState &aState)
 	{
+		if(mpLastPipeline && memcmp(&aState, &mLastPipelineState, sizeof(aState)) == 0) return mpLastPipeline;
+		mLastPipelineState = aState;
+
 		nvrhi::GraphicsPipelineHandle &pPipeline = m_mapPipelines[aState];
+		mpLastPipeline = pPipeline;
 		if(pPipeline) return pPipeline;
 
 		nvrhi::GraphicsPipelineDesc desc;
@@ -1520,6 +1531,7 @@ namespace hpl {
 
 		pPipeline = GetDevice()->createGraphicsPipeline(desc, mpFramebuffer->getFramebufferInfo());
 		if(!pPipeline) Error("Could not create a graphics pipeline\n");
+		mpLastPipeline = pPipeline;
 		return pPipeline;
 	}
 
@@ -1557,6 +1569,9 @@ namespace hpl {
 				if(mFragmentState.mvUnitType[i] != 0) pAdd(i, mvUnits[i].mEnabled);
 		}
 
+		if(mpLastBindingSet && memcmp(&key, &mLastBindingKey, sizeof(key)) == 0) return mpLastBindingSet;
+		mLastBindingKey = key;
+
 		cCachedBindingSet &cached = m_mapBindingSets[key];
 		cached.mlLastFrame = mlFrame;
 		if(!cached.mpSet)
@@ -1574,6 +1589,7 @@ namespace hpl {
 				desc.addItem(nvrhi::BindingSetItem::Texture_SRV(klVolumeSlot + i, key.mvVolume[i]));
 			cached.mpSet = GetDevice()->createBindingSet(desc, mpBindingLayout);
 		}
+		mpLastBindingSet = cached.mpSet;
 		return cached.mpSet;
 	}
 
