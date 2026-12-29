@@ -21,10 +21,11 @@
 // data, only the shaders in core/programs.
 //
 //   PenumbraRenderTest <opengl|vulkan> <core directory> <output directory> [samples]
-//   PenumbraRenderTest world <opengl|vulkan> <core directory> <output directory>
+//   PenumbraRenderTest world <opengl|vulkan|raytracing> <core directory> <output directory>
+//   PenumbraRenderTest lights <opengl|vulkan|raytracing> <core directory> <output directory>
 //   PenumbraRenderTest compare <directory A> <directory B>
 //
-// "world" draws with the whole engine, see WorldTest.cpp.
+// "world" and "lights" draw with the whole engine, see WorldTest.cpp.
 
 #include "Graphics/Bitmap2D.h"
 #include "Graphics/OcclusionQuery.h"
@@ -50,7 +51,7 @@
 using namespace hpl;
 
 // WorldTest.cpp
-int RunWorldTest(const std::string &asBackend, const std::string &asCoreDir, const std::string &asOutput);
+int RunWorldTest(const std::string &asScenes, const std::string &asBackend, const std::string &asCoreDir, const std::string &asOutput);
 
 static iLowLevelGraphicsWindowSDL *gpGfx = NULL;
 static std::string gsCoreDir;
@@ -808,7 +809,7 @@ static int Run(const std::string &asBackend, int alSamples)
 
 	if(asBackend == "opengl") gpGfx = hplNew( cLowLevelGraphicsSDL, () );
 #ifdef PENUMBRA_WITH_VULKAN
-	else if(asBackend == "vulkan") gpGfx = CreateGraphicsNVRHI();
+	else if(asBackend == "vulkan") gpGfx = CreateGraphicsNVRHI(false);
 #endif
 	if(gpGfx == NULL)
 	{
@@ -949,9 +950,9 @@ int hplMain(const tString &asCommandLine)
 	{
 		lResult = CompareDirectories(vArgs[1].c_str(), vArgs[2].c_str());
 	}
-	else if(vArgs.size() == 4 && vArgs[0] == "world")
+	else if(vArgs.size() == 4 && (vArgs[0] == "world" || vArgs[0] == "lights"))
 	{
-		lResult = RunWorldTest(vArgs[1], vArgs[2], vArgs[3]);
+		lResult = RunWorldTest(vArgs[0], vArgs[1], vArgs[2], vArgs[3]);
 	}
 	else if(vArgs.size() >= 3)
 	{
@@ -962,7 +963,8 @@ int hplMain(const tString &asCommandLine)
 	else
 	{
 		printf("Usage: PenumbraRenderTest <opengl|vulkan> <core directory> <output directory> [samples]\n"
-				"       PenumbraRenderTest world <opengl|vulkan> <core directory> <output directory>\n"
+				"       PenumbraRenderTest world <opengl|vulkan|raytracing> <core directory> <output directory>\n"
+				"       PenumbraRenderTest lights <opengl|vulkan|raytracing> <core directory> <output directory>\n"
 				"       PenumbraRenderTest compare <directory A> <directory B>\n");
 	}
 	fflush(stdout);

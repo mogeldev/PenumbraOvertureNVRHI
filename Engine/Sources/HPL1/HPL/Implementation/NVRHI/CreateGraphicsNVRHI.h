@@ -26,8 +26,9 @@ namespace hpl {
 	/**
 	 * The only header of the backend that the rest of the engine may include,
 	 * all others need C++17 and NVRHI.
+	 * \param abRayTracing Use the ray tracing of the GPU, if it has one.
 	 * \return NULL if there is no GPU that can run the backend.
 	 */
-	iLowLevelGraphicsWindowSDL* CreateGraphicsNVRHI();
+	iLowLevelGraphicsWindowSDL* CreateGraphicsNVRHI(bool abRayTracing);
 };
 #endif // HPL_CREATE_GRAPHICS_NVRHI_H

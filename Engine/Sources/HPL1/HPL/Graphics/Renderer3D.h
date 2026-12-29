@@ -187,6 +187,13 @@ namespace hpl {
 		eRendererShowShadows GetShowShadows();
 		void SetShowShadows(eRendererShowShadows aState);
 
+		/**
+		 * The solid objects get their light from rays and not from the passes per
+		 * light. Has no effect if the render backend has no ray tracing.
+		 */
+		void SetRayTracingActive(bool abX){ mbRayTracingActive = abX;}
+		bool GetRayTracingActive(){ return mbRayTracingActive;}
+
 		void FetchOcclusionQueries();
 
 	private:
@@ -258,6 +265,8 @@ namespace hpl {
 		cResources* mpResources;
 
 		tRendererDebugFlag mDebugFlags;
+
+		bool mbRayTracingActive;
 	};
 
 };

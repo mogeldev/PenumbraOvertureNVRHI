@@ -42,6 +42,7 @@ namespace hpl {
 	cVertexBufferNVRHI::~cVertexBufferNVRHI()
 	{
 		mpGraphics->OnVertexBufferDestroyed(this);
+		if(mpGraphics->GetRayTracingNVRHI()) mpGraphics->GetRayTracingNVRHI()->ReleaseMesh(mRayMesh);
 		if(IsDynamic()) return;
 		for(int i=0; i<klNumOfVertexFlags; ++i) mpGraphics->GetGeometryHeap()->Free(mvArrays[i].mSlice);
 		mpGraphics->GetGeometryHeap()->Free(mIndices.mSlice);
@@ -78,6 +79,7 @@ namespace hpl {
 			else			UploadStatic(mIndices, mvDrawIndices.data(), mvDrawIndices.size()*sizeof(unsigned int));
 		}
 
+		if(abIndices || (aTypes & eVertexFlag_Position)) mRayMesh.mbOutdated = true;
 		mpGraphics->OnVertexBufferChanged(this);
 	}
 
@@ -137,6 +139,25 @@ namespace hpl {
 		}
 
 		mpGraphics->BindVertexArrays(this, arrays);
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cVertexBufferNVRHI::GetRayGeometry(cRayGeometryNVRHI &aGeometry)
+	{
+		if(!mbCompiled || mDrawType == eVertexBufferDrawType_Lines || mvDrawIndices.size() < 3) return false;
+
+		cGeometrySlice* vSlices[klNumOfVertexFlags] = { &aGeometry.mNormals, &aGeometry.mPositions, NULL, NULL,
+														&aGeometry.mTexCoords, mbTangents ? &aGeometry.mTangents : NULL };
+		for(int i=0; i<klNumOfVertexFlags; ++i)
+		{
+			if((mVertexFlags & kvVertexFlags[i]) == 0 || vSlices[i] == NULL) continue;
+			*vSlices[i] = GetSlice(mvArrays[i], mvVertexArray[i].data(), mvVertexArray[i].size()*sizeof(float));
+		}
+		aGeometry.mIndices = GetSlice(mIndices, mvDrawIndices.data(), mvDrawIndices.size()*sizeof(unsigned int));
+		aGeometry.mlVertexNum = GetVertexNum();
+		aGeometry.mlIndexNum = (int)(mvDrawIndices.size() / 3 * 3);
+		return aGeometry.mPositions.IsValid() && aGeometry.mTexCoords.IsValid() && aGeometry.mIndices.IsValid();
 	}
 
 	//-----------------------------------------------------------------------

@@ -27,8 +27,11 @@
 #include "Graphics/Material.h"
 #include "Graphics/Mesh.h"
 #include "Graphics/MeshCreator.h"
+#include "Graphics/RayTracing.h"
 #include "Graphics/Renderer3D.h"
 #include "Graphics/RendererPostEffects.h"
+#include "Graphics/SubMesh.h"
+#include "Graphics/VertexBuffer.h"
 #include "Implementation/SDLGameSetup.h"
 #include "Math/Math.h"
 #include "Resources/Resources.h"
@@ -36,7 +39,9 @@
 #include "Scene/Light3DPoint.h"
 #include "Scene/Light3DSpot.h"
 #include "Scene/MeshEntity.h"
+#include "Scene/PortalContainer.h"
 #include "Scene/Scene.h"
+#include "Scene/SubMeshEntity.h"
 #include "Scene/World3D.h"
 #include "System/LowLevelSystem.h"
 
@@ -51,8 +56,10 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <string>
+#include <vector>
 
 using namespace hpl;
 
@@ -165,7 +172,233 @@ static std::string AbsolutePath(const std::string &asPath)
 	return sPath;
 }
 
-int RunWorldTest(const std::string &asBackend, const std::string &asCore, const std::string &asOut)
+/** The mesh loader does this for models, but the mesh creator does not. */
+static void MakeShadowCaster(cMeshEntity *apEntity)
+{
+	cSubMesh *pSubMesh = apEntity->GetSubMeshEntity(0)->GetSubMesh();
+	iVertexBuffer *pBuffer = pSubMesh->GetVertexBuffer();
+	const int lStride = kvVertexElements[cMath::Log2ToInt(eVertexFlag_Position)];
+
+	pBuffer->CreateShadowDouble(true);
+	cMath::CreateTriangleData(*pSubMesh->GetTriangleVecPtr(), pBuffer->GetIndices(), pBuffer->GetIndexNum(),
+								pBuffer->GetArray(eVertexFlag_Position), lStride, pBuffer->GetVertexNum());
+	bool bDoubleSided = false;
+	cMath::CreateEdges(*pSubMesh->GetEdgeVecPtr(), pBuffer->GetIndices(), pBuffer->GetIndexNum(),
+						pBuffer->GetArray(eVertexFlag_Position), lStride, pBuffer->GetVertexNum(), &bDoubleSided);
+	pSubMesh->SetDoubleSided(bDoubleSided);
+	apEntity->SetCastsShadows(true);
+}
+
+static cMeshEntity* AddBox(cWorld3D *apWorld, const std::string &asMaterial, const cVector3f &avSize, const cMatrixf &a_mtxTransform)
+{
+	static int slCount = 0;
+	const std::string sName = "box" + std::to_string(slCount++);
+	cMeshEntity *pBox = apWorld->CreateMeshEntity(sName, gpGame->GetGraphics()->GetMeshCreator()->CreateBox(sName, avSize, asMaterial + ".mat"));
+	pBox->SetMatrix(a_mtxTransform);
+	MakeShadowCaster(pBox);
+	return pBox;
+}
+
+static cMatrixf Place(const cVector3f &avPos, float afAngle=0)
+{
+	cMatrixf mtx = cMath::MatrixRotateY(afAngle);
+	mtx.SetTranslation(avPos);
+	return mtx;
+}
+
+static cLight3DPoint* AddPoint(cWorld3D *apWorld, const cVector3f &avPos, const cColor &aColor, float afRange, bool abShadows)
+{
+	cLight3DPoint *pLight = apWorld->CreateLightPoint("point");
+	pLight->SetPosition(avPos);
+	pLight->SetDiffuseColor(aColor);
+	pLight->SetFarAttenuation(afRange);
+	pLight->SetCastShadows(abShadows);
+	return pLight;
+}
+
+static cLight3DSpot* AddSpot(cWorld3D *apWorld, const char *apProjection, bool abShadows)
+{
+	cLight3DSpot *pLight = apWorld->CreateLightSpot("spot", apProjection);
+	pLight->SetDiffuseColor(cColor(1.4f,1.5f,1.6f,0));
+	pLight->SetFarAttenuation(14);
+	pLight->SetFOV(cMath::ToRad(60));
+	pLight->SetCastShadows(abShadows);
+	cMatrixf mtx = cMath::MatrixRotate(cVector3f(-0.75f,0.5f,0), eEulerRotationOrder_XYZ);
+	mtx.SetTranslation(cVector3f(3.5f,4.0f,4.0f));
+	pLight->SetMatrix(mtx);
+	return pLight;
+}
+
+/**
+ * One picture for every property of a light. The materials have no highlights
+ * where that matters: the normal shaders calculate their direction per vertex,
+ * which is too rough for a comparison.
+ */
+static void RunLightScenes(const std::string &asOutput, const std::string &asPrefix)
+{
+	cRenderer3D *pRenderer = gpGame->GetGraphics()->GetRenderer3D();
+	cScene *pScene = gpGame->GetScene();
+	const cColor white(1,1,1,0), warm(1.0f,0.85f,0.6f,0);
+
+	const char *vScenes[] = {
+		"ambient", "off", "point", "point_shadow", "static_shadow", "no_caster", "spot", "spot_shadow", "spot_shape",
+		"moving", "fading", "many", "overbright", "highlight", "alpha_test", "scaled", "deforming", "sectors", "removed"
+	};
+	for(const char *pName : vScenes)
+	{
+		const std::string sScene = pName;
+		cWorld3D *pWorld = pScene->CreateWorld3D("World");
+		pScene->SetWorld3D(pWorld);
+		pRenderer->SetAmbientColor(cColor(0.1f,0.1f,0.14f,1));
+		pRenderer->SetFogActive(false);
+		pRenderer->SetSkyBoxActive(false);
+		pRenderer->SetShowShadows(sScene == "static_shadow" ? eRendererShowShadows_Static : eRendererShowShadows_All);
+
+		const std::string sDiffuse = "matte", sHoles = asPrefix + "solid0",
+							sShiny = asPrefix + (sScene == "highlight" ? "solid4" : "solid1");
+		std::vector<cMeshEntity*> vBoxes;
+		if(sScene != "sectors")
+		{
+			AddBox(pWorld, sDiffuse, cVector3f(16,0.5f,14), Place(cVector3f(0,-0.25f,0)));
+			AddBox(pWorld, sDiffuse, cVector3f(16,8,0.5f), Place(cVector3f(0,4,-6)));
+			for(int i=0; i<5; ++i)
+			{
+				cMatrixf mtx = Place(cVector3f(-3.2f + i*1.6f, 0.9f, (i%2) ? -1.5f : 0.8f), 0.4f + i*0.3f);
+				if(sScene == "scaled") mtx = cMath::MatrixMul(mtx, cMath::MatrixScale(i%2 ? cVector3f(1.4f,1.4f,1.4f) : cVector3f(-1,1,1)));
+				vBoxes.push_back(AddBox(pWorld, sScene == "alpha_test" ? sHoles : i%2 ? sShiny :
+									sScene == "highlight" ? asPrefix + (i%4 ? "solid2" : "solid3") : sDiffuse, cVector3f(0.9f,1.4f,0.9f), mtx));
+			}
+		}
+
+		if(sScene == "off")
+		{
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), white, 9, true)->SetVisible(false);
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), cColor(0,0), 9, true);
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), white, 0, true);
+			AddSpot(pWorld, "", true);
+		}
+		else if(sScene == "point" || sScene == "alpha_test" || sScene == "scaled")
+		{
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), warm, 9, sScene != "point");
+		}
+		else if(sScene == "point_shadow" || sScene == "static_shadow" || sScene == "highlight" || sScene == "moving" || sScene == "deforming")
+		{
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), sScene == "highlight" ? cColor(0.3f,0.3f,0.3f,1) : warm, 9, true);
+			AddPoint(pWorld, cVector3f(3.0f,2.5f,2.5f), cColor(0.3f,0.4f,0.7f,0), 8, true);
+		}
+		else if(sScene == "no_caster")
+		{
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), warm, 9, true);
+			vBoxes[1]->SetCastsShadows(false);
+			vBoxes[2]->SetVisible(false);
+			vBoxes[3]->SetVisible(false);
+			vBoxes[3]->SetForceShadow(true);
+		}
+		else if(sScene == "spot" || sScene == "spot_shadow")
+		{
+			AddSpot(pWorld, "test_glow", sScene == "spot_shadow");
+		}
+		else if(sScene == "spot_shape")
+		{
+			// A near plane this far away also shows that the projection divides by z.
+			cLight3DSpot *pSpot = AddSpot(pWorld, "test_color", true);
+			pSpot->SetFOV(cMath::ToRad(35));
+			pSpot->SetAspect(2);
+			pSpot->SetNearClipPlane(1.0f);
+			pSpot->SetFarAttenuation(20);
+		}
+		else if(sScene == "fading" || sScene == "removed")
+		{
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), warm, 9, true)->FadeTo(cColor(0.1f,0.2f,1.0f,0), 5, 0.1f);
+			AddPoint(pWorld, cVector3f(2.5f,3,1.5f), warm, 9, true);
+		}
+		else if(sScene == "many")
+		{
+			// As many as the normal renderer can draw
+			for(int i=0; i<MAX_NUM_OF_LIGHTS; ++i)
+				AddPoint(pWorld, cVector3f(-5.5f + (i%6)*2.2f, 1.2f + 0.3f*(i%3), -4.0f + (i/6)*1.8f),
+						cColor(0.25f+0.15f*(i%4), 0.25f+0.15f*(i%3), 0.25f+0.2f*(i%2), 0), 2.5f, i%2 == 0);
+		}
+		else if(sScene == "overbright")
+		{
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), cColor(4,3,2,0), 9, true);
+			AddPoint(pWorld, cVector3f(3,2.5f,2.5f), white, 9, true);
+		}
+		else if(sScene == "sectors")
+		{
+			// Two rooms side by side, the camera is in both. One light only reaches the left one.
+			cPortalContainer *pContainer = pWorld->GetPortalContainer();
+			for(int i=0; i<2; ++i)
+			{
+				const std::string sSector = i ? "right" : "left";
+				pContainer->AddSector(sSector);
+				const float fSide = i ? 1.0f : -1.0f;
+				const cVector3f vSizes[] = { cVector3f(8,0.5f,16), cVector3f(8,0.1f,16) };
+				const cVector3f vPositions[] = { cVector3f(4*fSide,-0.25f,0), cVector3f(3.9f*fSide,8,0) };
+				for(int j=0; j<2; ++j)
+				{
+					cMeshEntity *pMesh = AddBox(pWorld, sDiffuse, vSizes[j], cMatrixf::Identity);
+					pContainer->Remove(pMesh);
+					// Static objects have no matrix, their vertices are in world space.
+					pMesh->GetSubMeshEntity(0)->GetSubMesh()->GetVertexBuffer()->Transform(cMath::MatrixTranslate(vPositions[j]));
+					pMesh->SetStatic(true);
+					pMesh->GetBoundingVolume()->SetLocalMinMax(vPositions[j] - vSizes[j]*0.5f, vPositions[j] + vSizes[j]*0.5f);
+					pContainer->AddToSector(pMesh, sSector);
+				}
+				pContainer->GetSector(sSector)->SetAmbientColor(i ? cColor(3,1,1,1) : cColor(1,1,3,1));
+			}
+			AddBox(pWorld, sDiffuse, cVector3f(1,1.4f,1), Place(cVector3f(-2,0.8f,0), 0.4f));
+			AddBox(pWorld, sDiffuse, cVector3f(1,1.4f,1), Place(cVector3f(2,0.8f,0), 0.4f));
+			AddPoint(pWorld, cVector3f(-1,3,2), warm, 7, false)->SetOnlyAffectInSector(true);
+			AddPoint(pWorld, cVector3f(0,2,-3), cColor(0.1f,0.6f,0.1f,0), 5, false);
+		}
+
+		if(sScene == "deforming")
+		{
+			// Animated models get new vertices in every frame.
+			cSubMesh *pSubMesh = vBoxes[2]->GetSubMeshEntity(0)->GetSubMesh();
+			iVertexBuffer *pStatic = pSubMesh->GetVertexBuffer();
+			iVertexBuffer *pDynamic = pStatic->CreateCopy(eVertexBufferUsageType_Dynamic);
+			vBoxes[2]->SetCastsShadows(false);
+			pSubMesh->SetVertexBuffer(pDynamic);
+			for(int i=0; i<4; ++i)
+			{
+				float *pPositions = pDynamic->GetArray(eVertexFlag_Position);
+				for(int j=0; j<pDynamic->GetVertexNum(); ++j)
+					if(pPositions[j*4+1] > 0) pPositions[j*4] += 0.15f;
+				pDynamic->UpdateData(eVertexFlag_Position, false);
+				RenderFrames(asOutput, "light_deforming", 1);
+			}
+			hplDelete(pStatic);
+		}
+		else if(sScene == "moving")
+		{
+			for(int i=0; i<4; ++i)
+			{
+				for(size_t j=0; j<vBoxes.size(); ++j)
+					vBoxes[j]->SetMatrix(Place(cVector3f(-3.2f + j*1.6f, 0.9f + 0.1f*i, 0.2f*i), 0.4f + j*0.3f + i*0.2f));
+				RenderFrames(asOutput, "light_moving", 1);
+			}
+		}
+		else
+		{
+			RenderFrames(asOutput, "light_" + sScene);
+			if(sScene == "removed")
+			{
+				pWorld->DestroyLight(*pWorld->GetLightList()->begin());
+				pWorld->DestroyMeshEntity(vBoxes[0]);
+				RenderFrames(asOutput, "light_removed");
+			}
+		}
+
+		pScene->SetWorld3D(NULL);
+		pScene->DestroyWorld3D(pWorld);
+	}
+}
+
+//-----------------------------------------------------------------------
+
+int RunWorldTest(const std::string &asScenes, const std::string &asBackend, const std::string &asCore, const std::string &asOut)
 {
 	const std::string sCoreDir = AbsolutePath(asCore), sOutput = AbsolutePath(asOut);
 	// The engine looks for core/textures in the working directory.
@@ -178,6 +411,7 @@ int RunWorldTest(const std::string &asBackend, const std::string &asCore, const 
 	WriteTexture("test_normal", 128, 128, PixelNormal);
 	WriteTexture("test_specular", 64, 64, PixelSpecular);
 	WriteTexture("test_glow", 64, 64, PixelGlow);
+	WriteMaterial("matte", "Diffuse", TextureUnit("Diffuse","test_color"));
 	WriteTexture("test_illum", 64, 64, PixelIllumination);
 	WriteTexture("core_falloff_linear", 64, 1, PixelFalloff);
 	WriteTexture("core_spot_negative_reject", 64, 1, PixelReject);
@@ -231,12 +465,21 @@ int RunWorldTest(const std::string &asBackend, const std::string &asCore, const 
 	vars.AddInt("ScreenHeight", 600);
 	vars.AddInt("ScreenBpp", 32);
 	vars.AddBool("Fullscreen", false);
-	vars.AddInt("Multisampling", 0);
+	const char *pSamples = SDL_getenv("PENUMBRA_TEST_SAMPLES");
+	vars.AddInt("Multisampling", pSamples ? atoi(pSamples) : 0);
 	vars.AddInt("LogicUpdateRate", 60);
 	vars.AddString("WindowCaption", "Render test");
 
-	const eRenderBackend backend = asBackend == "vulkan" ? eRenderBackend_Vulkan : eRenderBackend_OpenGL;
-	gpGame = hplNew( cGame, (hplNew( cSDLGameSetup, (backend) ), vars) );
+	const bool bRayTracing = asBackend == "raytracing";
+	const eRenderBackend backend = asBackend == "vulkan" || bRayTracing ? eRenderBackend_Vulkan : eRenderBackend_OpenGL;
+	gpGame = hplNew( cGame, (hplNew( cSDLGameSetup, (backend, bRayTracing) ), vars) );
+	if(bRayTracing && gpGame->GetGraphics()->GetLowLevel()->GetRayTracing() == NULL)
+	{
+		printf("Ray tracing is not available\n");
+		hplDelete(gpGame);
+		return 1;
+	}
+	gpGame->GetGraphics()->GetRenderer3D()->SetRayTracingActive(bRayTracing);
 	cResources *pResources = gpGame->GetResources();
 	pResources->AddResourceDir(sCoreDir + "/programs");
 	pResources->AddResourceDir(sCoreDir + "/textures");
@@ -257,8 +500,15 @@ int RunWorldTest(const std::string &asBackend, const std::string &asCore, const 
 	pScene->SetCamera(pCamera);
 	pScene->SetCameraIsListener(false);
 
+	if(asScenes == "lights")
+	{
+		iMaterial::SetQuality(eMaterialQuality_High);
+		pRenderer->SetRefractionUsed(false);
+		pEffects->SetActive(false);
+		RunLightScenes(sOutput, std::string("q") + (char)('0'+eMaterialQuality_High) + "_");
+	}
 
-	for(int lVariant=0; lVariant<lVariants; ++lVariant)
+	for(int lVariant = asScenes == "lights" ? lVariants : 0; lVariant<lVariants; ++lVariant)
 	{
 		iMaterial::SetQuality((eMaterialQuality)cMath::Min(lVariant, (int)eMaterialQuality_High));
 		pRenderer->SetRefractionUsed(lVariant == 4);
@@ -280,6 +530,7 @@ int RunWorldTest(const std::string &asBackend, const std::string &asCore, const 
 			cMeshEntity *pBox = pWorld->CreateMeshEntity(sName, pCreator->CreateBox(sName, cVector3f(0.9f,0.9f,0.9f), sName+".mat"));
 			cMatrixf mtx = cMath::MatrixRotateY(0.4f + i*0.3f);
 			mtx.SetTranslation(cVector3f(-3.0f + (i%4)*2.0f, 0.7f, i<4 ? -2.0f : 0.6f));
+			MakeShadowCaster(pBox);
 			pBox->SetMatrix(mtx);
 		}
 		for(int i=0; i<4; ++i)

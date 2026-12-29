@@ -456,8 +456,13 @@ bool cInit::Init(tString asCommandLine)
 	if(pRenderBackendEnv && pRenderBackendEnv[0] != '\0') sRenderBackend = pRenderBackendEnv;
 	const bool bUseVulkan = cString::ToLowerCase(sRenderBackend) == "vulkan";
 
-	pSetUp = hplNew( cSDLGameSetup, (bUseVulkan ? eRenderBackend_Vulkan : eRenderBackend_OpenGL) );
+	bool bRayTracing = mpConfig->GetBool("Graphics","RayTracing",false);
+	const char *pRayTracingEnv = getenv("PENUMBRA_RAYTRACING");
+	if(pRayTracingEnv && pRayTracingEnv[0] != '\0') bRayTracing = pRayTracingEnv[0] != '0';
+
+	pSetUp = hplNew( cSDLGameSetup, (bUseVulkan ? eRenderBackend_Vulkan : eRenderBackend_OpenGL, bRayTracing) );
 	mpGame = hplNew( cGame, ( pSetUp,Vars) );
+	mpGame->GetGraphics()->GetRenderer3D()->SetRayTracingActive(bRayTracing);
     
 #ifdef  TIMELIMIT
 	CheckTimeLimit();
@@ -874,6 +879,7 @@ void cInit::Exit()
 
 	// Write the setting even if it was never changed, so that it is easy to find.
 	mpConfig->SetString("Graphics","RenderBackend",mpConfig->GetString("Graphics","RenderBackend","OpenGL"));
+	mpConfig->SetBool("Graphics","RayTracing",mpConfig->GetBool("Graphics","RayTracing",false));
 	mpConfig->SetInt("Graphics","FSAA",mlFSAA);
 	mpConfig->SetBool("Graphics","PostEffects",mbPostEffects);
 	mpConfig->SetInt("Graphics","ShaderQuality",iMaterial::GetQuality());

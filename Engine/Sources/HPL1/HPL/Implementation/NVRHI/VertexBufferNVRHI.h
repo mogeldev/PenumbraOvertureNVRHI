@@ -20,6 +20,7 @@
 #define HPL_VERTEXBUFFER_NVRHI_H
 
 #include "Implementation/NVRHI/GeometryHeapNVRHI.h"
+#include "Implementation/NVRHI/RayTracingNVRHI.h"
 #include "Implementation/VertexBufferData.h"
 
 namespace hpl {
@@ -42,6 +43,12 @@ namespace hpl {
 
 		void Bind();
 		void UnBind(){}
+
+		///// NVRHI Specific ////////////////////////////
+
+		/** \return false if rays can not hit this, because there are no triangles */
+		bool GetRayGeometry(cRayGeometryNVRHI &aGeometry);
+		cRayMeshNVRHI& GetRayMesh(){ return mRayMesh; }
 
 	protected:
 		void CreateGpuData();
@@ -69,6 +76,8 @@ namespace hpl {
 		cGpuArray mIndices;
 		// The indices as they are drawn, quads are split in triangles.
 		tUIntVec mvDrawIndices;
+
+		cRayMeshNVRHI mRayMesh;
 	};
 
 };

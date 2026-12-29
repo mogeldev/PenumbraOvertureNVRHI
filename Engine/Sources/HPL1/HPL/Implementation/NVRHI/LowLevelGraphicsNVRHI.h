@@ -22,6 +22,7 @@
 #include "Implementation/LowLevelGraphicsWindowSDL.h"
 #include "Implementation/NVRHI/GeometryHeapNVRHI.h"
 #include "Implementation/NVRHI/GpuProgramNVRHI.h"
+#include "Implementation/NVRHI/RayTracingNVRHI.h"
 #include "Implementation/NVRHI/VulkanContext.h"
 
 #include <cstring>
@@ -112,7 +113,8 @@ namespace hpl {
 	class cLowLevelGraphicsNVRHI : public iLowLevelGraphicsWindowSDL
 	{
 	public:
-		cLowLevelGraphicsNVRHI();
+		/** \param abRayTracing Turn on ray tracing if the GPU has it. */
+		explicit cLowLevelGraphicsNVRHI(bool abRayTracing);
 		~cLowLevelGraphicsNVRHI();
 
 		/** Checks if there is a GPU with everything this backend needs. */
@@ -142,6 +144,8 @@ namespace hpl {
 
 		iGpuProgram* CreateGpuProgram(const tString& asName, eGpuProgramType aType);
 		iGpuProgram* GetBuiltinFragmentProgram(eBuiltinFragmentProgram aProgram){ return NULL; }
+
+		iRayTracing* GetRayTracing(){ return mpRayTracing.get(); }
 
 		void SaveScreenToBMP(const tString& asFile);
 
@@ -274,6 +278,9 @@ namespace hpl {
 		nvrhi::ICommandList* GetCommandList(){ return mpCommandList; }
 		cGeometryHeapNVRHI* GetGeometryHeap(){ return mpGeometryHeap.get(); }
 		cVulkanContext* GetContext(){ return &mContext; }
+		cRayTracingNVRHI* GetRayTracingNVRHI(){ return mpRayTracing.get(); }
+		nvrhi::IFramebuffer* GetFramebuffer(){ return mpFramebuffer; }
+		nvrhi::ITexture* GetBlackTexture(){ return mpBlackTexture; }
 
 		/** Never 0 */
 		unsigned int GetFrame() const { return mlFrame; }
@@ -430,6 +437,8 @@ namespace hpl {
 		uint64_t mlCommandListId;
 		std::deque<uint64_t> mvSubmissions;
 		std::unique_ptr<cGeometryHeapNVRHI> mpGeometryHeap;
+		/** NULL if it is off or not possible */
+		std::unique_ptr<cRayTracingNVRHI> mpRayTracing;
 
 		unsigned int mlFrame;
 		size_t mlPendingUpload;

@@ -84,6 +84,7 @@ A second render backend based on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI) is
 - **Build it:** `nvrhi` is a young `vcpkg` port. If the configure step can not find it, update your `vcpkg` checkout (`git pull`, then run the bootstrap script) or configure with `-DPENUMBRA_WITH_VULKAN=OFF`.
 - **Find errors:** `PENUMBRA_VULKAN_VALIDATION=1` turns on the Vulkan validation layer, if it is installed. Its messages are written to the log.
 - **Shaders:** both backends use the stages in `core/programs/`. The build translates them to SPIR-V and puts them in the executable, so changes to them need a new build.
+- **Ray tracing:** `RayTracing="true"` in the same section lights the solid objects with rays, if the GPU can do that. This is a base for later effects and should look the same as before. See [docs/RayTracing.md](docs/RayTracing.md), which also defines all light sources of the game.
 - **Compare the backends:** configure with `-DPENUMBRA_BUILD_RENDER_TEST=ON`. `PenumbraRenderTest` draws the same scenes with both backends, no game data is needed:
   ```bash
   mkdir gl vk
@@ -91,6 +92,8 @@ A second render backend based on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI) is
   PenumbraRenderTest vulkan core vk
   PenumbraRenderTest world opengl core gl
   PenumbraRenderTest world vulkan core vk
+  PenumbraRenderTest lights opengl core gl
+  PenumbraRenderTest lights vulkan core vk
   PenumbraRenderTest compare gl vk
   ```
 

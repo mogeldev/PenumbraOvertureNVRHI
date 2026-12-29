@@ -53,6 +53,10 @@ namespace hpl {
 		F(vkCreateQueryPool) F(vkDestroyQueryPool) F(vkCmdResetQueryPool) F(vkCmdBeginQuery) \
 		F(vkCmdEndQuery) F(vkGetQueryPoolResults) F(vkCmdClearAttachments)
 
+	/** Size of the arrays of textures and samplers for ray tracing */
+	const uint32_t klRayTracingTextures = 4096;
+	const uint32_t klRayTracingSamplers = 16;
+
 	/**
 	 * What NVRHI expects from the application: the Vulkan instance, the device
 	 * and the swapchain.
@@ -60,7 +64,8 @@ namespace hpl {
 	class cVulkanContext : private nvrhi::IMessageCallback
 	{
 	public:
-		cVulkanContext();
+		/** \param abRayTracing Turn on ray tracing if the GPU has it, see HasRayTracing. */
+		explicit cVulkanContext(bool abRayTracing);
 		~cVulkanContext();
 
 		/**
@@ -99,6 +104,8 @@ namespace hpl {
 
 		nvrhi::IDevice* GetDevice(){ return mpDevice; }
 		nvrhi::Format GetDepthFormat() const { return mDepthFormat; }
+		/** Ray queries, buffer addresses and big arrays of textures can be used. */
+		bool HasRayTracing() const { return mbRayTracing; }
 		int GetMaxSamples(int alWanted) const;
 		float GetMaxAnisotropy() const { return mProperties.limits.maxSamplerAnisotropy; }
 		int GetErrorCount() const { return mlErrorCount; }
@@ -120,12 +127,15 @@ namespace hpl {
 		bool CreateInstance();
 		bool PickPhysicalDevice(bool abLogReasons);
 		bool CheckPhysicalDevice(VkPhysicalDevice aDevice, std::string &asReason);
+		bool CheckRayTracing(std::string &asReason);
 		bool CreateDevice();
 		bool CreateSwapchain();
 		bool RecreateSwapchain();
 		void DestroySwapchain();
 
 		bool mbValidation;
+		bool mbRayTracingWanted;
+		bool mbRayTracing;
 		int mlErrorCount;
 		bool mbLibraryLoaded;
 

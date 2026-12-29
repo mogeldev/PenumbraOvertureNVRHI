@@ -31,6 +31,22 @@ namespace hpl {
 
 	class cVulkanContext;
 
+	/** Keeps track of the free blocks in a piece of memory. */
+	class cBlockListNVRHI
+	{
+	public:
+		explicit cBlockListNVRHI(uint64_t alSize){ m_mapFree[0] = alSize; }
+
+		/** \return false if no block is big enough */
+		bool Alloc(uint64_t alSize, uint64_t alAlignment, uint64_t &alOffset);
+		/** \param alSize the same as for Alloc */
+		void Free(uint64_t alOffset, uint64_t alSize);
+
+	private:
+		// Offset and size
+		std::map<uint64_t, uint64_t> m_mapFree;
+	};
+
 	/** A part of a GPU buffer that is used for vertices or indices. */
 	struct cGeometrySlice
 	{
@@ -60,6 +76,9 @@ namespace hpl {
 		/** Memory that the CPU writes to directly. It is only valid during the current frame. */
 		void* AllocTransient(uint64_t alSize, cGeometrySlice &aSlice);
 
+		/** Call before shaders read the memory through its address, needs ray tracing. */
+		void PrepareForShaders(nvrhi::ICommandList *apCommandList);
+
 		/** \param alSubmission The last submission of the frame. */
 		void EndFrame(uint64_t alSubmission);
 
@@ -67,9 +86,7 @@ namespace hpl {
 		struct cPage
 		{
 			nvrhi::BufferHandle mpBuffer;
-			uint64_t mlSize;
-			// Offset and size of the free blocks
-			std::map<uint64_t, uint64_t> m_mapFree;
+			cBlockListNVRHI mBlocks;
 		};
 
 		struct cChunk
@@ -86,8 +103,6 @@ namespace hpl {
 			cGeometrySlice mSlice;
 			uint64_t mlSubmission;
 		};
-
-		void ReleaseBlock(const cGeometrySlice &aSlice);
 
 		cVulkanContext *mpContext;
 

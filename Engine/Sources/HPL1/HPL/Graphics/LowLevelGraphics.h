@@ -212,6 +212,7 @@ namespace hpl {
 
 	class iFontData;
 	class iOcclusionQuery;
+	class iRayTracing;
 
 	class iLowLevelGraphics
 	{
@@ -289,6 +290,9 @@ namespace hpl {
 		 * \return NULL if the backend has no such programs. Then none of them exist.
 		 */
 		virtual iGpuProgram* GetBuiltinFragmentProgram(eBuiltinFragmentProgram aProgram)=0;
+
+		/** \return NULL if the backend can not trace rays or if that was not asked for at the start. */
+		virtual iRayTracing* GetRayTracing(){ return NULL;}
 
 		//TODO: Kinda quick and diry, better to have a screen to Bitmap.
 		// and then a save as in the Bitmap.

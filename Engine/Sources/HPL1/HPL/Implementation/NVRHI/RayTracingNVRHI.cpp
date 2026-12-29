@@ -1,0 +1,638 @@
+/*
+ * Copyright (C) 2006-2010 - Frictional Games
+ *
+ * This file is part of HPL1 Engine.
+ *
+ * HPL1 Engine is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * HPL1 Engine is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with HPL1 Engine.  If not, see <http://www.gnu.org/licenses/>.
+ */
+#include "Implementation/NVRHI/RayTracingNVRHI.h"
+
+#include "Graphics/Material.h"
+#include "Graphics/Renderer3D.h"
+#include "Implementation/NVRHI/LowLevelGraphicsNVRHI.h"
+#include "Implementation/NVRHI/TextureNVRHI.h"
+#include "Implementation/NVRHI/VertexBufferNVRHI.h"
+#include "Math/Math.h"
+#include "Scene/Camera3D.h"
+#include "Scene/MeshEntity.h"
+#include "Scene/PortalContainer.h"
+#include "Scene/SubMeshEntity.h"
+#include "Scene/World3D.h"
+#include "System/LowLevelSystem.h"
+
+#include <nvrhi/utils.h>
+
+#include <algorithm>
+
+namespace hpl {
+
+	// Same reason as for cGeometryHeapNVRHI, the number of allocations is limited.
+	static const uint64_t klPageSize = 32 * 1024 * 1024;
+
+	/** Of the upper left 3x3 part */
+	static float GetDeterminant(const cMatrixf &aM)
+	{
+		return	aM.m[0][0] * (aM.m[1][1]*aM.m[2][2] - aM.m[1][2]*aM.m[2][1]) -
+				aM.m[0][1] * (aM.m[1][0]*aM.m[2][2] - aM.m[1][2]*aM.m[2][0]) +
+				aM.m[0][2] * (aM.m[1][0]*aM.m[2][1] - aM.m[1][1]*aM.m[2][0]);
+	}
+
+	//////////////////////////////////////////////////////////////////////////
+	// TEXTURE ARRAY
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	bool cTextureArrayNVRHI::Init(nvrhi::IDevice *apDevice)
+	{
+		mpDevice = apDevice;
+
+		nvrhi::BindlessLayoutDesc desc;
+		desc.visibility = nvrhi::ShaderType::Pixel;
+		desc.maxCapacity = klRayTracingTextures;
+		desc.registerSpaces = { nvrhi::BindingLayoutItem::Texture_SRV(0) };
+		mpLayout = apDevice->createBindlessLayout(desc);
+		return mpLayout != nullptr;
+	}
+
+	//-----------------------------------------------------------------------
+
+	int cTextureArrayNVRHI::GetNumber(nvrhi::ITexture *apTexture)
+	{
+		auto it = m_mapNumbers.find(apTexture);
+		if(it != m_mapNumbers.end()) return it->second;
+
+		if(mvTextures.size() >= klRayTracingTextures)
+		{
+			static bool sbWarned = false;
+			if(!sbWarned) Warning("Too many textures for ray tracing, only %d are possible\n", (int)klRayTracingTextures);
+			sbWarned = true;
+			return 0;
+		}
+
+		const int lNumber = (int)mvTextures.size();
+		mvTextures.push_back(apTexture);
+		m_mapNumbers[apTexture] = lNumber;
+		mbOutdated = true;
+		return lNumber;
+	}
+
+	//-----------------------------------------------------------------------
+
+	nvrhi::IDescriptorTable* cTextureArrayNVRHI::GetTable(std::vector<nvrhi::ResourceHandle> &avReleased)
+	{
+		if(mbOutdated)
+		{
+			if(mpTable) avReleased.push_back(mpTable.Get());
+			mpTable = mpDevice->createDescriptorTable(mpLayout);
+			if(!mpTable) return nullptr;
+			mpDevice->resizeDescriptorTable(mpTable, klRayTracingTextures, false);
+			for(size_t i=0; i<mvTextures.size(); ++i)
+				mpDevice->writeDescriptorTable(mpTable, nvrhi::BindingSetItem::Texture_SRV((uint32_t)i, mvTextures[i]));
+			mbOutdated = false;
+		}
+		return mpTable;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cTextureArrayNVRHI::Clear(std::vector<nvrhi::ResourceHandle> &avReleased)
+	{
+		for(const nvrhi::TextureHandle &pTexture : mvTextures) avReleased.push_back(pTexture.Get());
+		if(mpTable) avReleased.push_back(mpTable.Get());
+		mpTable = nullptr;
+		mvTextures.clear();
+		m_mapNumbers.clear();
+		mbOutdated = true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
+	// CONSTRUCTORS
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	cRayTracingNVRHI::cRayTracingNVRHI(cLowLevelGraphicsNVRHI *apGraphics)
+	{
+		mpGraphics = apGraphics;
+		mlSceneCapacity = 0;
+		mInstanceBuffer = { nullptr, sizeof(cRayInstance), "Ray instances" };
+		mLightBuffer = { nullptr, sizeof(cRayLight), "Ray lights" };
+		mSectorBuffer = { nullptr, sizeof(unsigned int), "Ray sectors" };
+		mbLogged = false;
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
+	// PUBLIC METHODS
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	bool cRayTracingNVRHI::Init()
+	{
+		nvrhi::IDevice *pDevice = mpGraphics->GetDevice();
+
+		if(!mVertexStage.Create(pDevice, "Present.vert", eGpuProgramType_Vertex) ||
+			!mFragmentStage.Create(pDevice, "RayLitObjects.frag", eGpuProgramType_Fragment)) return false;
+
+		nvrhi::BindingLayoutDesc desc;
+		desc.visibility = nvrhi::ShaderType::Pixel;
+		desc.bindings = {
+			nvrhi::BindingLayoutItem::VolatileConstantBuffer(0),
+			nvrhi::BindingLayoutItem::RayTracingAccelStruct(0),
+			nvrhi::BindingLayoutItem::StructuredBuffer_SRV(1),
+			nvrhi::BindingLayoutItem::StructuredBuffer_SRV(2),
+			nvrhi::BindingLayoutItem::StructuredBuffer_SRV(3),
+			nvrhi::BindingLayoutItem::Sampler(0).setSize(klRayTracingSamplers)
+		};
+		mpLayout = pDevice->createBindingLayout(desc);
+		mpConstants = pDevice->createBuffer(nvrhi::utils::CreateVolatileConstantBufferDesc(sizeof(cRayConstants), "Ray constants", 16));
+
+		return mpLayout && mpConstants && mTextures.Init(pDevice);
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cRayTracingNVRHI::DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings)
+	{
+		nvrhi::IFramebuffer *pFramebuffer = mpGraphics->GetFramebuffer();
+		nvrhi::ICommandList *pCommandList = mpGraphics->GetCommandList();
+		if(!CreatePipeline(pFramebuffer)) return false;
+
+		CollectObjects(apWorld, apSettings);
+		if(mvInstances.empty()) return false;
+		CollectLightData(apWorld);
+
+		if(!BuildScene() ||
+			!Upload(mInstanceBuffer, mvInstances.data(), mvInstances.size()*sizeof(cRayInstance)) ||
+			!Upload(mLightBuffer, mvLights.data(), mvLights.size()*sizeof(cRayLight)) ||
+			!Upload(mSectorBuffer, mvSectorBits.data(), mvSectorBits.size()*sizeof(unsigned int))) return false;
+
+		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
+		if(!pTextures) return false;
+
+		if(!mpBindings)
+		{
+			nvrhi::BindingSetDesc desc;
+			desc.bindings = {
+				nvrhi::BindingSetItem::ConstantBuffer(0, mpConstants),
+				nvrhi::BindingSetItem::RayTracingAccelStruct(0, mpScene),
+				nvrhi::BindingSetItem::StructuredBuffer_SRV(1, mInstanceBuffer.mpBuffer),
+				nvrhi::BindingSetItem::StructuredBuffer_SRV(2, mLightBuffer.mpBuffer),
+				nvrhi::BindingSetItem::StructuredBuffer_SRV(3, mSectorBuffer.mpBuffer)
+			};
+			for(uint32_t i=0; i<klRayTracingSamplers; ++i)
+				desc.addItem(nvrhi::BindingSetItem::Sampler(0, mvSamplers[i < mvSamplers.size() ? i : 0]).setArrayElement(i));
+			mpBindings = mpGraphics->GetDevice()->createBindingSet(desc, mpLayout);
+			if(!mpBindings) return false;
+		}
+
+		////////////////////////////////
+		// Camera
+		cCamera3D *pCamera = apSettings->mpCamera;
+		const cMatrixf mtxCamera = cMath::MatrixInverse(pCamera->GetViewMatrix());
+		const cMatrixf &mtxProjection = pCamera->GetProjectionMatrix();
+		const cVector2f vScreenSize = mpGraphics->GetScreenSize();
+
+		cRayConstants constants = {};
+		for(int i=0; i<3; ++i)
+		{
+			constants.mvCameraRight[i] = mtxCamera.m[i][0];
+			constants.mvCameraUp[i] = mtxCamera.m[i][1];
+			constants.mvCameraBack[i] = mtxCamera.m[i][2];
+			constants.mvCameraPosition[i] = mtxCamera.m[i][3];
+		}
+		constants.mvProjection[0] = mtxProjection.m[0][0];
+		constants.mvProjection[1] = mtxProjection.m[1][1];
+		constants.mvProjection[2] = mtxProjection.m[0][2];
+		constants.mvProjection[3] = mtxProjection.m[1][2];
+		constants.mvView[0] = pCamera->GetNearClipPlane();
+		constants.mvView[1] = pCamera->GetFarClipPlane();
+		constants.mvView[2] = vScreenSize.x;
+		constants.mvView[3] = vScreenSize.y;
+		constants.mvCounts[0] = (uint32_t)mvLights.size();
+		constants.mvCounts[1] = (uint32_t)mSectors.GetWordNum();
+		constants.mvCounts[2] = apSettings->mShowShadows == eRendererShowShadows_All ? eRayMask_StaticShadow | eRayMask_DynamicShadow :
+								apSettings->mShowShadows == eRendererShowShadows_Static ? eRayMask_StaticShadow : 0;
+		pCommandList->writeBuffer(mpConstants, &constants, sizeof(constants));
+
+		////////////////////////////////
+		// The backend does not know what the shaders read through addresses and arrays.
+		mpGraphics->GetGeometryHeap()->PrepareForShaders(pCommandList);
+		for(const nvrhi::TextureHandle &pTexture : mTextures.GetTextures())
+			pCommandList->setTextureState(pTexture, nvrhi::AllSubresources, nvrhi::ResourceStates::ShaderResource);
+		pCommandList->commitBarriers();
+
+		nvrhi::GraphicsState state;
+		state.pipeline = mpPipeline;
+		state.framebuffer = pFramebuffer;
+		state.bindings = { mpBindings, pTextures };
+		state.viewport.addViewportAndScissorRect(nvrhi::Viewport(vScreenSize.x, vScreenSize.y));
+		pCommandList->setGraphicsState(state);
+		pCommandList->draw(nvrhi::DrawArguments().setVertexCount(3));
+
+		if(!mbLogged)
+		{
+			Log("Ray tracing: first picture with %d objects, %d lights and %d textures\n", (int)mvInstances.size(),
+				(int)mvLights.size(), (int)mTextures.GetTextures().size());
+			mbLogged = true;
+		}
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::ReleaseMesh(cRayMeshNVRHI &aMesh)
+	{
+		if(aMesh.mpAccelStruct) mvReleasedMeshes.push_back(aMesh);
+		aMesh = cRayMeshNVRHI();
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::OnTextureDestroyed()
+	{
+		// The next picture adds the textures again that it needs.
+		mTextures.Clear(mvReleasedResources);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::EndFrame(uint64_t alSubmission)
+	{
+		if(!mvReleasedResources.empty() || !mvReleasedMeshes.empty())
+		{
+			cPendingRelease release;
+			release.mlSubmission = alSubmission;
+			release.mvResources.swap(mvReleasedResources);
+			release.mvMeshes.swap(mvReleasedMeshes);
+			mvPendingReleases.push_back(std::move(release));
+		}
+
+		while(!mvPendingReleases.empty() && mpGraphics->GetContext()->IsSubmissionDone(mvPendingReleases.front().mlSubmission))
+		{
+			for(cRayMeshNVRHI &mesh : mvPendingReleases.front().mvMeshes)
+			{
+				mesh.mpAccelStruct = nullptr;
+				if(mesh.mlPage >= 0) mvPages[mesh.mlPage].mBlocks.Free(mesh.mlOffset, mesh.mlSize);
+			}
+			mvPendingReleases.pop_front();
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
+	// PRIVATE METHODS
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::CollectObjects(cWorld3D *apWorld, cRenderSettings *apSettings)
+	{
+		mvSceneInstances.clear();
+		mvInstances.clear();
+		mvSectorBits.clear();
+		m_mapMaterials.clear();
+		mSectors.Update(apWorld);
+		const int lSectorWords = mSectors.GetWordNum();
+
+		cMeshEntityIterator meshIt = apWorld->GetMeshEntityIterator();
+		while(meshIt.HasNext())
+		{
+			cMeshEntity *pMesh = meshIt.Next();
+			const bool bForceShadow = pMesh->GetForceShadow();
+			const bool bMeshVisible = pMesh->IsVisible();
+			if(!bMeshVisible && !bForceShadow) continue;
+
+			for(int i=0; i<pMesh->GetSubMeshEntityNum(); ++i)
+			{
+				cSubMeshEntity *pSub = pMesh->GetSubMeshEntity(i);
+				iMaterial *pMaterial = pSub->GetMaterial();
+				if(!pSub->IsVisible() || pMaterial == NULL || pSub->GetVertexBuffer() == NULL) continue;
+
+				////////////////////////////////
+				// The same rules as in iLight3D::AddShadowCaster
+				const bool bTransparent = pMaterial->IsTransperant();
+				const bool bAlphaTest = pMaterial->HasAlpha();
+				unsigned int lMask = 0;
+				if(bMeshVisible && !bTransparent) lMask |= eRayMask_Visible;
+				if(bForceShadow || (pMesh->IsShadowCaster() && !bTransparent && !bAlphaTest))
+					lMask |= pMesh->IsStatic() ? eRayMask_StaticShadow : eRayMask_DynamicShadow;
+				if(lMask == 0) continue;
+
+				cVertexBufferNVRHI *pBuffer = static_cast<cVertexBufferNVRHI*>(pSub->GetVertexBuffer());
+				cRayGeometryNVRHI geometry;
+				if(!pBuffer->GetRayGeometry(geometry) || !UpdateMesh(pBuffer->GetRayMesh(), geometry)) continue;
+
+				////////////////////////////////
+				// Data for the shaders
+				cRayInstance instance = {};
+				auto pAddress = [](const cGeometrySlice &aSlice) -> uint64_t
+				{
+					return aSlice.IsValid() ? aSlice.mpBuffer->getGpuVirtualAddress() + aSlice.mlOffset : 0;
+				};
+				instance.mlPositions = pAddress(geometry.mPositions);
+				instance.mlNormals = pAddress(geometry.mNormals);
+				instance.mlTexCoords = pAddress(geometry.mTexCoords);
+				instance.mlTangents = pAddress(geometry.mTangents);
+				instance.mlIndices = pAddress(geometry.mIndices);
+
+				const cRayMaterial &material = GetMaterial(pMaterial);
+				instance.mlFlags = material.mlFlags;
+				if(!geometry.mNormals.IsValid()) instance.mlFlags = 0;
+				if(!geometry.mTangents.IsValid()) instance.mlFlags &= ~eRayInstanceFlag_NormalMap;
+				instance.mlDiffuseMap = material.mlDiffuseMap;
+				instance.mlNormalMap = material.mlNormalMap;
+				instance.mlSpecularMap = material.mlSpecularMap;
+
+				cColor ambient = apSettings->mAmbientColor;
+				if(pSub->GetCurrentSector()) ambient = ambient * pSub->GetCurrentSector()->GetAmbientColor();
+				instance.mvAmbient[0] = ambient.r;
+				instance.mvAmbient[1] = ambient.g;
+				instance.mvAmbient[2] = ambient.b;
+
+				instance.mlSectorWord = (uint32_t)mvSectorBits.size();
+				mvSectorBits.resize(mvSectorBits.size() + lSectorWords, 0);
+				mSectors.GetSectorBits(pSub, &mvSectorBits[instance.mlSectorWord]);
+
+				////////////////////////////////
+				// Place in the world
+				nvrhi::rt::InstanceDesc desc;
+				// The shape does not move if there is no matrix.
+				cMatrixf *pMatrix = pSub->GetModelMatrix(NULL);
+				if(pMatrix)
+				{
+					for(int row=0; row<3; ++row)
+						for(int col=0; col<4; ++col) desc.transform[row*4 + col] = pMatrix->m[row][col];
+				}
+				desc.instanceID = (unsigned)mvInstances.size();
+				desc.instanceMask = lMask;
+				desc.flags = bAlphaTest ? nvrhi::rt::InstanceFlags::ForceNonOpaque : nvrhi::rt::InstanceFlags::ForceOpaque;
+				// Front faces are counter clockwise. Rays look at the winding in the space of the
+				// object and the normal renderer at the one on the screen, where mirrored objects
+				// are the other way around.
+				if(pMatrix == NULL || GetDeterminant(*pMatrix) >= 0)
+					desc.flags = desc.flags | nvrhi::rt::InstanceFlags::TriangleFrontCounterclockwise;
+				desc.bottomLevelAS = pBuffer->GetRayMesh().mpAccelStruct;
+
+				mvInstances.push_back(instance);
+				mvSceneInstances.push_back(desc);
+			}
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	const cRayTracingNVRHI::cRayMaterial& cRayTracingNVRHI::GetMaterial(iMaterial *apMaterial)
+	{
+		auto it = m_mapMaterials.find(apMaterial);
+		if(it != m_mapMaterials.end()) return it->second;
+
+		cRayMaterial &material = m_mapMaterials[apMaterial];
+		material = cRayMaterial();
+		material.mlDiffuseMap = GetTextureNumber(apMaterial->GetTexture(eMaterialTexture_Diffuse));
+		if(!apMaterial->UsesLights()) return material;
+
+		material.mlFlags = eRayInstanceFlag_Lit;
+		if(apMaterial->VertexProgramUsesEye(eMaterialRenderType_Light, 0, NULL)) material.mlFlags |= eRayInstanceFlag_Specular;
+
+		// Materials can have textures that their type does not use.
+		const tTextureTypeList lstTypes = apMaterial->GetTextureTypes();
+		for(const cTextureType &type : lstTypes)
+		{
+			iTexture *pTexture = apMaterial->GetTexture(type.mType);
+			if(pTexture == NULL) continue;
+			if(type.mType == eMaterialTexture_NMap)
+			{
+				material.mlFlags |= eRayInstanceFlag_NormalMap;
+				material.mlNormalMap = GetTextureNumber(pTexture);
+			}
+			if(type.mType == eMaterialTexture_Specular)
+			{
+				material.mlFlags |= eRayInstanceFlag_SpecularMap;
+				material.mlSpecularMap = GetTextureNumber(pTexture);
+			}
+		}
+		return material;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::CollectLightData(cWorld3D *apWorld)
+	{
+		CollectLights(apWorld, mvLightDefinitions);
+
+		mvLights.clear();
+		for(const cLightDefinition &light : mvLightDefinitions)
+		{
+			cRayLight data = {};
+			for(int i=0; i<3; ++i)
+			{
+				data.mvPosition[i] = light.mvPosition.v[i];
+				data.mvDirection[i] = light.mvDirection.v[i];
+			}
+			data.mfRange = light.mfRange;
+			data.mvColor[0] = light.mColor.r;
+			data.mvColor[1] = light.mColor.g;
+			data.mvColor[2] = light.mColor.b;
+			data.mfSpecular = light.mfSpecular;
+			data.mfCosMaxAngle = light.mfCosMaxAngle;
+			data.mlFalloffMap = GetTextureNumber(light.mpFalloffMap);
+			if(light.mbCastShadows) data.mlFlags |= eRayLightFlag_Shadows;
+			if(light.mbOnlyInSector)
+			{
+				data.mlFlags |= eRayLightFlag_OnlyInSector;
+				data.mlSector = (uint32_t)mSectors.GetNumber(light.mpSector);
+			}
+			if(light.mType == eLight3DType_Spot)
+			{
+				data.mlFlags |= eRayLightFlag_Spot;
+				data.mlProjectionMap = GetTextureNumber(light.mpProjectionMap);
+				for(int row=0; row<4; ++row)
+					for(int col=0; col<4; ++col) data.mvWorldToProjection[col*4 + row] = light.m_mtxWorldToProjection.m[row][col];
+			}
+			mvLights.push_back(data);
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cRayTracingNVRHI::UpdateMesh(cRayMeshNVRHI &aMesh, const cRayGeometryNVRHI &aGeometry)
+	{
+		if(!aMesh.mbOutdated) return aMesh.mpAccelStruct != nullptr;
+
+		nvrhi::rt::GeometryTriangles triangles;
+		triangles.vertexBuffer = aGeometry.mPositions.mpBuffer;
+		triangles.vertexOffset = aGeometry.mPositions.mlOffset;
+		triangles.vertexFormat = nvrhi::Format::RGB32_FLOAT;
+		triangles.vertexStride = 4 * sizeof(float);
+		triangles.vertexCount = aGeometry.mlVertexNum;
+		triangles.indexBuffer = aGeometry.mIndices.mpBuffer;
+		triangles.indexOffset = aGeometry.mIndices.mlOffset;
+		triangles.indexFormat = nvrhi::Format::R32_UINT;
+		triangles.indexCount = aGeometry.mlIndexNum;
+		nvrhi::rt::GeometryDesc geometry;
+		geometry.setTriangles(triangles);
+		// Also for animated models, there are only a few of them and they are small.
+		const nvrhi::rt::AccelStructBuildFlags flags = nvrhi::rt::AccelStructBuildFlags::PreferFastTrace;
+
+		// The same memory is enough as long as the size stays the same.
+		if(aMesh.mpAccelStruct && (aMesh.mlVertexNum != aGeometry.mlVertexNum || aMesh.mlIndexNum != aGeometry.mlIndexNum))
+			ReleaseMesh(aMesh);
+		if(!aMesh.mpAccelStruct)
+		{
+			nvrhi::rt::AccelStructDesc desc;
+			desc.addBottomLevelGeometry(geometry);
+			desc.buildFlags = flags;
+			desc.isVirtual = true;
+			desc.debugName = "Ray mesh";
+			aMesh.mpAccelStruct = mpGraphics->GetDevice()->createAccelStruct(desc);
+			if(!aMesh.mpAccelStruct || !AllocMemory(aMesh))
+			{
+				Error("Out of memory for ray tracing\n");
+				aMesh = cRayMeshNVRHI();
+				// Do not try again before something changes.
+				aMesh.mbOutdated = false;
+				return false;
+			}
+			aMesh.mlVertexNum = aGeometry.mlVertexNum;
+			aMesh.mlIndexNum = aGeometry.mlIndexNum;
+		}
+
+		mpGraphics->GetCommandList()->buildBottomLevelAccelStruct(aMesh.mpAccelStruct, &geometry, 1, flags);
+		aMesh.mbOutdated = false;
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cRayTracingNVRHI::AllocMemory(cRayMeshNVRHI &aMesh)
+	{
+		nvrhi::IDevice *pDevice = mpGraphics->GetDevice();
+		const nvrhi::MemoryRequirements required = pDevice->getAccelStructMemoryRequirements(aMesh.mpAccelStruct);
+
+		for(int lAttempt=0; lAttempt<2; ++lAttempt)
+		{
+			for(size_t i=0; i<mvPages.size(); ++i)
+			{
+				if(!mvPages[i].mBlocks.Alloc(required.size, required.alignment, aMesh.mlOffset)) continue;
+				aMesh.mlPage = (int)i;
+				aMesh.mlSize = required.size;
+				return pDevice->bindAccelStructMemory(aMesh.mpAccelStruct, mvPages[i].mpHeap, aMesh.mlOffset);
+			}
+
+			nvrhi::HeapDesc desc;
+			desc.capacity = std::max(klPageSize, required.size);
+			desc.type = nvrhi::HeapType::DeviceLocal;
+			desc.debugName = "Ray meshes";
+			cMemoryPage page = { pDevice->createHeap(desc), cBlockListNVRHI(desc.capacity) };
+			if(!page.mpHeap) return false;
+			mvPages.push_back(page);
+		}
+		return false;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cRayTracingNVRHI::BuildScene()
+	{
+		if(!mpScene || mvSceneInstances.size() > mlSceneCapacity)
+		{
+			if(mpScene) mvReleasedResources.push_back(mpScene.Get());
+			mlSceneCapacity = std::max<size_t>(mvSceneInstances.size() * 3 / 2, 256);
+			nvrhi::rt::AccelStructDesc desc;
+			desc.setTopLevelMaxInstances(mlSceneCapacity);
+			desc.debugName = "Ray scene";
+			mpScene = mpGraphics->GetDevice()->createAccelStruct(desc);
+			mpBindings = nullptr;
+			if(!mpScene) return false;
+		}
+		mpGraphics->GetCommandList()->buildTopLevelAccelStruct(mpScene, mvSceneInstances.data(), mvSceneInstances.size());
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cRayTracingNVRHI::Upload(cDataBuffer &aBuffer, const void *apData, size_t alSize)
+	{
+		if(!aBuffer.mpBuffer || aBuffer.mpBuffer->getDesc().byteSize < alSize)
+		{
+			if(aBuffer.mpBuffer) mvReleasedResources.push_back(aBuffer.mpBuffer.Get());
+			nvrhi::BufferDesc desc;
+			desc.byteSize = std::max(alSize / aBuffer.mlStride * 3 / 2, (size_t)64) * aBuffer.mlStride;
+			desc.structStride = (uint32_t)aBuffer.mlStride;
+			desc.debugName = aBuffer.mpName;
+			desc.initialState = nvrhi::ResourceStates::ShaderResource;
+			desc.keepInitialState = true;
+			aBuffer.mpBuffer = mpGraphics->GetDevice()->createBuffer(desc);
+			mpBindings = nullptr;
+			if(!aBuffer.mpBuffer) return false;
+		}
+		if(alSize > 0) mpGraphics->GetCommandList()->writeBuffer(aBuffer.mpBuffer, apData, alSize);
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	uint32_t cRayTracingNVRHI::GetTextureNumber(iTexture *apTexture)
+	{
+		cTextureNVRHI *pTexture = static_cast<cTextureNVRHI*>(apTexture);
+		nvrhi::ITexture *pData = pTexture ? pTexture->GetCurrentTexture() : NULL;
+		nvrhi::ISampler *pSampler = pData ? pTexture->GetSampler() : mpGraphics->GetCachedSampler(nvrhi::SamplerDesc());
+		if(pData == NULL) pData = mpGraphics->GetBlackTexture();
+
+		size_t lSampler = std::find(mvSamplers.begin(), mvSamplers.end(), pSampler) - mvSamplers.begin();
+		if(lSampler == mvSamplers.size())
+		{
+			// There are only a few combinations of filter and wrap mode.
+			if(lSampler >= klRayTracingSamplers) lSampler = 0;
+			else
+			{
+				mvSamplers.push_back(pSampler);
+				mpBindings = nullptr;
+			}
+		}
+		return (uint32_t)mTextures.GetNumber(pData) | ((uint32_t)lSampler << 24);
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cRayTracingNVRHI::CreatePipeline(nvrhi::IFramebuffer *apFramebuffer)
+	{
+		if(mpPipeline) return true;
+
+		nvrhi::GraphicsPipelineDesc desc;
+		desc.primType = nvrhi::PrimitiveType::TriangleList;
+		desc.VS = mVertexStage.mpShader;
+		desc.PS = mFragmentStage.mpShader;
+		desc.bindingLayouts = { mpLayout, mTextures.GetLayout() };
+		desc.renderState.rasterState.cullMode = nvrhi::RasterCullMode::None;
+		desc.renderState.rasterState.multisampleEnable = mpGraphics->GetMultisampling() > 0;
+		desc.renderState.depthStencilState.depthTestEnable = false;
+		desc.renderState.depthStencilState.depthWriteEnable = false;
+		// Some materials use the alpha channel of the picture later.
+		desc.renderState.blendState.targets[0].colorWriteMask = nvrhi::ColorMask::Red | nvrhi::ColorMask::Green | nvrhi::ColorMask::Blue;
+		mpPipeline = mpGraphics->GetDevice()->createGraphicsPipeline(desc, apFramebuffer->getFramebufferInfo());
+		if(!mpPipeline) Error("Could not create the pipeline for ray tracing\n");
+		return mpPipeline != nullptr;
+	}
+
+	//-----------------------------------------------------------------------
+
+}

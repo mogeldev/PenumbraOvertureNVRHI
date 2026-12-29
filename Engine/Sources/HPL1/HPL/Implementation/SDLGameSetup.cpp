@@ -47,12 +47,12 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	static iLowLevelGraphicsWindowSDL* CreateLowLevelGraphics(eRenderBackend aBackend)
+	static iLowLevelGraphicsWindowSDL* CreateLowLevelGraphics(eRenderBackend aBackend, bool abRayTracing)
 	{
 		if(aBackend == eRenderBackend_Vulkan)
 		{
 #ifdef PENUMBRA_WITH_VULKAN
-			iLowLevelGraphicsWindowSDL *pGraphics = CreateGraphicsNVRHI();
+			iLowLevelGraphicsWindowSDL *pGraphics = CreateGraphicsNVRHI(abRayTracing);
 			if(pGraphics)
 			{
 				Log(" Render backend: Vulkan\n");
@@ -65,12 +65,13 @@ namespace hpl {
 		}
 
 		Log(" Render backend: OpenGL\n");
+		if(abRayTracing) Log(" No ray tracing, it needs the Vulkan backend\n");
 		return hplNew( cLowLevelGraphicsSDL,() );
 	}
 
 	//-----------------------------------------------------------------------
 
-	cSDLGameSetup::cSDLGameSetup(eRenderBackend aBackend)
+	cSDLGameSetup::cSDLGameSetup(eRenderBackend aBackend, bool abRayTracing)
 	{
 		if (!SDL_Init(SDL_INIT_VIDEO)) {
 			FatalError("Error Initializing Display: %s",SDL_GetError());
@@ -81,7 +82,7 @@ namespace hpl {
 		}
 
 		mpLowLevelSystem = hplNew( cLowLevelSystemSDL, () );
-		iLowLevelGraphicsWindowSDL *pGraphicsSDL = CreateLowLevelGraphics(aBackend);
+		iLowLevelGraphicsWindowSDL *pGraphicsSDL = CreateLowLevelGraphics(aBackend, abRayTracing);
 		mpLowLevelGraphics = pGraphicsSDL;
 		mpLowLevelInput = hplNew( cLowLevelInputSDL,(mpLowLevelGraphics) );
 		mpLowLevelResources = hplNew( cLowLevelResourcesSDL,(pGraphicsSDL) );

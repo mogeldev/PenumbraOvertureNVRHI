@@ -170,10 +170,10 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	iLowLevelGraphicsWindowSDL* CreateGraphicsNVRHI()
+	iLowLevelGraphicsWindowSDL* CreateGraphicsNVRHI(bool abRayTracing)
 	{
 		if(!cLowLevelGraphicsNVRHI::IsSupported()) return NULL;
-		return hplNew( cLowLevelGraphicsNVRHI, () );
+		return hplNew( cLowLevelGraphicsNVRHI, (abRayTracing) );
 	}
 
 	//-----------------------------------------------------------------------
@@ -184,7 +184,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cLowLevelGraphicsNVRHI::cLowLevelGraphicsNVRHI()
+	cLowLevelGraphicsNVRHI::cLowLevelGraphicsNVRHI(bool abRayTracing) : mContext(abRayTracing)
 	{
 		mlCommandListId = 1;
 		mlFrame = 1;
@@ -317,6 +317,16 @@ namespace hpl {
 		{
 			FatalError("Unable to create the resources for the Vulkan backend\n");
 			return false;
+		}
+
+		if(mContext.HasRayTracing())
+		{
+			mpRayTracing.reset(new cRayTracingNVRHI(this));
+			if(!mpRayTracing->Init())
+			{
+				Error("Unable to set up ray tracing, the game runs without it\n");
+				mpRayTracing.reset();
+			}
 		}
 
 		nvrhi::CommandListParameters params;
@@ -1025,6 +1035,7 @@ namespace hpl {
 		const uint64_t lSubmission = Submit();
 		if(pWindow) mContext.EndPresent(lSubmission);
 		mpGeometryHeap->EndFrame(lSubmission);
+		if(mpRayTracing) mpRayTracing->EndFrame(lSubmission);
 
 		++mlFrame;
 		if(mlFrame == 0) ++mlFrame;
@@ -1078,6 +1089,7 @@ namespace hpl {
 			}
 		}
 		for(cGpuProgramNVRHI *pProgram : m_setPrograms) pProgram->OnTextureDestroyed(apTexture);
+		if(mpRayTracing) mpRayTracing->OnTextureDestroyed();
 	}
 
 	//-----------------------------------------------------------------------

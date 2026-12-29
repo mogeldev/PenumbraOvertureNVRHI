@@ -29,6 +29,14 @@
 
 namespace hpl {
 
+	static const char* const gvRayTracingExtensions[] = {
+		VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,
+		VK_KHR_RAY_QUERY_EXTENSION_NAME,
+		// Not used, but the barriers of NVRHI include its shader stage.
+		VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME,
+		VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME
+	};
+
 	// VulkanDispatcher.cpp
 	void InitVulkanDispatcher(PFN_vkGetInstanceProcAddr apGetProc, VkInstance aInstance, VkDevice aDevice);
 
@@ -38,8 +46,10 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cVulkanContext::cVulkanContext()
+	cVulkanContext::cVulkanContext(bool abRayTracing)
 	{
+		mbRayTracingWanted = abRayTracing;
+		mbRayTracing = false;
 		const char *pValidation = getenv("PENUMBRA_VULKAN_VALIDATION");
 		mbValidation = pValidation && pValidation[0] != '\0' && pValidation[0] != '0';
 		mlErrorCount = 0;
@@ -80,7 +90,7 @@ namespace hpl {
 
 	bool cVulkanContext::IsSupported()
 	{
-		cVulkanContext context;
+		cVulkanContext context(false);
 		return context.CreateInstance() && context.PickPhysicalDevice(true);
 	}
 
@@ -514,6 +524,51 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	bool cVulkanContext::CheckRayTracing(std::string &asReason)
+	{
+		uint32_t lNum = 0;
+		vkEnumerateDeviceExtensionProperties(mPhysicalDevice, NULL, &lNum, NULL);
+		std::vector<VkExtensionProperties> vExtensions(lNum);
+		vkEnumerateDeviceExtensionProperties(mPhysicalDevice, NULL, &lNum, vExtensions.data());
+		for(const char *pWanted : gvRayTracingExtensions)
+		{
+			if(std::none_of(vExtensions.begin(), vExtensions.end(), [&](const VkExtensionProperties &aExtension)
+							{ return strcmp(aExtension.extensionName, pWanted) == 0; }))
+			{
+				asReason = std::string(pWanted) + " is missing";
+				return false;
+			}
+		}
+
+		VkPhysicalDeviceRayTracingPipelineFeaturesKHR pipeline = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR };
+		VkPhysicalDeviceRayQueryFeaturesKHR rayQuery = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+		rayQuery.pNext = &pipeline;
+		VkPhysicalDeviceAccelerationStructureFeaturesKHR accelStruct = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR };
+		accelStruct.pNext = &rayQuery;
+		VkPhysicalDeviceVulkan12Features features12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
+		features12.pNext = &accelStruct;
+		VkPhysicalDeviceFeatures2 features = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+		features.pNext = &features12;
+		vkGetPhysicalDeviceFeatures2(mPhysicalDevice, &features);
+		if(!pipeline.rayTracingPipeline || !rayQuery.rayQuery || !accelStruct.accelerationStructure || !features12.bufferDeviceAddress ||
+			!features12.runtimeDescriptorArray || !features12.descriptorBindingPartiallyBound ||
+			!features12.shaderSampledImageArrayNonUniformIndexing)
+		{
+			asReason = "a needed feature is missing";
+			return false;
+		}
+
+		const VkPhysicalDeviceLimits &limits = mProperties.limits;
+		if(limits.maxPerStageDescriptorSampledImages < klRayTracingTextures || limits.maxDescriptorSetSampledImages < klRayTracingTextures)
+		{
+			asReason = "it can not use enough textures at once";
+			return false;
+		}
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
 	bool cVulkanContext::CreateDevice()
 	{
 		Log("  Vulkan device: %s (Vulkan %d.%d.%d)\n", mProperties.deviceName,
@@ -539,6 +594,32 @@ namespace hpl {
 		features.features.occlusionQueryPrecise = VK_TRUE;
 
 		mvDeviceExtensions.assign(1, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+
+		// Only if wanted, so that everybody else gets the same device as before.
+		VkPhysicalDeviceRayTracingPipelineFeaturesKHR pipeline = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR };
+		VkPhysicalDeviceRayQueryFeaturesKHR rayQuery = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+		rayQuery.pNext = &pipeline;
+		VkPhysicalDeviceAccelerationStructureFeaturesKHR accelStruct = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR };
+		if(mbRayTracingWanted)
+		{
+			std::string sReason;
+			mbRayTracing = CheckRayTracing(sReason);
+			if(mbRayTracing)	Log("  Ray tracing: on\n");
+			else				Log("  Ray tracing: not possible, %s\n", sReason.c_str());
+		}
+		if(mbRayTracing)
+		{
+			for(const char *pExtension : gvRayTracingExtensions) mvDeviceExtensions.push_back(pExtension);
+			pipeline.rayTracingPipeline = VK_TRUE;
+			rayQuery.rayQuery = VK_TRUE;
+			accelStruct.accelerationStructure = VK_TRUE;
+			accelStruct.pNext = &rayQuery;
+			features13.pNext = &accelStruct;
+			features12.bufferDeviceAddress = VK_TRUE;
+			features12.runtimeDescriptorArray = VK_TRUE;
+			features12.descriptorBindingPartiallyBound = VK_TRUE;
+			features12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+		}
 
 		VkDeviceCreateInfo info = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
 		info.pNext = &features;
@@ -576,6 +657,7 @@ namespace hpl {
 		desc.numInstanceExtensions = mvInstanceExtensions.size();
 		desc.deviceExtensions = mvDeviceExtensions.data();
 		desc.numDeviceExtensions = mvDeviceExtensions.size();
+		desc.bufferDeviceAddressSupported = mbRayTracing;
 
 		mpVulkanDevice = nvrhi::vulkan::createDevice(desc);
 		if(!mpVulkanDevice)

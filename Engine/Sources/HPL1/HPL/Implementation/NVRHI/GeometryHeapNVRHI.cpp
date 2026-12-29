@@ -32,6 +32,56 @@ namespace hpl {
 	static uint64_t Align(uint64_t alX) { return (alX + klAlignment - 1) & ~(klAlignment - 1); }
 
 	//////////////////////////////////////////////////////////////////////////
+	// BLOCK LIST
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	bool cBlockListNVRHI::Alloc(uint64_t alSize, uint64_t alAlignment, uint64_t &alOffset)
+	{
+		for(auto it = m_mapFree.begin(); it != m_mapFree.end(); ++it)
+		{
+			const uint64_t lBlock = it->first, lBlockEnd = it->first + it->second;
+			const uint64_t lStart = (lBlock + alAlignment - 1) / alAlignment * alAlignment;
+			const uint64_t lEnd = lStart + alSize;
+			if(lEnd > lBlockEnd) continue;
+
+			m_mapFree.erase(it);
+			if(lStart > lBlock) m_mapFree[lBlock] = lStart - lBlock;
+			if(lEnd < lBlockEnd) m_mapFree[lEnd] = lBlockEnd - lEnd;
+			alOffset = lStart;
+			return true;
+		}
+		return false;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cBlockListNVRHI::Free(uint64_t alOffset, uint64_t alSize)
+	{
+		auto it = m_mapFree.insert(std::make_pair(alOffset, alSize)).first;
+
+		// Merge with the free neighbours
+		auto next = std::next(it);
+		if(next != m_mapFree.end() && it->first + it->second == next->first)
+		{
+			it->second += next->second;
+			m_mapFree.erase(next);
+		}
+		if(it != m_mapFree.begin())
+		{
+			auto prev = std::prev(it);
+			if(prev->first + prev->second == it->first)
+			{
+				prev->second += it->second;
+				m_mapFree.erase(it);
+			}
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
 	// CONSTRUCTORS
 	//////////////////////////////////////////////////////////////////////////
 
@@ -59,40 +109,27 @@ namespace hpl {
 		{
 			for(size_t i=0; i<mvPages.size(); ++i)
 			{
-				cPage &page = mvPages[i];
-				for(auto it = page.m_mapFree.begin(); it != page.m_mapFree.end(); ++it)
-				{
-					if(it->second < alSize) continue;
-
-					slice.mpBuffer = page.mpBuffer;
-					slice.mlOffset = it->first;
-					slice.mlSize = alSize;
-					slice.mlPage = (int)i;
-
-					uint64_t lLeft = it->second - alSize;
-					uint64_t lEnd = it->first + alSize;
-					page.m_mapFree.erase(it);
-					if(lLeft > 0) page.m_mapFree[lEnd] = lLeft;
-					return slice;
-				}
+				if(!mvPages[i].mBlocks.Alloc(alSize, klAlignment, slice.mlOffset)) continue;
+				slice.mpBuffer = mvPages[i].mpBuffer;
+				slice.mlSize = alSize;
+				slice.mlPage = (int)i;
+				return slice;
 			}
 
-			cPage page;
-			page.mlSize = std::max(klPageSize, alSize);
 			nvrhi::BufferDesc desc;
-			desc.byteSize = page.mlSize;
+			desc.byteSize = std::max(klPageSize, alSize);
 			desc.isVertexBuffer = true;
 			desc.isIndexBuffer = true;
+			desc.isAccelStructBuildInput = mpContext->HasRayTracing();
 			desc.debugName = "Geometry";
 			desc.initialState = nvrhi::ResourceStates::VertexBuffer | nvrhi::ResourceStates::IndexBuffer;
 			desc.keepInitialState = true;
-			page.mpBuffer = mpContext->GetDevice()->createBuffer(desc);
+			cPage page = { mpContext->GetDevice()->createBuffer(desc), cBlockListNVRHI(desc.byteSize) };
 			if(!page.mpBuffer)
 			{
 				Error("Out of memory for geometry, %d MB are in use\n", (int)(mvPages.size()*klPageSize >> 20));
 				return slice;
 			}
-			page.m_mapFree[0] = page.mlSize;
 			mvPages.push_back(page);
 		}
 		return slice;
@@ -133,6 +170,7 @@ namespace hpl {
 				desc.byteSize = chunk.mlSize;
 				desc.isVertexBuffer = true;
 				desc.isIndexBuffer = true;
+				desc.isAccelStructBuildInput = mpContext->HasRayTracing();
 				desc.cpuAccess = nvrhi::CpuAccessMode::Write;
 				desc.debugName = "Transient geometry";
 				desc.initialState = nvrhi::ResourceStates::VertexBuffer | nvrhi::ResourceStates::IndexBuffer;
@@ -157,6 +195,15 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cGeometryHeapNVRHI::PrepareForShaders(nvrhi::ICommandList *apCommandList)
+	{
+		// The transient buffers belong to the CPU and never change their state.
+		for(cPage &page : mvPages) apCommandList->setBufferState(page.mpBuffer, nvrhi::ResourceStates::ShaderResource);
+		apCommandList->commitBarriers();
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cGeometryHeapNVRHI::EndFrame(uint64_t alSubmission)
 	{
 		for(cChunk &chunk : mlstChunksInUse) chunk.mlSubmission = alSubmission;
@@ -167,41 +214,13 @@ namespace hpl {
 
 		while(!mvPendingFrees.empty() && mpContext->IsSubmissionDone(mvPendingFrees.front().mlSubmission))
 		{
-			ReleaseBlock(mvPendingFrees.front().mSlice);
+			const cGeometrySlice &slice = mvPendingFrees.front().mSlice;
+			mvPages[slice.mlPage].mBlocks.Free(slice.mlOffset, slice.mlSize);
 			mvPendingFrees.pop_front();
 		}
 	}
 
 	//-----------------------------------------------------------------------
-
-	//////////////////////////////////////////////////////////////////////////
-	// PRIVATE METHODS
-	//////////////////////////////////////////////////////////////////////////
-
-	//-----------------------------------------------------------------------
-
-	void cGeometryHeapNVRHI::ReleaseBlock(const cGeometrySlice &aSlice)
-	{
-		std::map<uint64_t, uint64_t> &mapFree = mvPages[aSlice.mlPage].m_mapFree;
-		auto it = mapFree.insert(std::make_pair(aSlice.mlOffset, aSlice.mlSize)).first;
-
-		// Merge with the free neighbours
-		auto next = std::next(it);
-		if(next != mapFree.end() && it->first + it->second == next->first)
-		{
-			it->second += next->second;
-			mapFree.erase(next);
-		}
-		if(it != mapFree.begin())
-		{
-			auto prev = std::prev(it);
-			if(prev->first + prev->second == it->first)
-			{
-				prev->second += it->second;
-				mapFree.erase(it);
-			}
-		}
-	}
 
 	//-----------------------------------------------------------------------
 
