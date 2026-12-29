@@ -40,7 +40,10 @@ namespace hpl {
 
 	private:
 		cLowLevelGraphicsNVRHI *mpGraphics;
+		// They take turns, so that the next one is always finished when it is reset.
+		static const uint32_t klQueryNum = 4;
 		VkQueryPool mPool;
+		uint32_t mlQuery;
 		// The command list with the query, 0 if there is no result to wait for
 		uint64_t mlCommandListId;
 		unsigned int mlLastSampleCount;

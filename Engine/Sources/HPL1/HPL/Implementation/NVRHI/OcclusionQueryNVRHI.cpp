@@ -33,12 +33,13 @@ namespace hpl {
 	{
 		mpGraphics = apGraphics;
 		mPool = VK_NULL_HANDLE;
+		mlQuery = 0;
 		mlCommandListId = 0;
 		mlLastSampleCount = 0;
 
 		VkQueryPoolCreateInfo info = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
 		info.queryType = VK_QUERY_TYPE_OCCLUSION;
-		info.queryCount = 1;
+		info.queryCount = klQueryNum;
 		cVulkanContext *pContext = mpGraphics->GetContext();
 		if(pContext->vkCreateQueryPool(pContext->GetVkDevice(), &info, NULL, &mPool) != VK_SUCCESS)
 		{
@@ -71,13 +72,21 @@ namespace hpl {
 
 	void cOcclusionQueryNVRHI::Begin()
 	{
-		if(mPool) mpGraphics->BeginQuery(mPool, 0);
+		if(mPool == VK_NULL_HANDLE) return;
+
+		FetchResults();
+		mlQuery = (mlQuery + 1) % klQueryNum;
+		// Not with a command: until the GPU gets there, the query still counts as done from
+		// the frame before. Reading it at that moment gave 0 now and then, and halos blinked.
+		cVulkanContext *pContext = mpGraphics->GetContext();
+		pContext->vkResetQueryPool(pContext->GetVkDevice(), mPool, mlQuery, 1);
+		mpGraphics->BeginQuery(mPool, mlQuery);
 	}
 
 	void cOcclusionQueryNVRHI::End()
 	{
 		if(mPool == VK_NULL_HANDLE) return;
-		mpGraphics->EndQuery(mPool, 0);
+		mpGraphics->EndQuery(mPool, mlQuery);
 		mlCommandListId = mpGraphics->GetCommandListId();
 	}
 
@@ -91,7 +100,7 @@ namespace hpl {
 		if(mlCommandListId == mpGraphics->GetCommandListId()) mpGraphics->Submit();
 		cVulkanContext *pContext = mpGraphics->GetContext();
 		uint32_t lSamples = 0;
-		VkResult result = pContext->vkGetQueryPoolResults(pContext->GetVkDevice(), mPool, 0, 1, sizeof(lSamples), &lSamples,
+		VkResult result = pContext->vkGetQueryPoolResults(pContext->GetVkDevice(), mPool, mlQuery, 1, sizeof(lSamples), &lSamples,
 															sizeof(lSamples), VK_QUERY_RESULT_WAIT_BIT);
 		if(result != VK_SUCCESS) Error("Could not read an occlusion query: %s\n", nvrhi::vulkan::resultToString(result));
 		mlLastSampleCount = lSamples;

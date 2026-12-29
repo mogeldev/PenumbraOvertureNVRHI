@@ -413,7 +413,7 @@ namespace hpl {
 		VkPhysicalDeviceFeatures2 features = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
 		features.pNext = &features12;
 		vkGetPhysicalDeviceFeatures2(aDevice, &features);
-		if(!features13.dynamicRendering || !features13.synchronization2 || !features12.timelineSemaphore ||
+		if(!features13.dynamicRendering || !features13.synchronization2 || !features12.timelineSemaphore || !features12.hostQueryReset ||
 			!features.features.shaderClipDistance || !features.features.samplerAnisotropy ||
 			!features.features.occlusionQueryPrecise)
 		{
@@ -589,6 +589,7 @@ namespace hpl {
 		VkPhysicalDeviceVulkan12Features features12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
 		features12.pNext = &features13;
 		features12.timelineSemaphore = VK_TRUE;
+		features12.hostQueryReset = VK_TRUE;
 		VkPhysicalDeviceFeatures2 features = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
 		features.pNext = &features12;
 		features.features.shaderClipDistance = VK_TRUE;

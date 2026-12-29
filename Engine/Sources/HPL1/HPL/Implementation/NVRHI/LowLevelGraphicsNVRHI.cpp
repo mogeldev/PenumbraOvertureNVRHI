@@ -1232,7 +1232,6 @@ namespace hpl {
 		// The query spans whole render passes, so it must begin outside of one.
 		mpCommandList->clearState();
 		VkCommandBuffer commandBuffer = mpCommandList->getNativeObject(nvrhi::ObjectTypes::VK_CommandBuffer);
-		mContext.vkCmdResetQueryPool(commandBuffer, aPool, alIndex, 1);
 		mContext.vkCmdBeginQuery(commandBuffer, aPool, alIndex, VK_QUERY_CONTROL_PRECISE_BIT);
 		mbQueryActive = true;
 	}
