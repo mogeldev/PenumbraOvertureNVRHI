@@ -34,7 +34,7 @@ This is a fork of [atsb/NakedPenumbra](https://github.com/atsb/NakedPenumbra) th
 |---|---|
 | **OpenGL 2.1** | Default |
 | **Vulkan 1.3** ([NVRHI](https://github.com/NVIDIA-RTX/NVRHI)) | New and optional. Covers menus, materials, lights, shadows, fog, water and post effects |
-| **Ray tracing** | Optional. Light with soft shadows and indirect light on solid objects |
+| **Ray tracing** | Optional. Soft shadows, indirect light and a modern look with exposure on solid objects |
 
 Both run in the real game on Windows with a GeForce RTX 2080 Ti. At the start of the levels tested so far, Vulkan looks the same as OpenGL. With ray tracing and without its effects, only highlights on large surfaces look different, see [docs/RayTracing.md](docs/RayTracing.md#test). Videos and a longer playthrough are still untested, and so is Linux on a real GPU.
 
@@ -113,7 +113,8 @@ A second render backend based on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI) is
 Needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, for example a GeForce RTX. Without one, the game uses the normal lighting.
 
 - **Turn it on:** set `RayTracing="true"` next to `RenderBackend="Vulkan"` in `settings.cfg`, or set the environment variable `PENUMBRA_RAYTRACING=1`. The log says `Ray tracing: on` or why it is not possible.
-- **Effects:** soft shadows and indirect light are on by default. `SoftShadows="false"` and `IndirectLight="false"` in the same section turn them off, then the picture is meant to look the same as without rays.
+- **Effects:** soft shadows and indirect light are on by default. `SoftShadows="false"` and `IndirectLight="false"` in the same section turn them off.
+- **Modern light:** a look of its own with brighter lamps, darker corners and an exposure that follows the brightness. It is on by default, `ModernLight="false"` brings back the light of the original game.
 - **Light sources:** [docs/RayTracing.md](docs/RayTracing.md) defines what a light in the game is, with the formula and all rules. `PENUMBRA_LIGHT_TRACE=1` writes all lights of a level to the log, with every backend.
 
 ---

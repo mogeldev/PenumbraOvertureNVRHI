@@ -73,7 +73,10 @@ void main()
 
 	////////////////////////////////
 	// Light
-	vec3 color = diffuse * i.ambient.rgb;
+	const bool modern = look.x != 0.0;
+	// The modern light has the ambient light in the indirect light.
+	vec3 color = modern ? vec3(0.0) : diffuse * i.ambient.rgb;
+	if(modern) diffuse = ToLinear(diffuse);
 	if(effects.y != 0) color += diffuse * ReadIndirectLight(gl_FragCoord.xy / view.zw, position, smoothNormal);
 
 	vec3 shadowStart = position + faceNormal * 0.002;
@@ -88,13 +91,16 @@ void main()
 
 		vec3 toLight = normalize(s.toLight);
 		float highlight = pow(clamp(dot(normalize(toLight + toEye), normal), 0.0, 1.0), 16.0);
-		vec3 result = diffuse * s.diffuse * dot(toLight, normal) + specularColor * s.specular * highlight;
+		vec3 result;
+		if(modern) result = (diffuse * ToLinear(s.diffuse) + ToLinear(specularColor * s.specular) * (highlight * 0.5)) *
+							(max(dot(toLight, normal), 0.0) * LAMP_STRENGTH);
+		else result = diffuse * s.diffuse * dot(toLight, normal) + specularColor * s.specular * highlight;
 		if(all(lessThanEqual(result, vec3(0.0)))) continue;
 		float visibility = LightVisibility(light, shadowStart, noise);
 		if(visibility == 0.0) continue;
 
 		// The normal renderer adds the lights in the picture, which has values from 0 to 1.
-		color += clamp(result, 0.0, 1.0) * visibility;
+		color += (modern ? result : clamp(result, 0.0, 1.0)) * visibility;
 	}
 	outColor = vec4(color, 1.0);
 }

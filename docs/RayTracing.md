@@ -1,6 +1,6 @@
 # Ray Tracing
 
-The Vulkan backend can light the solid objects with rays. On top of that there are two effects, soft shadows and indirect light. Without the effects the picture is meant to be the same as without rays, so that every difference is a mistake that can be found.
+The Vulkan backend can light the solid objects with rays. On top of that there are two effects, soft shadows and indirect light, and a modern look for the light. Without them the picture is meant to be the same as without rays, so that every difference is a mistake that can be found.
 
 ## Try it
 
@@ -12,6 +12,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, for example a GeF
 | Ray tracing | `RayTracing="true"` | `PENUMBRA_RAYTRACING=1` |
 | Soft shadows, on by default | `SoftShadows="false"` turns them off | |
 | Indirect light, on by default | `IndirectLight="false"` turns it off | |
+| Modern light, on by default | `ModernLight="false"` turns it off | |
 | Write all lights to `hpl.log` | | `PENUMBRA_LIGHT_TRACE=1` |
 
 The log says `Ray tracing: on` or the reason why it is not possible. The list of lights works with every backend. It is written when a level starts and when lights are added or removed.
@@ -65,7 +66,7 @@ A light only has shadows if `mbCastShadows` is set. Objects cast them under the 
 
 ## Effects
 
-`iRayTracing::SetSoftShadows` and `SetIndirectLight` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
+`iRayTracing::SetSoftShadows`, `SetIndirectLight` and `SetModernLight` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
 
 **Soft shadows:** `LightVisibility` sends 4 rays to the edge of the lamp and 12 more if they do not agree. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
 
@@ -74,6 +75,15 @@ A light only has shadows if `mbCastShadows` is set. Objects cast them under the 
 1. `RayIndirectTrace.frag` sends 4 rays per pixel into the room, in a picture with half the size. Where they hit, it adds up all lights with hard shadows. The result is mixed with the last pictures, up to 20, as long as the same surface was visible there.
 2. `RayIndirectFilter.frag` takes out the rest of the noise in 3 passes without mixing different surfaces.
 3. `RayLitObjects.frag` multiplies the light with the color of the surface. The ambient light of the level stays as it is.
+
+## Modern light
+
+This look is not meant to be the one of the original game. It only changes solid objects, everything else is drawn on top like before.
+
+- **No limit:** The colors of the game become linear values, and a lamp is `LAMP_STRENGTH` times as bright as its color. The light goes into a picture of its own with 16 bit floats. Highlights depend on the angle of the light too.
+- **No flat ambient light:** The ambient light of the level only arrives along rays that have up to 4 meters of room, so corners get dark. The indirect light bounces several times, as far as the surfaces were in the last picture. This is always on with the modern light.
+- **Exposure:** `RayExposure.frag` measures the picture and changes the exposure over about a second. It only follows a part of the way, so dark rooms stay dark.
+- **Back to the screen:** `RayToneMapping.frag` lets bright colors fade to white and writes display values into the picture of the normal renderer.
 
 ## How it works
 
@@ -101,7 +111,7 @@ PenumbraRenderTest lights raytracing core rays
 PenumbraRenderTest compare vk rays
 ```
 
-`effects` instead of `raytracing` turns on both effects. There is nothing to compare these pictures with, they are for looking at.
+`effects` instead of `raytracing` turns on both effects, `modern` also the modern light. There is nothing to compare these pictures with, they are for looking at.
 
 `world raytracing` draws the bigger scene. There the highlights on the floor are different: the normal shaders calculate their direction per vertex, and the floor has only four of them. The rays do it per pixel. With shader quality `Low` and `Medium` the rays still use the full quality.
 
@@ -112,4 +122,5 @@ PenumbraRenderTest compare vk rays
 - Every pixel checks all lights. That is fine for a base, but levels with many lights will need a selection.
 - Mirrors do not reflect anything yet.
 - Indirect light needs up to 20 pictures to follow a change. Surfaces with an illumination map, the sky and transparent objects do not give any.
+- Fog, transparent objects, halos and illumination maps do not follow the exposure of the modern light.
 - Soft shadows have a fine, fixed pattern in wide half shadows.

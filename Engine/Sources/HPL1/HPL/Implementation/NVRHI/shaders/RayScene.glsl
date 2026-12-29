@@ -58,6 +58,8 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	uvec4 effects;
 	// width and height of the picture with the indirect light, distance of the pixels for the filter
 	uvec4 indirectSize;
+	// 1 for the modern light, part of the new exposure in the next one
+	vec4 look;
 };
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;

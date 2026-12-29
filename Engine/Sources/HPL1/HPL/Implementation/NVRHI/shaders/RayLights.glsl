@@ -30,6 +30,15 @@ const uint LIGHT_ONLY_IN_SECTOR = 4;
 
 layout(std430, set = 0, binding = 2) readonly buffer Lights { Light lights[]; };
 
+// The modern light has linear values without a limit. The colors of the game are
+// display values, this is how much brighter than them a lamp is.
+const float LAMP_STRENGTH = 5.0;
+
+vec3 ToLinear(vec3 color)
+{
+	return pow(max(color, vec3(0.0)), vec3(2.2));
+}
+
 /** What arrives at a point if nothing is in the way */
 struct LightSample
 {

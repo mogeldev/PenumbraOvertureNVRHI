@@ -28,7 +28,7 @@ namespace hpl {
 	class iRayTracing
 	{
 	public:
-		iRayTracing() : mbSoftShadows(false), mbIndirectLight(false) {}
+		iRayTracing() : mbSoftShadows(false), mbIndirectLight(false), mbModernLight(false) {}
 		virtual ~iRayTracing(){}
 
 		// The effects are off by default, then the picture is the same as without rays.
@@ -42,6 +42,14 @@ namespace hpl {
 		bool GetIndirectLight() const { return mbIndirectLight;}
 
 		/**
+		 * A look of its own instead of the one of the game: light without a limit, an
+		 * exposure that follows the brightness, and no flat ambient light. It always
+		 * has indirect light.
+		 */
+		void SetModernLight(bool abX){ mbModernLight = abX;}
+		bool GetModernLight() const { return mbModernLight;}
+
+		/**
 		 * Draws the solid objects with ambient light, lights and shadows over the
 		 * current picture. Materials that do not use lights are left as they are.
 		 * The depth buffer does not change.
@@ -53,6 +61,7 @@ namespace hpl {
 	private:
 		bool mbSoftShadows;
 		bool mbIndirectLight;
+		bool mbModernLight;
 	};
 
 };

@@ -93,6 +93,38 @@ namespace hpl {
 
 	//---------------------------------------------------
 
+	/** What all passes that trace rays or read their pictures have in common */
+	struct cRayPassContextNVRHI
+	{
+		nvrhi::IDevice *mpDevice;
+		nvrhi::ICommandList *mpCommandList;
+		nvrhi::IShader *mpVertexShader;
+		nvrhi::IBindingLayout *mpSceneLayout;
+		nvrhi::IBindingLayout *mpTextureLayout;
+		nvrhi::IBindingLayout *mpPictureLayout;
+		nvrhi::IBindingSet *mpScene;
+		nvrhi::IDescriptorTable *mpTextures;
+	};
+
+	/** A fragment shader for all pixels of a picture */
+	class cRayPassNVRHI
+	{
+	public:
+		bool Create(nvrhi::IDevice *apDevice, const char *apShader);
+		/**
+		 * \param apPictures The two pictures that the shader reads
+		 * \param abKeepAlpha Some materials use the alpha channel of the real picture later.
+		 */
+		bool Draw(const cRayPassContextNVRHI &aContext, nvrhi::IFramebuffer *apTarget, nvrhi::IBindingSet *apPictures,
+					bool abKeepAlpha=false);
+
+	private:
+		cShaderStageNVRHI mStage;
+		nvrhi::GraphicsPipelineHandle mpPipeline;
+	};
+
+	//---------------------------------------------------
+
 	/**
 	 * The pictures with the indirect light. They have half the size of the real
 	 * one. Two sets take turns, because every picture continues the last one.
@@ -100,47 +132,34 @@ namespace hpl {
 	class cIndirectLightNVRHI
 	{
 	public:
-		explicit cIndirectLightNVRHI(cLowLevelGraphicsNVRHI *apGraphics);
+		cIndirectLightNVRHI();
 
-		bool Init(nvrhi::IBindingLayout *apSceneLayout, nvrhi::IBindingLayout *apTextureLayout, nvrhi::IShader *apVertexShader);
+		bool Init(nvrhi::IDevice *apDevice);
 
 		/** Has to be called before the constants are written. \return false if there are no pictures */
-		bool BeginFrame();
+		bool BeginFrame(const cRayPassContextNVRHI &aContext, const cVector2f &avScreenSize, unsigned int alFrame);
 		/** Is there a last picture that the next one can continue? */
 		bool HasLast() const { return mbHasLast; }
 		int GetWidth() const { return mlWidth; }
 		int GetHeight() const { return mlHeight; }
 
 		static const int klFilterPasses = 3;
-		void Trace(nvrhi::IBindingSet *apScene, nvrhi::IDescriptorTable *apTextures);
-		void Filter(int alPass, nvrhi::IBindingSet *apScene, nvrhi::IDescriptorTable *apTextures);
+		void Trace(const cRayPassContextNVRHI &aContext);
+		void Filter(const cRayPassContextNVRHI &aContext, int alPass);
 
-		nvrhi::IBindingLayout* GetLayout(){ return mpLayout; }
-		/** What the shaders need to read the finished light, also if there is none. */
-		nvrhi::IBindingSet* GetResult(bool abActive){ return abActive ? mvInputs[mlCurrent][1] : mpNoInput; }
+		/** What the shaders need to read the finished light */
+		nvrhi::IBindingSet* GetResult(){ return mvInputs[mlCurrent][1]; }
 
 	private:
-		bool CreatePictures();
-		nvrhi::BindingSetHandle CreateInput(nvrhi::ITexture *apLight, nvrhi::ITexture *apSurface);
-		void Draw(nvrhi::GraphicsPipelineHandle &apPipeline, nvrhi::IShader *apShader, nvrhi::IFramebuffer *apTarget,
-					nvrhi::IBindingSet *apInput, nvrhi::IBindingSet *apScene, nvrhi::IDescriptorTable *apTextures);
+		bool CreatePictures(const cRayPassContextNVRHI &aContext);
 
-		cLowLevelGraphicsNVRHI *mpGraphics;
-		nvrhi::IBindingLayout *mpSceneLayout;
-		nvrhi::IBindingLayout *mpTextureLayout;
-		nvrhi::IShader *mpVertexShader;
-
-		cShaderStageNVRHI mTraceStage;
-		cShaderStageNVRHI mFilterStage;
-		nvrhi::BindingLayoutHandle mpLayout;
-		nvrhi::GraphicsPipelineHandle mpTracePipeline;
-		nvrhi::GraphicsPipelineHandle mpFilterPipeline;
+		cRayPassNVRHI mTracePass;
+		cRayPassNVRHI mFilterPass;
 
 		nvrhi::FramebufferHandle mvTraced[2];
 		nvrhi::FramebufferHandle mvFiltered[2];
 		// The surfaces of set i with 0: its traced light, 1 and 2: the filtered light
 		nvrhi::BindingSetHandle mvInputs[2][3];
-		nvrhi::BindingSetHandle mpNoInput;
 
 		int mlWidth, mlHeight;
 		int mlCurrent;
@@ -150,10 +169,47 @@ namespace hpl {
 
 	//---------------------------------------------------
 
+	/** The picture without a limit for the modern light, and its exposure */
+	class cModernLightNVRHI
+	{
+	public:
+		cModernLightNVRHI();
+
+		bool Init(nvrhi::IDevice *apDevice);
+
+		/** \return false if there is no picture */
+		bool BeginFrame(const cRayPassContextNVRHI &aContext, const cVector2f &avScreenSize, unsigned int alFrame);
+		/** Part of the new exposure in the next one, 1 if there is no last one */
+		float GetAdaptation() const { return mfAdaptation; }
+
+		nvrhi::IFramebuffer* GetTarget(){ return mpLight; }
+		/** Finds the exposure and draws the light into the real picture. */
+		bool Finish(const cRayPassContextNVRHI &aContext, nvrhi::IFramebuffer *apFramebuffer);
+
+	private:
+		bool CreatePictures(const cRayPassContextNVRHI &aContext);
+
+		cRayPassNVRHI mExposurePass;
+		cRayPassNVRHI mToneMappingPass;
+
+		nvrhi::FramebufferHandle mpLight;
+		nvrhi::FramebufferHandle mvExposure[2];
+		// The light with exposure i
+		nvrhi::BindingSetHandle mvInputs[2];
+
+		int mlWidth, mlHeight;
+		int mlCurrent;
+		unsigned int mlLastFrame;
+		unsigned long mlLastTime;
+		float mfAdaptation;
+	};
+
+	//---------------------------------------------------
+
 	/**
 	 * Ray tracing on top of the normal renderer. In every frame it collects all
 	 * objects and lights of the world, also the ones the camera does not see.
-	 * The shaders are in RayScene.glsl, RayLights.glsl, RayIndirect*.* and RayLitObjects.frag.
+	 * The shaders are in RayScene.glsl, RayLights.glsl and the other files with Ray in their name.
 	 */
 	class cRayTracingNVRHI : public iRayTracing
 	{
@@ -256,6 +312,7 @@ namespace hpl {
 			cRayCamera mLastCamera;
 			uint32_t mvEffects[4];
 			uint32_t mvIndirectSize[4];
+			float mvLook[4];
 		};
 
 		/** Grows with the data */
@@ -287,18 +344,21 @@ namespace hpl {
 		bool BuildScene();
 		bool Upload(cDataBuffer &aBuffer, const void *apData, size_t alSize);
 		uint32_t GetTextureNumber(iTexture *apTexture);
-		bool CreatePipeline(nvrhi::IFramebuffer *apFramebuffer);
 
 		cLowLevelGraphicsNVRHI *mpGraphics;
 
 		cShaderStageNVRHI mVertexStage;
-		cShaderStageNVRHI mFragmentStage;
+		// One for every kind of target
+		cRayPassNVRHI mLitPass;
+		cRayPassNVRHI mModernLitPass;
 		nvrhi::BindingLayoutHandle mpLayout;
-		nvrhi::GraphicsPipelineHandle mpPipeline;
+		nvrhi::BindingLayoutHandle mpPictureLayout;
 		nvrhi::BindingSetHandle mpBindings;
+		nvrhi::BindingSetHandle mpNoPictures;
 		nvrhi::BufferHandle mpConstants;
 
 		cIndirectLightNVRHI mIndirectLight;
+		cModernLightNVRHI mModernLight;
 		cRayCamera mLastCamera;
 
 		cTextureArrayNVRHI mTextures;

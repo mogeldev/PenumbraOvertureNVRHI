@@ -15,6 +15,8 @@ layout(location = 1) out vec4 outSurface;
 const int RAYS = 4;
 // Slow enough against noise and fast enough for a moving flashlight
 const float MAX_PICTURES = 20.0;
+// In meters
+const float AMBIENT_DISTANCE = 4.0;
 
 uint seed;
 float Random()
@@ -24,12 +26,41 @@ float Random()
 	return float((x >> 22u) ^ x) / 4294967296.0;
 }
 
-/** The light that a surface in this direction sends back */
-vec3 BouncedLight(vec3 origin, vec3 direction)
+/** The light of the last pictures at a point. \return the number of pictures, 0 if the point was not visible */
+float LastLight(vec3 position, vec3 normal, out vec3 light)
+{
+	light = vec3(0.0);
+	vec3 way = position - lastCamera.position.xyz;
+	float depth = -dot(way, lastCamera.back.xyz);
+	if(effects.w == 0 || depth <= 0.0) return 0.0;
+
+	vec2 last = vec2(dot(way, lastCamera.right.xyz), dot(way, lastCamera.up.xyz)) / depth;
+	last = ((last * lastCamera.projection.xy - lastCamera.projection.zw) * 0.5 + 0.5) * vec2(indirectSize.xy) - 0.5;
+	ivec2 base = ivec2(floor(last));
+	vec2 f = last - vec2(base);
+	vec4 sum = vec4(0.0);
+	float weight = 0.0;
+	for(int k = 0; k < 4; ++k)
+	{
+		ivec2 o = ivec2(k & 1, k >> 1);
+		vec2 b = mix(1.0 - f, f, vec2(o));
+		if(SurfaceWeight(lastCamera, base + o, position, normal) < 0.3) continue;
+		sum += texelFetch(indirectLight, base + o, 0) * (b.x * b.y);
+		weight += b.x * b.y;
+	}
+	if(weight <= 0.01) return 0.0;
+	light = sum.rgb / weight;
+	return sum.a / weight;
+}
+
+/** The light that a surface in this direction sends back. \param dist The way to it, 0 behind a wall */
+vec3 BouncedLight(vec3 origin, vec3 direction, out float dist)
 {
 	Hit hit;
-	// Seeing a back face means that the ray is behind a wall.
-	if(!TraceObject(gl_RayFlagsNoneEXT, origin, direction, 0.0, view.y, hit) || !hit.front) return vec3(0.0);
+	dist = view.y;
+	if(!TraceObject(gl_RayFlagsNoneEXT, origin, direction, 0.0, view.y, hit)) return vec3(0.0);
+	dist = hit.front ? hit.dist : 0.0;
+	if(!hit.front) return vec3(0.0);
 	Instance i = instances[hit.instance];
 	if((i.flags & INSTANCE_LIT) == 0) return vec3(0.0);
 
@@ -49,13 +80,18 @@ vec3 BouncedLight(vec3 origin, vec3 direction)
 		float angle = dot(normalize(s.toLight), normal);
 		if(angle <= 0.0) continue;
 		if((lights[l].flags & LIGHT_SHADOWS) != 0 && TraceShadow(position, lights[l].position)) continue;
-		light += clamp(s.diffuse * angle, 0.0, 1.0);
+		light += look.x != 0.0 ? ToLinear(s.diffuse) * (angle * LAMP_STRENGTH) : clamp(s.diffuse * angle, 0.0, 1.0);
 	}
+	// Light that has bounced more often, as far as it is in the picture
+	vec3 last;
+	if(look.x != 0.0 && LastLight(position, normal, last) > 0.0) light += last;
 	if(light == vec3(0.0)) return light;
 
 	// The details of the texture would only be noise.
 	float level = max(float(textureQueryLevels(TEXTURE(i.diffuseMap))) - 5.0, 0.0);
-	return light * textureLod(TEXTURE(i.diffuseMap), LoadTexCoord(i, tri, hit.barycentrics), level).rgb;
+	vec3 diffuse = textureLod(TEXTURE(i.diffuseMap), LoadTexCoord(i, tri, hit.barycentrics), level).rgb;
+	// Single very bright rays would stay visible as spots.
+	return look.x != 0.0 ? min(light * ToLinear(diffuse), vec3(2.0)) : light * diffuse;
 }
 
 void main()
@@ -97,38 +133,18 @@ void main()
 		// The smooth normal can point rays into the surface.
 		float side = dot(direction, faceNormal);
 		if(side < 0.0) direction -= faceNormal * (2.0 * side);
-		light += BouncedLight(start, direction);
+		float dist;
+		light += BouncedLight(start, direction, dist);
+		// The ambient light of the level only comes from where there is room for it.
+		if(look.x != 0.0) light += ToLinear(i.ambient.rgb) * smoothstep(0.0, AMBIENT_DISTANCE, dist);
 	}
 	light /= float(RAYS);
 
 	////////////////////////////////
 	// Light of the pictures before, at the place where the surface was
-	float pictures = 0.0;
-	vec3 way = position - lastCamera.position.xyz;
-	float depth = -dot(way, lastCamera.back.xyz);
-	if(effects.w != 0 && depth > 0.0)
-	{
-		vec2 last = vec2(dot(way, lastCamera.right.xyz), dot(way, lastCamera.up.xyz)) / depth;
-		last = ((last * lastCamera.projection.xy - lastCamera.projection.zw) * 0.5 + 0.5) * vec2(indirectSize.xy) - 0.5;
-		ivec2 base = ivec2(floor(last));
-		vec2 f = last - vec2(base);
-		vec4 sum = vec4(0.0);
-		float weight = 0.0;
-		for(int k = 0; k < 4; ++k)
-		{
-			ivec2 o = ivec2(k & 1, k >> 1);
-			vec2 b = mix(1.0 - f, f, vec2(o));
-			if(SurfaceWeight(lastCamera, base + o, position, normal) < 0.3) continue;
-			sum += texelFetch(indirectLight, base + o, 0) * (b.x * b.y);
-			weight += b.x * b.y;
-		}
-		if(weight > 0.01)
-		{
-			sum /= weight;
-			pictures = min(sum.a, MAX_PICTURES - 1.0);
-			light = mix(sum.rgb, light, 1.0 / (pictures + 1.0));
-		}
-	}
+	vec3 last;
+	float pictures = min(LastLight(position, normal, last), MAX_PICTURES - 1.0);
+	if(pictures > 0.0) light = mix(last, light, 1.0 / (pictures + 1.0));
 	// One broken value would stay forever.
 	if(any(isnan(light)) || any(isinf(light))) light = vec3(0.0);
 
