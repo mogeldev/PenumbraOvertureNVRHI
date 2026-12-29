@@ -351,15 +351,9 @@ static void ShutdownDisplayGammaPass()
 
 		mlMultisampling = alMultisampling;
 
-		// Request OpenGL ES 3.0 on Android; desktop compatibility OpenGL 2.1 elsewhere.
-#if defined(__ANDROID__) || defined(HPL_USE_GLES)
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-#else
+		// Request a desktop compatibility OpenGL 2.1 context.
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
-#endif
 		//Set some GL Attributes
 		SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
 
@@ -393,21 +387,6 @@ static void ShutdownDisplayGammaPass()
 		// then enter fullscreen. Otherwise a 1920x1080 request can render into a
 		// smaller stored viewport on a 4K desktop, which also constrains the
 		// engine's virtual mouse to a small part of the screen.
-#if defined(__ANDROID__)
-		SDL_WindowFlags windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_RESIZABLE;
-		Log(" Android GLES3 window creation (requested %d x %d - %d bpp)\n", alWidth, alHeight, alBpp);
-		mpWindow = SDL_CreateWindow(asWindowCaption.c_str(), alWidth, alHeight, windowFlags);
-		if (mpWindow == NULL)
-		{
-			FatalError("Unable to initialize Android display: %s\n", SDL_GetError());
-			return false;
-		}
-		mlSelectedWidth = alWidth;
-		mlSelectedHeight = alHeight;
-		mlWindowedWidth = alWidth;
-		mlWindowedHeight = alHeight;
-		mbFullscreenActive = true;
-#else
 		SDL_WindowFlags windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
 
 		Log(" Setting video mode: %d x %d - %d bpp\n", alWidth, alHeight, alBpp);
@@ -551,7 +530,6 @@ static void ShutdownDisplayGammaPass()
 				mlWindowedHeight = finalWindowedH;
 			}
 		}
-#endif
 
 		// Store the effective drawable size, not merely the requested mode.
 		// This also keeps rendering and mouse scaling correct if the display
@@ -2243,11 +2221,6 @@ static void ShutdownDisplayGammaPass()
 		//												avSize.y,avPos.y);
 
 		SetTexture(0, apTex);
-#if defined(__ANDROID__) || defined(HPL_USE_GLES)
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GetGLTextureTargetEnum(apTex->GetTarget()),
-			static_cast<cSDLTexture*>(apTex)->GetTextureHandle());
-#endif
 		glCopyTexSubImage2D(GetGLTextureTargetEnum(apTex->GetTarget()),0,
 							avTexOffset.x, lTexY,
 							avPos.x, lScreenY, avSize.x, avSize.y);

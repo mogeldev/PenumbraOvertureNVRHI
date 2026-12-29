@@ -32,18 +32,9 @@ jobs:
             (cd artifacts/PenumbraOverture-windows-x64 && zip -r ../../release-assets/PenumbraOverture-windows-x64.zip .)
           fi
 
-          if [ -d artifacts/PenumbraOverture-macos ]; then
-            (cd artifacts/PenumbraOverture-macos && zip -ry ../../release-assets/PenumbraOverture-macos-arm64.zip .)
-          fi
-
           if [ -f artifacts/PenumbraOverture-linux-x64/PenumbraOverture-x86_64.AppImage ]; then
             cp artifacts/PenumbraOverture-linux-x64/PenumbraOverture-x86_64.AppImage \
                release-assets/PenumbraOverture-linux-x86_64.AppImage
-          fi
-
-          if [ -f artifacts/PenumbraOverture-android/PenumbraOverture-android-universal.apk ]; then
-            cp artifacts/PenumbraOverture-android/PenumbraOverture-android-universal.apk \
-               release-assets/PenumbraOverture-android-universal.apk
           fi
 
           (cd release-assets && sha256sum * > SHA256SUMS.txt)

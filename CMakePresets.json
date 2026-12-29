@@ -37,22 +37,6 @@
         "lhs": "${hostSystemName}",
         "rhs": "Linux"
       }
-    },
-    {
-      "name": "macos",
-      "displayName": "macOS (Release + vcpkg)",
-      "description": "Configure the game on macOS with vcpkg manifest dependencies.",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/macos",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "VCPKG_MANIFEST_MODE": "ON"
-      },
-      "condition": {
-        "type": "equals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Darwin"
-      }
     }
   ],
   "buildPresets": [
@@ -69,10 +53,6 @@
     {
       "name": "linux-x64-release",
       "configurePreset": "linux-x64"
-    },
-    {
-      "name": "macos-release",
-      "configurePreset": "macos"
     }
   ]
 }

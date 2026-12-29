@@ -271,7 +271,7 @@ bool cInit::Init(tString asCommandLine)
 	// CREATE NEEDED DIRS /////////////////////
 	gsUserSettingsPath = sPersonalDir + PERSONAL_RELATIVEROOT PERSONAL_RELATIVEGAME _W("settings.cfg");
 	#ifndef WIN32
-	// For Mac OS X and Linux move the OLD Episode 1 folder to Penumbra/Overture and symlink to the old path
+	// On Linux move the OLD Episode 1 folder to Penumbra/Overture and symlink to the old path
 	if (FolderExists(sPersonalDir + PERSONAL_RELATIVEROOT _W("Penumbra Overture/Episode1"))
 			&& !IsFileLink(sPersonalDir + PERSONAL_RELATIVEROOT _W("Penumbra Overture/Episode1"))) {
 		// Create the new folder
@@ -392,12 +392,7 @@ bool cInit::Init(tString asCommandLine)
 
 	mlFSAA = mpConfig->GetInt("Graphics","FSAA",0);
 	mbPostEffects = mpConfig->GetBool("Graphics","PostEffects",true);
-#ifdef __ANDROID__
-	iMaterial::SetQuality(eMaterialQuality_High);
-	mpConfig->SetInt("Graphics", "ShaderQuality", eMaterialQuality_High);
-#else
 	iMaterial::SetQuality((eMaterialQuality)mpConfig->GetInt("Graphics","ShaderQuality",eMaterialQuality_High));
-#endif
 	
 	mPhysicsAccuracy = (ePhysicsAccuracy)mpConfig->GetInt("Physics","Accuracy",ePhysicsAccuracy_High);
 	mfPhysicsUpdatesPerSec = mpConfig->GetFloat("Physics","UpdatesPerSec",60.0f);

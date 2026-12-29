@@ -73,11 +73,7 @@ namespace hpl
 			tsKey.append("Control ");
 		}
 		if (mMod & eKeyModifier_META) {
-			#ifdef __APPLE__
-			tsKey.append("Command ");
-			#else
 			tsKey.append("Windows ");
-			#endif
 		}
 
 		switch(mKey)

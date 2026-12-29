@@ -322,11 +322,7 @@ void cGLSLProgram::ActivateCurrentPair()
     else if (hasVertex)
     {
         vertexShader = spCurrentVertex->mShader;
-#if defined(__ANDROID__) || defined(HPL_USE_GLES)
-        fragmentShader = hplGlesGetDefaultFragmentShader();
-#else
         fragmentShader = 0;
-#endif
     }
     else if (hasFragment)
     {
@@ -670,9 +666,6 @@ void cGLSLProgram::ShutdownGLSL()
     slActiveProgram = 0;
     spCurrentVertex = NULL;
     spCurrentFragment = NULL;
-#if defined(__ANDROID__) || defined(HPL_USE_GLES)
-    hplGlesShutdown();
-#endif
 }
 
 } // namespace hpl

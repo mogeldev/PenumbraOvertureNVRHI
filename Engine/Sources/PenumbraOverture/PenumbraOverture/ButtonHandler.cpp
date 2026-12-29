@@ -96,9 +96,6 @@ static cButtonHandlerAction gvDefaultActions[] = {
 {"ResetGame","Keyboard",eKey_F1,false},
 {"SaveGame","Keyboard",eKey_F4,false},
 {"LoadGame","Keyboard",eKey_F5,false},
-#ifdef __APPLE__
-{"QuitGame","Keyboard",eKeyModifier_META | eKey_q,false},
-#endif
 //{"LockInput","Keyboard",eKey_k,false},
 {"Screenshot","Keyboard",eKey_F12,false},
 

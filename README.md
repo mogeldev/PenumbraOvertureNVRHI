@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>A modern, 64-bit, cross-platform engine resurrection of <em>Penumbra: Overture</em> (HPL1)</strong><br />
-  Powered by SDL3 &bull; OpenGL GLSL &amp; OpenGL ES 3.0 &bull; OpenAL Soft &bull; AngelScript &bull; NewtonPenumbra
+  Powered by SDL3 &bull; OpenGL GLSL &bull; OpenAL Soft &bull; AngelScript &bull; NewtonPenumbra
 </p>
 
 <p align="center">
@@ -19,14 +19,14 @@
   <a href="COPYING.txt">
     <img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPLv3" />
   </a>
-  <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-2ea44f" alt="Platforms" />
+  <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux-2ea44f" alt="Platforms" />
 </p>
 
 ---
 
-In 2007, *Penumbra: Overture* shipped as a 32-bit title locked to SDL 1.2, NVIDIA's discontinued Cg shader toolkit, FLTK dialog boxes, and a closed-source 32-bit `Newton.dll` (Newton Game Dynamics 1.53). Keeping that stack alive on modern 64-bit x86_64 and ARM64 hardware was practically impossible.
+In 2007, *Penumbra: Overture* shipped as a 32-bit title locked to SDL 1.2, NVIDIA's discontinued Cg shader toolkit, FLTK dialog boxes, and a closed-source 32-bit `Newton.dll` (Newton Game Dynamics 1.53). Keeping that stack alive on modern 64-bit hardware was practically impossible.
 
-**NakedPenumbra** strips away every obsolete binary dependency and modernizes the entire HPL1 stack from the ground up — running natively on **Windows**, **macOS (Apple Silicon)**, **Linux (AppImage)**, and **Android (Universal `arm64-v8a` + `x86_64` APK)**.
+**NakedPenumbra** strips away every obsolete binary dependency and modernizes the entire HPL1 stack from the ground up — running natively on **Windows** and **Linux (AppImage)**.
 
 ---
 
@@ -40,17 +40,10 @@ flowchart TB
     subgraph Backends["Modern Cross-Platform Backends"]
         direction LR
         SDL["SDL3 / SDL3_image / SDL3_ttf<br/>Windowing, Input, Gamepad, Surfaces"]
-        GL["OpenGL 2.1 GLSL 1.20 (Desktop)<br/>OpenGL ES 3.0 + HplGLES Layer (Android)"]
-        AL["OALWrapper + OpenAL Soft<br/>3D Spatial Audio (WASAPI / CoreAudio / Pulse / OpenSL)"]
+        GL["OpenGL 2.1<br/>GLSL 1.20"]
+        AL["OALWrapper + OpenAL Soft<br/>3D Spatial Audio (WASAPI / PulseAudio / ALSA)"]
         NP["NewtonPenumbra (64-bit C++14)<br/>GJK/EPA, BVH, Sequential-Impulse Solver, CCD"]
         AS["AngelScript 2.39 + Ogg/Vorbis/Theora<br/>Level Scripting &amp; Media"]
-    end
-
-    subgraph Android["Android Native Shell (JNI)"]
-        direction LR
-        Prep["DataPrepActivity<br/>Touch SAF Folder Picker &rarr; Local Storage"]
-        Act["PenumbraGameActivity (SDLActivity)<br/>Gamepad / Mouse / Keyboard + 8s Tap System Bars"]
-        JNI["penumbra_jni.cpp<br/>Path &amp; Core Shader Staging Bridge"]
     end
 
     Game --> HPL
@@ -59,15 +52,12 @@ flowchart TB
     HPL --> AL
     HPL --> NP
     HPL --> AS
-    Prep --> Act
-    Act --> JNI
-    JNI --> SDL
 ```
 
 ### Key Engineering Changes
 
-- **First SDL3 Port of HPL1:** Migrated window management, OpenGL/GLES context creation, keyboard/mouse/gamepad input, `SDL3_image`, `SDL3_ttf`, threading, clipboard, and URL launching to SDL3. Legacy FLTK and OS-specific glue are gone.
-- **Zero NVIDIA Cg — Pure GLSL & OpenGL ES 3.0:** `cGLSLProgram` compiles and links standard GLSL 1.20 shaders on desktop (`core/programs/`). On Android, `HplGLES` provides an OpenGL ES 3.0 compatibility and runtime GLSL ES translator covering matrix stacks, fixed-function attributes, immediate-mode quad batching, 1D/rectangle texture remapping, two-sided stencil shadow volumes, `GL_ANY_SAMPLES_PASSED` halo occlusion queries, and software alpha-test discard.
+- **First SDL3 Port of HPL1:** Migrated window management, OpenGL context creation, keyboard/mouse/gamepad input, `SDL3_image`, `SDL3_ttf`, threading, clipboard, and URL launching to SDL3. Legacy FLTK and OS-specific glue are gone.
+- **Zero NVIDIA Cg — Pure GLSL:** `cGLSLProgram` compiles and links standard GLSL 1.20 shaders (`core/programs/`).
 - **64-bit Newton 1.53 Reimplementation (`NewtonPenumbra`):** [`third_party/NewtonPenumbra/newton_penumbra.cpp`](third_party/NewtonPenumbra/newton_penumbra.cpp) implements the Newton 1.53 C API surface used by HPL1 directly in portable C++14 — GJK/EPA convex collision, BVH-accelerated static level meshes, sequential-impulse contact/joint solving, split positional stabilization, island sleeping, and swept CCD.
 - **Full SDL3 Gamepad Support:** Play start-to-finish on Xbox, PlayStation, Switch Pro, or Steam Deck controllers with hot-plug support, analog movement/camera/physics dragging, virtual menu cursor, and a dedicated **Configure Gamepad** rebinding menu alongside mouse and keyboard.
 - **Device-Native Resolutions:** The graphics menu dynamically queries the active display's native aspect ratio and supported modes rather than exposing a hardcoded 4:3 desktop table.
@@ -80,20 +70,7 @@ flowchart TB
 | Platform | Architecture | Graphics Backend | Packaging | CI Artifact |
 |---|---|---|---|---|
 | **Windows** | `x64` | OpenGL 2.1 (GLSL 1.20) | Portable folder + DLLs | `PenumbraOverture-windows-x64.zip` |
-| **macOS** | `arm64` (Apple Silicon) | OpenGL 2.1 (GLSL 1.20) | Self-contained `.app` bundle | `PenumbraOverture-macos-arm64.zip` |
 | **Linux** | `x86_64` | OpenGL 2.1 (GLSL 1.20) | Portable `.AppImage` | `PenumbraOverture-linux-x86_64.AppImage` |
-| **Android** | `arm64-v8a` + `x86_64` | OpenGL ES 3.0 (`HplGLES`) | Universal `.apk` (API 28–36) | `PenumbraOverture-android-universal.apk` |
-
----
-
-## Android Port
-
-The Android build lives under [`android/`](android/) and packages both **`arm64-v8a`** and **`x86_64`** native libraries (`libmain.so`) into a single universal APK:
-
-- **Controls:** Full **gamepad**, **USB/Bluetooth mouse**, and **USB/Bluetooth keyboard** support directly through SDL3. Touchscreen-to-mouse synthesis is disabled so screen touches never interfere with gameplay.
-- **Touch Data Prep Screen:** On first launch (when game data is not yet present), `DataPrepActivity` lets you pick your *Penumbra: Overture* folder via Android's Storage Access Framework and copies all assets into app local storage (`<filesDir>/gamedata`), automatically staging the bundled GLSL shaders into `<filesDir>/core`. Subsequent launches boot directly into the game.
-- **Immersive System Controls:** During gameplay, Android status and navigation bars stay hidden. Tapping the screen reveals system controls for **8 seconds** before automatically hiding them again.
-- **Dynamic Orientation:** Supports both **landscape** and **portrait** rotation seamlessly, automatically resizing framebuffers and post-effect targets.
 
 ---
 
@@ -105,7 +82,6 @@ The root [`CMakeLists.txt`](CMakeLists.txt) automatically discovers an existing 
 
 - **CMake 3.25+** and **Git**
 - **Windows:** Visual Studio 2022/2026 with *Desktop development with C++*
-- **macOS:** Xcode Command Line Tools + `brew install ninja pkg-config`
 - **Linux (Ubuntu/Debian):**
   ```bash
   sudo apt-get install -y \
@@ -119,20 +95,13 @@ The root [`CMakeLists.txt`](CMakeLists.txt) automatically discovers an existing 
     libwayland-dev libxkbcommon-dev \
     libudev-dev libasound2-dev libpulse-dev
   ```
-- **Android:** Android SDK (API 36), NDK `27.2.12479018`, JDK 21+, and Gradle 9.x
 
-### Desktop Builds
+### Build Commands
 
 **Windows (x64):**
 ```bat
 cmake -S . -B build -A x64
 cmake --build build --config Release --parallel
-```
-
-**macOS (Apple Silicon / Intel):**
-```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
 ```
 
 **Linux (x64 + optional AppImage):**
@@ -142,36 +111,15 @@ cmake --build build --parallel
 bash cmake/BuildLinuxAppImage.sh
 ```
 
-### Android Universal APK (`arm64-v8a` + `x86_64`)
-
-```bash
-export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
-
-vcpkg install --triplet=arm64-android-release \
-  --x-install-root="$PWD/android/vcpkg_installed/arm64-v8a" \
-  --overlay-triplets="$PWD/cmake/vcpkg-triplets"
-
-vcpkg install --triplet=x64-android-release \
-  --x-install-root="$PWD/android/vcpkg_installed/x86_64" \
-  --overlay-triplets="$PWD/cmake/vcpkg-triplets"
-
-cd android
-ANDROID_ABIS=arm64-v8a,x86_64 gradle :app:assembleRelease
-```
-
-Output: `android/app/build/outputs/apk/release/app-release.apk`
-
 ---
 
 ## Running With Game Data
 
 This repository contains **source code and translated GLSL shaders only** — none of the commercial *Penumbra: Overture* textures, models, levels, or audio files are included. You need a legitimate copy of the game (Steam, GOG, or retail).
 
-- **Build-time staging (desktop):** pass `-DPENUMBRA_GAME_DATA_DIR="/path/to/Penumbra Overture/redist"` to CMake.
+- **Build-time staging:** pass `-DPENUMBRA_GAME_DATA_DIR="/path/to/Penumbra Overture/redist"` to CMake.
 - **Windows:** place `resources.cfg`, `materials.cfg`, `config/`, and asset folders next to `PenumbraOverture.exe` (keeping the built `core/` directory intact).
 - **Linux (AppImage):** drop `PenumbraOverture-linux-x86_64.AppImage` next to `resources.cfg` (or set `PENUMBRA_GAME_DATA_DIR`).
-- **macOS:** place game data inside `PenumbraOverture.app/Contents/Resources/` (keeping the bundled `core/` folder).
-- **Android:** launch the app, tap **Select Game Data Folder** on the Data Prep screen, and select your *Penumbra: Overture* `redist` folder.
 
 ---
 
@@ -203,7 +151,7 @@ Controller bindings work alongside keyboard and mouse without overwriting them, 
 
 | Option / Env Var | Default | Description |
 |---|---|---|
-| `PENUMBRA_GAME_DATA_DIR` | repo root | Path to an existing *Penumbra: Overture* data directory to stage on desktop builds |
+| `PENUMBRA_GAME_DATA_DIR` | repo root | Path to an existing *Penumbra: Overture* data directory to stage at build time |
 | `PENUMBRA_COPY_GAME_DATA` | `ON` | Stage commercial game data from `PENUMBRA_GAME_DATA_DIR` when present |
 | `PENUMBRA_COPY_CORE_ASSETS` | `ON` | Copy translated GLSL `core/` shaders beside the binary |
 | `PENUMBRA_USE_SOURCE_NEWTON_PENUMBRA` | `ON` | Build and link the native 64-bit `NewtonPenumbra` static library |
@@ -215,7 +163,7 @@ Controller bindings work alongside keyboard and mouse without overwriting them, 
 
 ## Releases
 
-Pushing a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) automatically triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), builds all four platforms, generates `SHA256SUMS.txt`, and publishes every artifact to the corresponding GitHub Release.
+Pushing a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) automatically triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), builds both platforms, generates `SHA256SUMS.txt`, and publishes every artifact to the corresponding GitHub Release.
 
 ---
 

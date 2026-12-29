@@ -26,12 +26,6 @@ jobs:
             vcpkg_triplet: x64-windows
             cmake_args: "-A x64"
             bin_dir: build/bin/Release
-          - name: macOS
-            os: macos-latest
-            artifact_name: PenumbraOverture-macos
-            vcpkg_triplet: arm64-osx-dynamic
-            cmake_args: "-G Ninja -DCMAKE_BUILD_TYPE=Release"
-            bin_dir: build/bin/Release
           - name: Linux x64
             os: ubuntu-latest
             artifact_name: PenumbraOverture-linux-x64
@@ -57,11 +51,6 @@ jobs:
             libxrender-dev libxtst-dev \
             libwayland-dev libxkbcommon-dev \
             libudev-dev libasound2-dev libpulse-dev
-
-      - name: Install macOS build tools
-        if: runner.os == 'macOS'
-        run: |
-          brew install ninja pkg-config
 
       - name: Configure vcpkg binary cache
         shell: bash
@@ -150,23 +139,6 @@ jobs:
           echo "=== Runtime dynamic deps ==="
           LD_LIBRARY_PATH="$VERIFY_DIR/squashfs-root/usr/lib" ldd "$VERIFY_DIR/squashfs-root/usr/bin/PenumbraOverture"
 
-      - name: Verify macOS .app bundle
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          APP="build/bin/Release/PenumbraOverture.app"
-          test -f "$APP/Contents/Info.plist"
-          test -x "$APP/Contents/MacOS/PenumbraOverture"
-          test -d "$APP/Contents/Frameworks"
-          test -d "$APP/Contents/Resources/core"
-          test -f "$APP/Contents/Resources/PenumbraOverture.icns"
-          test -f "$APP/Contents/Resources/README.md"
-          if [ -f COPYING ]; then test -f "$APP/Contents/Resources/COPYING"; fi
-          plutil -lint "$APP/Contents/Info.plist"
-          otool -L "$APP/Contents/MacOS/PenumbraOverture"
-          ls -la "$APP/Contents/Frameworks"
-          codesign --verify --deep --strict --verbose=2 "$APP"
-
       - name: Stage release artifacts
         shell: bash
         run: |
@@ -182,144 +154,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact_name }}
-          path: dist/
-          if-no-files-found: error
-
-  build-android:
-    name: Build (Android arm64-v8a + x86_64)
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Linux host tools for Android vcpkg build
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            ninja-build pkg-config zip unzip tar curl gettext \
-            autoconf automake autoconf-archive libtool bison flex gperf m4 nasm \
-            python3-jinja2 libltdl-dev
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.9.1"
-
-      - name: Install Android SDK components (API 36, NDK 27, CMake)
-        shell: bash
-        run: |
-          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" \
-            "platforms;android-36" \
-            "build-tools;36.0.0" \
-            "ndk;27.2.12479018" \
-            "cmake;3.31.6"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_ROOT=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          echo "ANDROID_CMAKE_VERSION=3.31.6" >> "$GITHUB_ENV"
-          echo "ANDROID_ABIS=arm64-v8a,x86_64" >> "$GITHUB_ENV"
-
-      - name: Configure vcpkg binary cache
-        shell: bash
-        run: |
-          mkdir -p "${RUNNER_TEMP}/vcpkg-cache"
-          echo "VCPKG_DEFAULT_BINARY_CACHE=${RUNNER_TEMP}/vcpkg-cache" >> "$GITHUB_ENV"
-
-      - name: Cache vcpkg binary artifacts (Android arm64 + x86_64)
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/vcpkg-cache
-          key: vcpkg-android-arm64-x64-${{ hashFiles('vcpkg.json') }}
-          restore-keys: |
-            vcpkg-android-arm64-x64-
-
-      - name: Update preinstalled vcpkg (if available)
-        shell: bash
-        run: |
-          if [ -n "${VCPKG_INSTALLATION_ROOT:-}" ] && [ -d "${VCPKG_INSTALLATION_ROOT}/.git" ]; then
-            git config --global --add safe.directory "${VCPKG_INSTALLATION_ROOT}"
-            if [ -w "${VCPKG_INSTALLATION_ROOT}/.git" ]; then
-              git -C "${VCPKG_INSTALLATION_ROOT}" fetch --depth 1 origin master
-              git -C "${VCPKG_INSTALLATION_ROOT}" reset --hard FETCH_HEAD
-            else
-              sudo git config --global --add safe.directory "${VCPKG_INSTALLATION_ROOT}"
-              sudo git -C "${VCPKG_INSTALLATION_ROOT}" fetch --depth 1 origin master
-              sudo git -C "${VCPKG_INSTALLATION_ROOT}" reset --hard FETCH_HEAD
-            fi
-            echo "vcpkg HEAD: $(git -C "${VCPKG_INSTALLATION_ROOT}" rev-parse --short HEAD)"
-          fi
-
-      - name: Install Android arm64-v8a and x86_64 dependencies via vcpkg
-        shell: bash
-        run: |
-          VCPKG_BIN="${VCPKG_INSTALLATION_ROOT}/vcpkg"
-          "$VCPKG_BIN" install \
-            --triplet=arm64-android-release \
-            --x-install-root="$PWD/android/vcpkg_installed/arm64-v8a" \
-            --overlay-triplets="$PWD/cmake/vcpkg-triplets"
-          "$VCPKG_BIN" install \
-            --triplet=x64-android-release \
-            --x-install-root="$PWD/android/vcpkg_installed/x86_64" \
-            --overlay-triplets="$PWD/cmake/vcpkg-triplets"
-          test -f "$PWD/android/vcpkg_installed/arm64-v8a/arm64-android-release/share/sdl3/SDL3Config.cmake"
-          test -f "$PWD/android/vcpkg_installed/x86_64/x64-android-release/share/sdl3/SDL3Config.cmake"
-
-      - name: Dump Android vcpkg diagnostics on failure
-        if: failure()
-        shell: bash
-        run: |
-          if [ -n "${VCPKG_INSTALLATION_ROOT:-}" ] && [ -d "${VCPKG_INSTALLATION_ROOT}/buildtrees" ]; then
-            for f in $(find "${VCPKG_INSTALLATION_ROOT}/buildtrees" -maxdepth 2 -name "install-*-out.log" -o -name "*-err.log" 2>/dev/null | head -n 6); do
-              echo "=== $f (last 80 lines) ==="
-              tail -n 80 "$f"
-            done
-          fi
-
-      - name: Sync core shaders into Android APK assets
-        shell: bash
-        run: |
-          rm -rf android/app/src/main/assets/core
-          mkdir -p android/app/src/main/assets/core
-          cp -R core/* android/app/src/main/assets/core/
-
-      - name: Build Android Universal Release APK
-        working-directory: android
-        run: gradle :app:assembleRelease --console=plain
-
-      - name: Verify Android Universal APK
-        shell: bash
-        run: |
-          APK="android/app/build/outputs/apk/release/app-release.apk"
-          test -f "$APK"
-          unzip -l "$APK" | grep -q "lib/arm64-v8a/libmain.so"
-          unzip -l "$APK" | grep -q "lib/x86_64/libmain.so"
-          unzip -l "$APK" | grep -q "assets/core/programs/Fallback01_Diffuse_Light_p1_vp.vert"
-          ls -lh "$APK"
-
-      - name: Stage Android release artifact
-        shell: bash
-        run: |
-          mkdir -p dist
-          cp -f android/app/build/outputs/apk/release/app-release.apk dist/PenumbraOverture-android-universal.apk
-          for doc in README.md README COPYING COPYING.txt LICENSE LICENSE.md LICENSE.txt; do
-            if [ -f "$doc" ]; then
-              cp -f "$doc" dist/
-            fi
-          done
-
-      - name: Upload Android build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: PenumbraOverture-android
           path: dist/
           if-no-files-found: error

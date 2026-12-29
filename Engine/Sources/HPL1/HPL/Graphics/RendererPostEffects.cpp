@@ -140,11 +140,7 @@ namespace hpl {
 		mpMotionBlurVP = mpGpuManager->CreateProgram("PostEffect_Motion_vp.cg","main",eGpuProgramType_Vertex);
 		if(!mpMotionBlurVP) Error("Couldn't load 'PostEffect_Motion_vp.cg'!\n");
 
-		// Disable the dynamic loop version on Mac OS X until we figure why it doesn't work
-		mpMotionBlurFP = NULL;
-		#ifndef __APPLE__
 		mpMotionBlurFP = mpGpuManager->CreateProgram("PostEffect_Motion_fp.cg","main",eGpuProgramType_Fragment);
-		#endif
 		if(!mpMotionBlurFP)
 		{
 			Log("Dynamic loops in motion blur fp not supported, loading static instead.\n");
