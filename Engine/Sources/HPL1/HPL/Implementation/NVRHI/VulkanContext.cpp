@@ -582,6 +582,8 @@ namespace hpl {
 		queueInfo.pQueuePriorities = &fPriority;
 
 		VkPhysicalDeviceVulkan13Features features13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
+		// The shader compiler needs it for discard, every device with Vulkan 1.3 has it.
+		features13.shaderDemoteToHelperInvocation = VK_TRUE;
 		features13.dynamicRendering = VK_TRUE;
 		features13.synchronization2 = VK_TRUE;
 		VkPhysicalDeviceVulkan12Features features12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
