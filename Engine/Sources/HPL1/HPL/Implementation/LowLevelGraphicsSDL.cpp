@@ -391,6 +391,9 @@ static void ShutdownDisplayGammaPass()
 			Error(" Couldn't init glee!\n");
 		}
 
+		const char *pRenderer = (const char*)glGetString(GL_RENDERER);
+		mStats.msDevice = tString("OpenGL, ") + (pRenderer ? pRenderer : "unknown");
+
 
 		//Check Multisample properties
 		CheckMultisampleCaps();
@@ -1041,7 +1044,9 @@ static void ShutdownDisplayGammaPass()
 		if (mpRenderTarget == NULL && mvScreenSize.x > 0 && mvScreenSize.y > 0)
 			ApplyDisplayGamma(mfGammaCorrection, (int)mvScreenSize.x, (int)mvScreenSize.y);
 		glFlush();
+		const Uint64 lStart = SDL_GetTicksNS();
 		SDL_GL_SwapWindow(mpWindow);
+		mStats.mfWaitTime += (double)(SDL_GetTicksNS() - lStart) / 1000000.0;
 	}
 
 	//-----------------------------------------------------------------------
@@ -1632,6 +1637,7 @@ static void ShutdownDisplayGammaPass()
 		SetUpBatchArrays();
 
 		glDrawElements(GL_TRIANGLES,mlIndexCount,GL_UNSIGNED_INT, mpIndexArray);
+		mStats.AddDraw(mlIndexCount/3);
 
 		if(abAutoClear){
 			mlIndexCount = 0;
@@ -1649,6 +1655,7 @@ static void ShutdownDisplayGammaPass()
 		SetUpBatchArrays();
 
 		glDrawElements(GL_QUADS,mlIndexCount,GL_UNSIGNED_INT, mpIndexArray);
+		mStats.AddDraw(mlIndexCount/2);
 
 		if(abAutoClear){
 			mlIndexCount = 0;

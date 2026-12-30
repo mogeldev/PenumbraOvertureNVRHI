@@ -444,6 +444,10 @@ namespace hpl {
 		nvrhi::CommandListHandle mpCommandList;
 		uint64_t mlCommandListId;
 		std::deque<uint64_t> mvSubmissions;
+		/** Measures the open command list, NULL if nobody wants to know */
+		nvrhi::TimerQueryHandle mpTimer;
+		std::deque<nvrhi::TimerQueryHandle> mvSubmittedTimers;
+		std::vector<nvrhi::TimerQueryHandle> mvFreeTimers;
 		std::unique_ptr<cGeometryHeapNVRHI> mpGeometryHeap;
 		/** NULL if it is off or not possible */
 		std::unique_ptr<cRayTracingNVRHI> mpRayTracing;

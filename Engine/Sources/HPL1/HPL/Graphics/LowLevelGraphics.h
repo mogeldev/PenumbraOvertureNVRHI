@@ -214,6 +214,35 @@ namespace hpl {
 	class iOcclusionQuery;
 	class iRayTracing;
 
+	/** What the renderer did since the last Reset, for the info on the screen */
+	struct cRenderStats
+	{
+		cRenderStats() : mbActive(false), mfVideoMemory(0), mfVideoMemoryLimit(0) { Reset(); }
+
+		void Reset(){ mlDrawCalls = 0; mlTriangles = 0; mfWaitTime = 0; mfGpuTime = 0; }
+		void AddDraw(int alTriangles){ ++mlDrawCalls; mlTriangles += alTriangles; }
+
+		/** Only then the time of the GPU and the memory are measured. */
+		bool mbActive;
+
+		int mlDrawCalls;
+		unsigned long long mlTriangles;
+		/** How long the CPU waited for the GPU or the screen, in milliseconds */
+		double mfWaitTime;
+		/** In milliseconds, stays 0 if the backend can not measure it */
+		double mfGpuTime;
+
+		// Reset does not change these.
+
+		/** In MB, 0 if it is not known */
+		float mfVideoMemory;
+		float mfVideoMemoryLimit;
+		/** The size of the world before DLSS, 0 without DLSS */
+		cVector2l mvWorldSize;
+		/** The backend and the graphics card */
+		tString msDevice;
+	};
+
 	class iLowLevelGraphics
 	{
 	public:
@@ -456,6 +485,11 @@ namespace hpl {
 										const cVector2l &avSize, const cVector2l &avTexOffset=0)=0;
 		virtual void FlushRendering()=0;
 		virtual void SwapBuffers()=0;
+
+		cRenderStats* GetStats(){ return &mStats; }
+
+	protected:
+		cRenderStats mStats;
 	};
 };
 #endif // HPL_LOWLEVELGRAPHICS_H

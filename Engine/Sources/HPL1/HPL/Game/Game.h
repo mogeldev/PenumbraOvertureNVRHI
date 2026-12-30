@@ -38,21 +38,38 @@ namespace hpl {
 	class cAI;
 	class cHaptic;
 	class cGui;
+	struct cRenderStats;
 
 	class cFPSCounter
 	{
 	public:
 		cFPSCounter(iLowLevelSystem* apLowLevelSystem);
 
-		void AddFrame();
+		/**
+		 * \param afCpuTime How long the CPU worked for this frame in milliseconds, with waiting
+		 * \param apStats Is reset at every update.
+		 */
+		void AddFrame(double afCpuTime, cRenderStats *apStats);
 
 		float mfFPS;
+		// Of one frame, in milliseconds
+		float mfMaxFrameTime;
+		float mfCpuTime;
+		float mfGpuTime;
+		// Of one frame
+		int mlDrawCalls;
+		int mlTriangles;
+
 		float mfUpdateRate;
 	private:
 		iLowLevelSystem* mpLowLevelSystem;
 		int mlFramecounter;
 		float mfFrametimestart;
 		float mfFrametime;
+
+		double mfLastFrame;
+		double mfLongestFrame;
+		double mfCpuTimeSum;
 	};
 
 	//---------------------------------------------------
@@ -173,6 +190,7 @@ namespace hpl {
 		cLogicTimer* GetLogicTimer(){ return mpLogicTimer;}
 
 		float GetFPS();
+		const cFPSCounter* GetFPSCounter(){ return mpFPSCounter;}
 
 		void SetFPSUpdateRate(float afSec);
 		float GetFPSUpdateRate();

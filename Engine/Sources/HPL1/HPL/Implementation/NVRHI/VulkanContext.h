@@ -41,7 +41,7 @@ namespace hpl {
 	#define HPL_VULKAN_INSTANCE_FUNCTIONS(F) \
 		F(vkDestroyInstance) F(vkEnumeratePhysicalDevices) F(vkGetPhysicalDeviceProperties) \
 		F(vkGetPhysicalDeviceFeatures2) F(vkGetPhysicalDeviceQueueFamilyProperties) \
-		F(vkGetPhysicalDeviceFormatProperties) F(vkEnumerateDeviceExtensionProperties) \
+		F(vkGetPhysicalDeviceFormatProperties) F(vkGetPhysicalDeviceMemoryProperties2) F(vkEnumerateDeviceExtensionProperties) \
 		F(vkCreateDevice) F(vkGetDeviceProcAddr) F(vkDestroySurfaceKHR) \
 		F(vkGetPhysicalDeviceSurfaceSupportKHR) F(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
 		F(vkGetPhysicalDeviceSurfaceFormatsKHR) F(vkGetPhysicalDeviceSurfacePresentModesKHR)
@@ -111,6 +111,12 @@ namespace hpl {
 		int GetMaxSamples(int alWanted) const;
 		float GetMaxAnisotropy() const { return mProperties.limits.maxSamplerAnisotropy; }
 		int GetErrorCount() const { return mlErrorCount; }
+		const char* GetDeviceName() const { return mProperties.deviceName; }
+
+		/** What this program uses and what it can use in MB. \return false if the driver does not tell */
+		bool GetVideoMemory(float &afUsed, float &afLimit);
+		/** \return How long the CPU waited for the GPU or the screen since the last call, in milliseconds */
+		double TakeWaitTime();
 
 		VkInstance GetVkInstance() const { return mInstance; }
 		VkPhysicalDevice GetVkPhysicalDevice() const { return mPhysicalDevice; }
@@ -144,6 +150,8 @@ namespace hpl {
 		bool mbRayTracingWanted;
 		bool mbRayTracing;
 		bool mbDlssExtensions;
+		bool mbMemoryBudget;
+		uint64_t mlWaitTime;
 		int mlErrorCount;
 		bool mbLibraryLoaded;
 

@@ -57,6 +57,8 @@ namespace hpl {
 		mbRayTracingWanted = abRayTracing;
 		mbRayTracing = false;
 		mbDlssExtensions = false;
+		mbMemoryBudget = false;
+		mlWaitTime = 0;
 		const char *pValidation = getenv("PENUMBRA_VULKAN_VALIDATION");
 		mbValidation = pValidation && pValidation[0] != '\0' && pValidation[0] != '0';
 		mlErrorCount = 0;
@@ -190,8 +192,10 @@ namespace hpl {
 			cAcquire &acquire = mvAcquires[mlNextAcquire];
 			WaitForSubmission(acquire.mlSubmission);
 
+			const Uint64 lStart = SDL_GetTicksNS();
 			VkResult result = vkAcquireNextImageKHR(mVkDevice, mSwapchain, UINT64_MAX, acquire.mSemaphore,
 													VK_NULL_HANDLE, &mlCurrentImage);
+			mlWaitTime += SDL_GetTicksNS() - lStart;
 			if(result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
 			{
 				mpVulkanDevice->queueWaitForSemaphore(nvrhi::CommandQueue::Graphics, acquire.mSemaphore, 0);
@@ -229,7 +233,10 @@ namespace hpl {
 		info.pSwapchains = &mSwapchain;
 		info.pImageIndices = &mlCurrentImage;
 
+		// Some drivers wait for the screen here.
+		const Uint64 lStart = SDL_GetTicksNS();
 		VkResult result = vkQueuePresentKHR(mQueue, &info);
+		mlWaitTime += SDL_GetTicksNS() - lStart;
 		if(result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
 			mbSwapchainOutdated = true;
 		else if(result != VK_SUCCESS)
@@ -247,7 +254,9 @@ namespace hpl {
 		info.semaphoreCount = 1;
 		info.pSemaphores = &semaphore;
 		info.pValues = &alId;
+		const Uint64 lStart = SDL_GetTicksNS();
 		VkResult result = vkWaitSemaphores(mVkDevice, &info, UINT64_MAX);
+		mlWaitTime += SDL_GetTicksNS() - lStart;
 		if(result != VK_SUCCESS)
 			FatalError("Waiting for the GPU failed: %s\n", nvrhi::vulkan::resultToString(result));
 	}
@@ -260,6 +269,40 @@ namespace hpl {
 	void cVulkanContext::WaitIdle()
 	{
 		if(mVkDevice) vkDeviceWaitIdle(mVkDevice);
+	}
+
+	//-----------------------------------------------------------------------
+
+	double cVulkanContext::TakeWaitTime()
+	{
+		const double fTime = (double)mlWaitTime / 1000000.0;
+		mlWaitTime = 0;
+		return fTime;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cVulkanContext::GetVideoMemory(float &afUsed, float &afLimit)
+	{
+		if(!mbMemoryBudget) return false;
+
+		VkPhysicalDeviceMemoryBudgetPropertiesEXT budget = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
+		VkPhysicalDeviceMemoryProperties2 properties = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2 };
+		properties.pNext = &budget;
+		vkGetPhysicalDeviceMemoryProperties2(mPhysicalDevice, &properties);
+
+		// Small heaps on the card are only a window to the big one.
+		const VkPhysicalDeviceMemoryProperties &memory = properties.memoryProperties;
+		int lBiggest = -1;
+		for(uint32_t i=0; i<memory.memoryHeapCount; ++i)
+		{
+			if((memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) == 0) continue;
+			if(lBiggest < 0 || memory.memoryHeaps[i].size > memory.memoryHeaps[lBiggest].size) lBiggest = (int)i;
+		}
+		if(lBiggest < 0) return false;
+		afUsed = (float)budget.heapUsage[lBiggest] / (1024.0f * 1024.0f);
+		afLimit = (float)budget.heapBudget[lBiggest] / (1024.0f * 1024.0f);
+		return true;
 	}
 
 	//-----------------------------------------------------------------------
@@ -628,6 +671,8 @@ namespace hpl {
 		features.features.occlusionQueryPrecise = VK_TRUE;
 
 		mvDeviceExtensions.assign(1, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+		const char* const pMemoryBudget = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME;
+		mbMemoryBudget = AddDeviceExtensions(&pMemoryBudget, 1);
 
 		// Only if wanted, so that everybody else gets the same device as before.
 		VkPhysicalDeviceRayTracingPipelineFeaturesKHR pipeline = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR };

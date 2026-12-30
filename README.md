@@ -77,6 +77,14 @@ The most important entries:
 | `TextureAnisotropy` | `Graphics` | `1` | `16` makes textures sharper that are seen from the side, with every renderer |
 | `LimitFPS` | `Graphics` | `true` | Frame rate limit |
 | `ShowFPS` | `Debug` | `false` | Show the frame rate in the game |
+| `ShowFrameTime` | `Debug` | `false` | Show the average and the longest frame of the last second |
+| `ShowCPUGPUTime` | `Debug` | `false` | Show how long the CPU and the GPU work for a frame, the GPU only with Vulkan |
+| `ShowDrawCalls` | `Debug` | `false` | Show the draw calls and triangles of a frame |
+| `ShowVideoMemory` | `Debug` | `false` | Show the used video memory, only with Vulkan |
+| `ShowRenderer` | `Debug` | `false` | Show the renderer, the graphics card, the resolution and if DLSS is used |
+| `ShowPosition` | `Debug` | `false` | Show the level and the position in it |
+
+`F3` switches in the game between the chosen lines and all of them.
 
 ### Vulkan
 

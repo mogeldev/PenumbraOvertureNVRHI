@@ -45,6 +45,11 @@
 
 #include "GlobalInit.h"
 
+// In the section Debug, in the order of eInfoLine
+static const char* const gvInfoSettings[eInfoLine_LastEnum] = {
+	"ShowFPS", "ShowFrameTime", "ShowCPUGPUTime", "ShowDrawCalls", "ShowVideoMemory", "ShowRenderer", "ShowPosition"
+};
+
 //////////////////////////////////////////////////////////////////////////
 // CONSTRUCTORS
 //////////////////////////////////////////////////////////////////////////
@@ -65,7 +70,9 @@ cPlayer::cPlayer(cInit *apInit)  : iUpdateable("Player")
 	mpScene->SetCamera(mpCamera);
 	
 	//Get Debug variables
-	mbShowFPS = mpInit->mpConfig->GetBool("Debug","ShowFPS",false);
+	for(int i=0; i<eInfoLine_LastEnum; ++i)
+		mvShowInfo[i] = mpInit->mpConfig->GetBool("Debug",gvInfoSettings[i],false);
+	mbShowAllInfo = false;
 	mbShowHealth = mpInit->mpConfig->GetBool("Debug","ShowHealth",false);
 	mbShowSoundsPlaying = mpInit->mpConfig->GetBool("Debug","ShowSoundsPlaying",false);
 
@@ -281,7 +288,8 @@ cPlayer::~cPlayer(void)
 	mpInit->mpConfig->SetFloat("Game","PlayerHeight",mvSize.y);
 	mpInit->mpConfig->SetFloat("Game","PlayerCrouchHeight",mfCrouchHeight);*/
 
-	mpInit->mpConfig->SetBool("Debug","ShowFPS",mbShowFPS);
+	for(int i=0; i<eInfoLine_LastEnum; ++i)
+		mpInit->mpConfig->SetBool("Debug",gvInfoSettings[i],mvShowInfo[i]);
 	mpInit->mpConfig->SetBool("Debug","ShowHealth",mbShowHealth);
 	mpInit->mpConfig->SetBool("Debug","ShowSoundsPlaying",mbShowSoundsPlaying);
 	
@@ -1607,12 +1615,8 @@ void cPlayer::OnDraw()
 	mpFont->Draw(cVector3f(5,17,0),12,cColor(1,1,1,1),eFontAlign_Left,"Material: %s",
 	mpGroundRayCallback->mpMaterial->GetName().c_str());*/
 
-	//DEBUG: fps
-	if(mbShowFPS)
-	{
-		mpFont->Draw(cVector3f(795,5,0),12,cColor(1,1,1,1),eFontAlign_Right,_W("FPS: %.0f"),
-								mpInit->mpGame->GetFPS());
-	}
+	//DEBUG: fps and more
+	DrawInfo();
 
 	//DEBUG: health
 	if(mbShowHealth)
@@ -1726,6 +1730,51 @@ void cPlayer::OnDraw()
 	
 	mvStates[mState]->OnDraw();
 }
+
+void cPlayer::DrawInfo()
+{
+	auto pShow = [&](eInfoLine aLine) { return mbShowAllInfo || mvShowInfo[aLine]; };
+
+	cRenderStats *pStats = mpGraphics->GetLowLevel()->GetStats();
+	pStats->mbActive = pShow(eInfoLine_CpuGpuTime) || pShow(eInfoLine_VideoMemory);
+
+	const cFPSCounter *pCounter = mpInit->mpGame->GetFPSCounter();
+	float fY = 5;
+	auto pLine = [&](const wchar_t *apFormat, auto... aArgs)
+	{
+		// In front of the black bars of the cutscenes
+		mpFont->Draw(cVector3f(795,fY,200),12,cColor(1,1,1,1),eFontAlign_Right,apFormat,aArgs...);
+		fY += 14;
+	};
+
+	if(pShow(eInfoLine_FPS)) pLine(_W("FPS: %.0f"), pCounter->mfFPS);
+	if(pShow(eInfoLine_FrameTime))
+		pLine(_W("Frame: %.1f ms, longest: %.1f ms"), 1000.0f / pCounter->mfFPS, pCounter->mfMaxFrameTime);
+	if(pShow(eInfoLine_CpuGpuTime))
+	{
+		if(pCounter->mfGpuTime > 0)	pLine(_W("CPU: %.1f ms, GPU: %.1f ms"), pCounter->mfCpuTime, pCounter->mfGpuTime);
+		else						pLine(_W("CPU: %.1f ms"), pCounter->mfCpuTime);
+	}
+	if(pShow(eInfoLine_DrawCalls)) pLine(_W("Draw calls: %d, triangles: %d"), pCounter->mlDrawCalls, pCounter->mlTriangles);
+	if(pShow(eInfoLine_VideoMemory) && pStats->mfVideoMemoryLimit > 0)
+		pLine(_W("Video memory: %.0f of %.0f MB"), pStats->mfVideoMemory, pStats->mfVideoMemoryLimit);
+	if(pShow(eInfoLine_Renderer))
+	{
+		pLine(_W("%ls"), cString::To16Char(pStats->msDevice).c_str());
+		const cVector2f vScreen = mpGraphics->GetLowLevel()->GetScreenSize();
+		const cVector2l &vWorld = pStats->mvWorldSize;
+		const wchar_t *pRays = mpGraphics->GetLowLevel()->GetRayTracing() ? _W("Ray tracing, ") : _W("");
+		if(vWorld.x > 0)	pLine(_W("%lsDLSS from %d x %d to %.0f x %.0f"), pRays, vWorld.x, vWorld.y, vScreen.x, vScreen.y);
+		else				pLine(_W("%ls%.0f x %.0f"), pRays, vScreen.x, vScreen.y);
+	}
+	if(pShow(eInfoLine_Position))
+	{
+		const cVector3f vPos = mpCamera->GetPosition();
+		pLine(_W("%ls: %.2f, %.2f, %.2f"), cString::To16Char(mpInit->mpMapHandler->GetCurrentMapName()).c_str(), vPos.x, vPos.y, vPos.z);
+	}
+}
+
+//-----------------------------------------------------------------------
 
 void cPlayer::OnPostSceneDraw()
 {

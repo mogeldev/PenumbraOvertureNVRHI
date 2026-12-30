@@ -58,6 +58,19 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	static int GetTriangleNum(nvrhi::PrimitiveType aType, int alVertexNum)
+	{
+		switch(aType)
+		{
+		case nvrhi::PrimitiveType::TriangleList:	return alVertexNum / 3;
+		case nvrhi::PrimitiveType::TriangleStrip:
+		case nvrhi::PrimitiveType::TriangleFan:		return alVertexNum - 2;
+		default:									return 0;
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
 	static nvrhi::BlendFactor ToBlendFactor(unsigned char alFunc)
 	{
 		switch(alFunc)
@@ -308,6 +321,7 @@ namespace hpl {
 			return false;
 		}
 		mpGeometryHeap.reset(new cGeometryHeapNVRHI(&mContext));
+		mStats.msDevice = tString("Vulkan, ") + mContext.GetDeviceName();
 
 		mlMultisampling = alMultisampling > 1 ? mContext.GetMaxSamples(alMultisampling) : 0;
 		if(mlMultisampling < 2) mlMultisampling = 0;
@@ -832,7 +846,10 @@ namespace hpl {
 		}
 
 		if(PrepareDraw(nvrhi::PrimitiveType::TriangleFan, arrays, NULL))
+		{
 			mpCommandList->draw(nvrhi::DrawArguments().setVertexCount(4));
+			mStats.AddDraw(2);
+		}
 
 		SetColor(avVtx[3].col);
 		float *pCurrent = mVertexState.mvCurrentTexCoord[0];
@@ -1038,6 +1055,9 @@ namespace hpl {
 		mpGeometryHeap->EndFrame(lSubmission);
 		if(mpRayTracing) mpRayTracing->EndFrame(lSubmission);
 
+		mStats.mfWaitTime += mContext.TakeWaitTime();
+		if(mStats.mbActive && mlFrame % 32 == 0) mContext.GetVideoMemory(mStats.mfVideoMemory, mStats.mfVideoMemoryLimit);
+
 		++mlFrame;
 		if(mlFrame == 0) ++mlFrame;
 		// Look it up again in every frame, so that its age is right.
@@ -1153,7 +1173,10 @@ namespace hpl {
 		if(mbBoundArraysOutdated && mpBoundBuffer) mpBoundBuffer->Bind();
 		if(alCount <= 0 || !aIndices.IsValid() || mBoundArrays.mvElements[eVertexAttributeNVRHI_Position] == 0) return;
 		if(PrepareDraw(aType, mBoundArrays, &aIndices))
+		{
 			mpCommandList->drawIndexed(nvrhi::DrawArguments().setVertexCount(alCount));
+			mStats.AddDraw(GetTriangleNum(aType, alCount));
+		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -1249,6 +1272,12 @@ namespace hpl {
 
 	uint64_t cLowLevelGraphicsNVRHI::Submit()
 	{
+		if(mpTimer)
+		{
+			mpCommandList->endTimerQuery(mpTimer);
+			mvSubmittedTimers.push_back(mpTimer);
+			mpTimer = nullptr;
+		}
 		mpCommandList->close();
 		const uint64_t lId = GetDevice()->executeCommandList(mpCommandList);
 		mvSubmissions.push_back(lId);
@@ -1258,6 +1287,15 @@ namespace hpl {
 		{
 			mContext.WaitForSubmission(mvSubmissions.front());
 			mvSubmissions.pop_front();
+		}
+
+		while(!mvSubmittedTimers.empty() && GetDevice()->pollTimerQuery(mvSubmittedTimers.front()))
+		{
+			nvrhi::TimerQueryHandle pTimer = mvSubmittedTimers.front();
+			mvSubmittedTimers.pop_front();
+			mStats.mfGpuTime += GetDevice()->getTimerQueryTime(pTimer) * 1000.0;
+			GetDevice()->resetTimerQuery(pTimer);
+			mvFreeTimers.push_back(pTimer);
 		}
 
 		GetDevice()->runGarbageCollection();
@@ -1420,6 +1458,16 @@ namespace hpl {
 	void cLowLevelGraphicsNVRHI::OpenCommandList()
 	{
 		mpCommandList->open();
+		if(mStats.mbActive)
+		{
+			if(mvFreeTimers.empty()) mpTimer = GetDevice()->createTimerQuery();
+			else
+			{
+				mpTimer = mvFreeTimers.back();
+				mvFreeTimers.pop_back();
+			}
+			if(mpTimer) mpCommandList->beginTimerQuery(mpTimer);
+		}
 		++mlCommandListId;
 		mlPendingUpload = 0;
 		mlDrawsInCommandList = 0;
@@ -1753,11 +1801,15 @@ namespace hpl {
 			const size_t lIndexSize = sizeof(unsigned int) * mvTempIndices.size();
 			memcpy(mpGeometryHeap->AllocTransient(lIndexSize, indices), mvTempIndices.data(), lIndexSize);
 			if(PrepareDraw(aType, arrays, &indices))
+			{
 				mpCommandList->drawIndexed(nvrhi::DrawArguments().setVertexCount((uint32_t)mvTempIndices.size()));
+				mStats.AddDraw(GetTriangleNum(aType, (int)mvTempIndices.size()));
+			}
 		}
 		else if(PrepareDraw(aType, arrays, NULL))
 		{
 			mpCommandList->draw(nvrhi::DrawArguments().setVertexCount(alCount));
+			mStats.AddDraw(GetTriangleNum(aType, alCount));
 		}
 	}
 

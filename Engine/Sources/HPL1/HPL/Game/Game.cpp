@@ -35,7 +35,16 @@
 #include "System/LowLevelSystem.h"
 #include "Game/LowLevelGameSetup.h"
 
+#include <algorithm>
+#include <chrono>
+
 namespace hpl {
+
+	/** In milliseconds, GetApplicationTime has no parts of them. */
+	static double GetExactTime()
+	{
+		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	}
 
 	//////////////////////////////////////////////////////////////////////////
 	// FPS COUNTER
@@ -51,14 +60,23 @@ namespace hpl {
 
 		mfUpdateRate = 1;
 
+		mfMaxFrameTime = mfCpuTime = mfGpuTime = 0;
+		mlDrawCalls = mlTriangles = 0;
+		mfLastFrame = mfLongestFrame = mfCpuTimeSum = 0;
+
 		mpLowLevelSystem = apLowLevelSystem;
 
 		mfFrametimestart = ((float)GetApplicationTime()) / 1000.0f;
 	}
 
-	void cFPSCounter::AddFrame()
+	void cFPSCounter::AddFrame(double afCpuTime, cRenderStats *apStats)
 	{
 		mlFramecounter++;
+
+		const double fNow = GetExactTime();
+		if(mfLastFrame > 0) mfLongestFrame = std::max(mfLongestFrame, fNow - mfLastFrame);
+		mfLastFrame = fNow;
+		mfCpuTimeSum += afCpuTime;
 
 		mfFrametime = (((float)GetApplicationTime()) / 1000.0f) - mfFrametimestart;
 
@@ -66,6 +84,13 @@ namespace hpl {
 		if (mfFrametime >= mfUpdateRate)
 		{
 			mfFPS = ((float)mlFramecounter)/mfFrametime;
+			mfMaxFrameTime = (float)mfLongestFrame;
+			mfCpuTime = (float)(std::max(mfCpuTimeSum - apStats->mfWaitTime, 0.0) / mlFramecounter);
+			mfGpuTime = (float)(apStats->mfGpuTime / mlFramecounter);
+			mlDrawCalls = apStats->mlDrawCalls / mlFramecounter;
+			mlTriangles = (int)(apStats->mlTriangles / mlFramecounter);
+			mfLongestFrame = mfCpuTimeSum = 0;
+			apStats->Reset();
 			mlFramecounter = 0;
 			mfFrametimestart = ((float)GetApplicationTime()) / 1000.0f;
 		}
@@ -363,6 +388,7 @@ namespace hpl {
 		unsigned long lTempFrameTime = GetApplicationTime();
 
 		bool mbIsUpdated = true;
+		double fCpuTime = 0;
 
 		//cMemoryManager::SetLogCreation(true);
 
@@ -374,11 +400,13 @@ namespace hpl {
 			while(mpLogicTimer->WantUpdate() && !mbGameIsDone)
 			{
 				unsigned int lUpdateTime = GetApplicationTime();
+				const double fUpdateStart = GetExactTime();
 
 				mpUpdater->Update(GetStepSize());
 
 				unsigned int lDeltaTime = GetApplicationTime() - lUpdateTime;
 				mfUpdateTime = (float)(lDeltaTime) / 1000.0f;
+				fCpuTime += GetExactTime() - fUpdateStart;
 
 				mbIsUpdated = true;
 
@@ -406,6 +434,7 @@ namespace hpl {
 			if(mbRenderOnce)bDone = true;
 
 
+			const double fRenderStart = GetExactTime();
 			if(mbIsUpdated)
 			{
 				mpScene->UpdateRenderList(mfFrameTime);
@@ -428,9 +457,6 @@ namespace hpl {
 				mpScene->Render(mpUpdater,mfFrameTime);
 				//if(mpScene->GetDrawScene()) LogUpdate("FrameTime: %d ms\n", GetApplicationTime() - lFTime);
 
-				//Update fps counter.
-				mpFPSCounter->AddFrame();
-
 				//Update the screen.
 				mpGraphics->GetLowLevel()->SwapBuffers();
 				//Log("Swap done: %d\n", GetApplicationTime());
@@ -439,6 +465,10 @@ namespace hpl {
 					mpGraphics->GetRenderer3D()->FetchOcclusionQueries();
 					mpUpdater->OnPostBufferSwap();
 				}
+
+				//Update fps counter.
+				mpFPSCounter->AddFrame(fCpuTime + GetExactTime() - fRenderStart, mpGraphics->GetLowLevel()->GetStats());
+				fCpuTime = 0;
 
 				fNumOfTimes++;
 			}

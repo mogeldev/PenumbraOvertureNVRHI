@@ -86,6 +86,7 @@ static cButtonHandlerAction gvDefaultActions[] = {
 
 //Debug:
 {"ResetGame","Keyboard",eKey_F1,false},
+{"ToggleInfo","Keyboard",eKey_F3,false},
 {"SaveGame","Keyboard",eKey_F4,false},
 {"LoadGame","Keyboard",eKey_F5,false},
 //{"LockInput","Keyboard",eKey_k,false},

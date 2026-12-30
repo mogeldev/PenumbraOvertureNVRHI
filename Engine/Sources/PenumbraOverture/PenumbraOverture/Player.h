@@ -139,6 +139,19 @@ public:
 };
 //---------------------------------------------
 
+/** The lines in the upper right corner, each has its own setting, see gvInfoSettings. */
+enum eInfoLine
+{
+	eInfoLine_FPS,
+	eInfoLine_FrameTime,
+	eInfoLine_CpuGpuTime,
+	eInfoLine_DrawCalls,
+	eInfoLine_VideoMemory,
+	eInfoLine_Renderer,
+	eInfoLine_Position,
+	eInfoLine_LastEnum
+};
+
 class cPlayer : public iUpdateable
 {
 friend class cSaveData_cPlayer;
@@ -196,6 +209,9 @@ public:
 	void SetHealth(float afX);
 	void AddHealth(float afX);
 	float GetHealth(){ return mfHealth;}
+
+	/** Switches between the info lines of the settings and all of them. */
+	void ToggleAllInfo(){ mbShowAllInfo = !mbShowAllInfo;}
 	void Damage(float afDamage, ePlayerDamageType aType);
 
 	void DestroyWorldObjects();
@@ -484,7 +500,9 @@ private:
 	tSoundEntityList mlstFootStepSounds;
 
 	//Debug
-	bool mbShowFPS;
+	void DrawInfo();
+	bool mvShowInfo[eInfoLine_LastEnum];
+	bool mbShowAllInfo;
 	bool mbShowHealth;
 	bool mbShowSoundsPlaying;
 

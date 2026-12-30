@@ -19,6 +19,7 @@
 #include "Implementation/VertexBufferOGL.h"
 #include "System/LowLevelSystem.h"
 #include "Math/Math.h"
+#include "Graphics/LowLevelGraphics.h"
 
 #include <GL/GLee.h>
 
@@ -233,6 +234,7 @@ namespace hpl {
 		if(mlElementNum<0) lSize = GetIndexNum();
 
 		glDrawElements(mode,lSize,GL_UNSIGNED_INT, &mvIndexArray[0]);
+		mpLowLevelGraphics->GetStats()->AddDraw(mode==GL_TRIANGLES ? lSize/3 : mode==GL_QUADS ? lSize/2 : 0);
 	}
 
 	void cVertexBufferOGL::DrawIndices(unsigned int *apIndices, int alCount,
@@ -249,6 +251,7 @@ namespace hpl {
 		//////////////////////////////////
 		//Bind and draw the buffer
 		glDrawElements(mode, alCount, GL_UNSIGNED_INT, apIndices);
+		mpLowLevelGraphics->GetStats()->AddDraw(mode==GL_TRIANGLES ? alCount/3 : mode==GL_QUADS ? alCount/2 : 0);
 	}
 
 

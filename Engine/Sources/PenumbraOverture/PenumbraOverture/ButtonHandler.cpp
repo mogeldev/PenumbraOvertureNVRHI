@@ -363,6 +363,10 @@ void cButtonHandler::Update(float afTimeStep)
 				mpInit->mpSaveHandler->AutoLoad(_W("auto"));
 			}
 		}
+		if(mpInput->BecameTriggerd("ToggleInfo"))
+		{
+			mpInit->mpPlayer->ToggleAllInfo();
+		}
 		if(mpInput->BecameTriggerd("PrintLog"))
 		{
 			Log("-------------- START RENDERING LOG ------------------------\n");

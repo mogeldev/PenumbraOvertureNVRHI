@@ -19,6 +19,7 @@
 #include "Implementation/VertexBufferVBO.h"
 #include "System/LowLevelSystem.h"
 #include "Math/Math.h"
+#include "Graphics/LowLevelGraphics.h"
 
 #include <memory.h>
 
@@ -170,6 +171,7 @@ namespace hpl {
 		glBindBufferARB(GL_ELEMENT_ARRAY_BUFFER_ARB,mlElementHandle);
 
 		glDrawElements(mode,lSize,GL_UNSIGNED_INT, (char*) NULL);
+		mpLowLevelGraphics->GetStats()->AddDraw(mode==GL_TRIANGLES ? lSize/3 : mode==GL_QUADS ? lSize/2 : 0);
 
 		glBindBufferARB(GL_ELEMENT_ARRAY_BUFFER_ARB,0);
 	}
@@ -189,6 +191,7 @@ namespace hpl {
 		//////////////////////////////////
 		//Bind and draw the buffer
 		glDrawElements(mode, alCount, GL_UNSIGNED_INT, apIndices);
+		mpLowLevelGraphics->GetStats()->AddDraw(mode==GL_TRIANGLES ? alCount/3 : mode==GL_QUADS ? alCount/2 : 0);
 	}
 
 

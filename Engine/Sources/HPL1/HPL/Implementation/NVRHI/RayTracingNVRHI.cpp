@@ -692,7 +692,13 @@ namespace hpl {
 		}
 		mbDrawn = false;
 		mpGraphics->SetJitter(mvJitter);
-		if(mbDlss) mpGraphics->SetWorldTarget(mDlss.GetWorldTarget());
+		mpGraphics->GetStats()->mvWorldSize = cVector2l(0,0);
+		if(mbDlss)
+		{
+			mpGraphics->SetWorldTarget(mDlss.GetWorldTarget());
+			const cVector2f vSize = mpGraphics->GetScreenSize();
+			mpGraphics->GetStats()->mvWorldSize = cVector2l((int)vSize.x, (int)vSize.y);
+		}
 	}
 
 	//-----------------------------------------------------------------------
