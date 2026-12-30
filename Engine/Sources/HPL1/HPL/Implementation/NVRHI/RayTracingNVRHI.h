@@ -21,6 +21,7 @@
 
 #include "Graphics/LightDefinition.h"
 #include "Graphics/RayTracing.h"
+#include "Implementation/NVRHI/DlssNVRHI.h"
 #include "Implementation/NVRHI/GeometryHeapNVRHI.h"
 #include "Implementation/NVRHI/GpuProgramNVRHI.h"
 
@@ -262,8 +263,9 @@ namespace hpl {
 
 		bool Init();
 
+		void SetDlss(eDlssMode aMode, int alModel);
 		bool DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
-		void BeginWorld();
+		void BeginWorld(bool abNeedsDepth, bool abNeedsSize);
 		void EndWorld();
 
 		void ReleaseMesh(cRayMeshNVRHI &aMesh);
@@ -398,6 +400,8 @@ namespace hpl {
 		cRayPassContextNVRHI GetContext(nvrhi::IDescriptorTable *apTextures);
 		/** Writes the constants and makes everything readable that shaders find through addresses and arrays. */
 		void PrepareShaders();
+		void DrawWater();
+		void DrawDlss();
 		void CollectObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
 		void CollectLightData(cWorld3D *apWorld);
 		const cRayMaterial& GetMaterial(iMaterial *apMaterial);
@@ -423,9 +427,15 @@ namespace hpl {
 		cIndirectLightNVRHI mReflections;
 		cModernLightNVRHI mModernLight;
 		cAntiAliasingNVRHI mAntiAliasing;
+		cDlssNVRHI mDlss;
+		cRayPassNVRHI mMotionPass;
 		cRayCamera mLastCamera;
 		cRayConstants mConstants;
 		cVector2f mvJitter;
+		// What happens with the current world
+		bool mbDlss;
+		bool mbAntiAliasing;
+		unsigned int mlLastDlssFrame;
 		/** DrawLitObjects has drawn the current world. */
 		bool mbDrawn;
 		bool mbHasWater;

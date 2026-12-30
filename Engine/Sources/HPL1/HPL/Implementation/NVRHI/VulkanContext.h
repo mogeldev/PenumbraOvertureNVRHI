@@ -106,11 +106,16 @@ namespace hpl {
 		nvrhi::Format GetDepthFormat() const { return mDepthFormat; }
 		/** Ray queries, buffer addresses and big arrays of textures can be used. */
 		bool HasRayTracing() const { return mbRayTracing; }
+		/** What the NVIDIA driver needs for DLSS, only with ray tracing */
+		bool HasDlssExtensions() const { return mbDlssExtensions; }
 		int GetMaxSamples(int alWanted) const;
 		float GetMaxAnisotropy() const { return mProperties.limits.maxSamplerAnisotropy; }
 		int GetErrorCount() const { return mlErrorCount; }
 
+		VkInstance GetVkInstance() const { return mInstance; }
+		VkPhysicalDevice GetVkPhysicalDevice() const { return mPhysicalDevice; }
 		VkDevice GetVkDevice() const { return mVkDevice; }
+		static PFN_vkGetInstanceProcAddr GetInstanceProcAddr();
 
 		#define HPL_VULKAN_DECLARE(name) PFN_##name name = nullptr;
 		HPL_VULKAN_GLOBAL_FUNCTIONS(HPL_VULKAN_DECLARE)
@@ -128,6 +133,8 @@ namespace hpl {
 		bool PickPhysicalDevice(bool abLogReasons);
 		bool CheckPhysicalDevice(VkPhysicalDevice aDevice, std::string &asReason);
 		bool CheckRayTracing(std::string &asReason);
+		/** Turns on the extensions if all of them are there. */
+		bool AddDeviceExtensions(const char* const *apNames, size_t alNum);
 		bool CreateDevice();
 		bool CreateSwapchain();
 		bool RecreateSwapchain();
@@ -136,6 +143,7 @@ namespace hpl {
 		bool mbValidation;
 		bool mbRayTracingWanted;
 		bool mbRayTracing;
+		bool mbDlssExtensions;
 		int mlErrorCount;
 		bool mbLibraryLoaded;
 

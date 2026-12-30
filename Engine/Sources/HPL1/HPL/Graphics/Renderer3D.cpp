@@ -443,10 +443,16 @@ namespace hpl {
 		// cache entry in the middle of RenderTrans().
 		if(mpPostEffects)
 			(void)mpPostEffects->GetScreenBuffer(0);
-		BeginRendering(apCamera);
 
 		iRayTracing *pRayTracing = mbRayTracingActive ? mpLowLevelGraphics->GetRayTracing() : NULL;
-		if(pRayTracing) pRayTracing->BeginWorld();
+		if(pRayTracing)
+		{
+			// These two draw the objects again after the world is finished.
+			const bool bNeedsDepth = mpPostEffects && mpPostEffects->GetActive() &&
+									(mpPostEffects->GetDepthOfFieldActive() || mpPostEffects->GetMotionBlurActive());
+			pRayTracing->BeginWorld(bNeedsDepth, mbRefractionUsed);
+		}
+		BeginRendering(apCamera);
 
 		mRenderSettings.Clear();
 

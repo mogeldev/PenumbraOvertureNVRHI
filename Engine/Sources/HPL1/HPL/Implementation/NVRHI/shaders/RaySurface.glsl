@@ -41,8 +41,7 @@ Surface LoadSurface(Hit hit, Instance i, vec3 ray, vec3 rayRight, vec3 rayUp)
 	vec2 dx = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, camera.position.xyz, rayRight)) - texCoord;
 	vec2 dy = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, camera.position.xyz, rayUp)) - texCoord;
 
-	// The pictures that are put together have more details than one of them.
-	if(jitter.w != 0.0) { dx *= 0.7; dy *= 0.7; }
+	if(jitter.w != 0.0) { dx *= jitter.w; dy *= jitter.w; }
 
 	s.diffuse = textureGrad(TEXTURE(i.diffuseMap), texCoord, dx, dy).rgb;
 

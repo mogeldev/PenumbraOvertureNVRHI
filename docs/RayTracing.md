@@ -15,6 +15,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, `VK_KHR_accelerat
 | Modern light, on by default | `ModernLight="false"` turns it off | |
 | Reflections, on by default | `Reflections="false"` turns them off | |
 | Smooth edges, on by default | `AntiAliasing="false"` turns them off | |
+| DLSS, on by default if its file is there | `DLSS="Off"` turns it off | |
 | Write all lights to `hpl.log` | | `PENUMBRA_LIGHT_TRACE=1` |
 
 The log says `Ray tracing: on` or the reason why it is not possible. The list of lights works with every backend. It is written when a level starts and when lights are added or removed.
@@ -68,7 +69,7 @@ A light only has shadows if `mbCastShadows` is set. Objects cast them under the 
 
 ## Effects
 
-`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetReflections` and `SetAntiAliasing` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
+`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetReflections`, `SetAntiAliasing` and `SetDlss` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
 
 **Soft shadows:** `LightVisibility` sends 4 rays to the edge of the lamp and 12 more if they do not agree. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
 
@@ -110,6 +111,17 @@ Every picture is drawn a part of a pixel further, and `RayAntiAliasing.frag` mix
 
 `TextureAnisotropy="16"` in `settings.cfg`, or Anisotropy in the graphics menu, makes textures sharp that are seen from the side. It works with every backend.
 
+## DLSS
+
+With DLSS the world is drawn into a smaller picture, and a neural network of NVIDIA makes one with the size of the screen out of it and the ones before. Post effects, menus and text come later with all pixels.
+
+- `cDlssNVRHI` talks to the NVIDIA driver directly. It declares the few functions it needs, so there is nothing of the DLSS SDK in this project, neither for building nor in a release. The model is in `nvngx_dlss.dll`, which the player puts next to the game.
+- `cLowLevelGraphicsNVRHI::SetWorldTarget` changes where everything is drawn, between `BeginWorld` and `EndWorld`. The screen seems to be smaller for the renderer in this time.
+- `RayMotion.frag` writes the depth and the way of every pixel since the last picture. It uses the same ray as the smooth edges.
+- DLSS gets the picture after the tone mapping, because fog and transparent objects are drawn on top of that.
+- Refractions copy parts of the screen while the world is drawn, so with `Refractions="true"` there is only `DLAA`. Depth of field and motion blur need the depth of the world afterwards. While they are active there is neither DLSS nor smooth edges.
+- `FSAA` has to be 0, otherwise the smooth edges take over.
+
 ## How it works
 
 `cRenderer3D` calls `iRayTracing::DrawLitObjects` instead of its passes per light. Everything before and after stays the same, so fog, sky, transparent objects and post effects still work.
@@ -145,7 +157,7 @@ PenumbraRenderTest compare vk rays
 ## Known limits
 
 - The silhouettes have no multisampling, `AntiAliasing` is there for them.
-- Animated characters, particles and fog have no place in the last picture of their own, only the limit for colors keeps them clean.
+- Animated characters, particles and fog have no place in the last picture of their own, only the limit for colors keeps them clean. With DLSS they can leave light trails.
 - Materials without lights, for example `Flat` and `EnvironmentMapReflect`, are drawn by the normal renderer. They still cast shadows.
 - Every pixel checks all lights. That is fine for a base, but levels with many lights will need a selection.
 - Reflections do not show transparent objects, particles, fog or other reflections. Light on things that the camera does not see has no indirect light there, only a part of the ambient light.

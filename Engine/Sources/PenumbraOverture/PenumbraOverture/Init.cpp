@@ -471,6 +471,15 @@ bool cInit::Init(tString asCommandLine)
 		pRayTracing->SetModernLight(mpConfig->GetBool("Graphics","ModernLight",true));
 		pRayTracing->SetAntiAliasing(mpConfig->GetBool("Graphics","AntiAliasing",true));
 		pRayTracing->SetReflections(mpConfig->GetBool("Graphics","Reflections",true));
+
+		const char* const vDlssModes[] = {"Off","DLAA","Quality","Balanced","Performance","UltraPerformance"};
+		const tString sDlss = cString::ToLowerCase(mpConfig->GetString("Graphics","DLSS","Performance"));
+		int lDlssMode = eDlssMode_Off;
+		for(int i=0; i<=eDlssMode_UltraPerformance; ++i)
+			if(sDlss == cString::ToLowerCase(vDlssModes[i])) lDlssMode = i;
+		// The models of DLSS 4 and 4.5 are the presets K and M, with Auto DLSS chooses.
+		const tString sModel = mpConfig->GetString("Graphics","DLSSModel","Auto");
+		pRayTracing->SetDlss((eDlssMode)lDlssMode, sModel == "4.5" ? 13 : sModel == "4" ? 11 : 0);
 	}
     
 #ifdef  TIMELIMIT
@@ -894,6 +903,8 @@ void cInit::Exit()
 	mpConfig->SetBool("Graphics","ModernLight",mpConfig->GetBool("Graphics","ModernLight",true));
 	mpConfig->SetBool("Graphics","AntiAliasing",mpConfig->GetBool("Graphics","AntiAliasing",true));
 	mpConfig->SetBool("Graphics","Reflections",mpConfig->GetBool("Graphics","Reflections",true));
+	mpConfig->SetString("Graphics","DLSS",mpConfig->GetString("Graphics","DLSS","Performance"));
+	mpConfig->SetString("Graphics","DLSSModel",mpConfig->GetString("Graphics","DLSSModel","Auto"));
 	mpConfig->SetInt("Graphics","FSAA",mlFSAA);
 	mpConfig->SetBool("Graphics","PostEffects",mbPostEffects);
 	mpConfig->SetInt("Graphics","ShaderQuality",iMaterial::GetQuality());

@@ -32,18 +32,18 @@ vec3 ReadLight(texture2D light, texture2D surfaces, vec2 uv, vec3 position, vec3
 	vec2 p = uv * vec2(indirectSize.xy) - 0.5;
 	ivec2 base = ivec2(floor(p));
 	vec2 f = p - vec2(base);
-	vec3 sum = vec3(0.0);
-	float weights = 0.0;
+	vec4 sum = vec4(0.0), around = vec4(0.0);
 	for(int i = 0; i < 4; ++i)
 	{
 		ivec2 o = ivec2(i & 1, i >> 1);
 		vec2 b = mix(1.0 - f, f, vec2(o));
-		float w = (b.x * b.y + 0.001) * SurfaceWeight(surfaces, camera, base + o, position, normal);
-		if(w <= 0.0) continue;
-		sum += texelFetch(light, base + o, 0).rgb * w;
-		weights += w;
+		float w = b.x * b.y + 0.001;
+		vec4 c = vec4(texelFetch(light, clamp(base + o, ivec2(0), ivec2(indirectSize.xy) - 1), 0).rgb, 1.0) * w;
+		around += c;
+		sum += c * SurfaceWeight(surfaces, camera, base + o, position, normal);
 	}
-	return weights > 0.0 ? sum / weights : vec3(0.0);
+	// Thin things can be missing in the small picture, they get the light around them.
+	return sum.a > 0.0001 ? sum.rgb / sum.a : around.rgb / around.a;
 }
 
 /** The light at any point. \return the number of pictures in it, 0 if the camera does not see the point */

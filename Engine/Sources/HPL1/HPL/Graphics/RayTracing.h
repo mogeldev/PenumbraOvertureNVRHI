@@ -24,11 +24,23 @@ namespace hpl {
 	class cRenderSettings;
 	class cWorld3D;
 
+	/** How many pixels DLSS starts with. DLAA has as many as the screen and only smooths edges. */
+	enum eDlssMode
+	{
+		eDlssMode_Off,
+		eDlssMode_DLAA,
+		eDlssMode_Quality,
+		eDlssMode_Balanced,
+		eDlssMode_Performance,
+		eDlssMode_UltraPerformance
+	};
+
 	/** What a render backend offers if the GPU can trace rays, see iLowLevelGraphics::GetRayTracing. */
 	class iRayTracing
 	{
 	public:
-		iRayTracing() : mbSoftShadows(false), mbIndirectLight(false), mbModernLight(false), mbAntiAliasing(false), mbReflections(false) {}
+		iRayTracing() : mbSoftShadows(false), mbIndirectLight(false), mbModernLight(false), mbAntiAliasing(false), mbReflections(false),
+						mDlssMode(eDlssMode_Off), mlDlssModel(0) {}
 		virtual ~iRayTracing(){}
 
 		// The effects are off by default, then the picture is the same as without rays.
@@ -57,8 +69,22 @@ namespace hpl {
 		void SetReflections(bool abX){ mbReflections = abX;}
 		bool GetReflections() const { return mbReflections;}
 
-		/** Has to be called before anything of the world is drawn. */
-		virtual void BeginWorld()=0;
+		/**
+		 * Draws the world with fewer pixels and lets a neural network make the picture out of
+		 * several of them. Takes the place of the anti aliasing if it is possible.
+		 * \param alModel The preset of NVIDIA, 0 lets DLSS choose.
+		 */
+		virtual void SetDlss(eDlssMode aMode, int alModel){ mDlssMode = aMode; mlDlssModel = alModel;}
+		eDlssMode GetDlssMode() const { return mDlssMode;}
+		int GetDlssModel() const { return mlDlssModel;}
+
+		/**
+		 * Has to be called before anything of the world is drawn, also before the screen is cleared.
+		 * The size of the screen can be smaller until EndWorld.
+		 * \param abNeedsDepth Something uses the depth buffer after EndWorld, so the picture can not be smoothed.
+		 * \param abNeedsSize Something reads the picture of the world while it is drawn, so it needs its full size.
+		 */
+		virtual void BeginWorld(bool abNeedsDepth, bool abNeedsSize)=0;
 		/** Has to be called when the world is finished, before post effects and menus. */
 		virtual void EndWorld()=0;
 
@@ -77,6 +103,8 @@ namespace hpl {
 		bool mbModernLight;
 		bool mbAntiAliasing;
 		bool mbReflections;
+		eDlssMode mDlssMode;
+		int mlDlssModel;
 	};
 
 };

@@ -192,6 +192,7 @@ struct cOption
 
 static bool UseVulkan() { return SDL_strcasecmp(Get("Graphics", "RenderBackend", "OpenGL").c_str(), "vulkan") == 0; }
 static bool UseRayTracing() { return UseVulkan() && GetBool("Graphics", "RayTracing", false); }
+static bool UseDlss() { return UseRayTracing() && SDL_strcasecmp(Get("Graphics", "DLSS", "Performance").c_str(), "off") != 0; }
 static bool UsePostEffects() { return GetBool("Graphics", "PostEffects", true); }
 static bool UseMotionBlur() { return UsePostEffects() && GetBool("Graphics", "MotionBlur", false); }
 static bool SkipsMenu() { return !GetBool("Game", "ShowPreMenu", true) && !GetBool("Game", "ShowMenu", true); }
@@ -235,7 +236,14 @@ static std::vector<cOption> gvOptions = {
 	{eTab_RayTracing, "Modern light", "Graphics", "ModernLight", eOption_Bool, "true",
 		"Brighter lamps, darker corners and automatic exposure. Turn it off for the light of the original game.", 0, 0, {}, UseRayTracing},
 	{eTab_RayTracing, "Reflections", "Graphics", "Reflections", eOption_Bool, "true", "On metal, wet rock, glass and water.", 0, 0, {}, UseRayTracing},
-	{eTab_RayTracing, "Smooth edges", "Graphics", "AntiAliasing", eOption_Bool, "true", "", 0, 0, {}, UseRayTracing},
+	{eTab_RayTracing, "Smooth edges", "Graphics", "AntiAliasing", eOption_Bool, "true", "DLSS takes its place if it is on.", 0, 0, {}, UseRayTracing},
+	{eTab_RayTracing, "DLSS", "Graphics", "DLSS", eOption_Choice, "Performance",
+		"Draws fewer pixels and lets a neural network do the rest. Needs a GeForce RTX and the file nvngx_dlss.dll next to the game.", 0, 0,
+		{{"Off", "Off"}, {"DLAA (all pixels)", "DLAA"}, {"Quality", "Quality"}, {"Balanced", "Balanced"},
+		 {"Performance", "Performance"}, {"Ultra performance", "UltraPerformance"}}, UseRayTracing},
+	{eTab_RayTracing, "DLSS model", "Graphics", "DLSSModel", eOption_Choice, "Auto",
+		"NVIDIA uses 4.5 for Performance and Ultra performance, and 4 for the others. 4.5 needs a lot of time on a GeForce RTX 20 or 30.", 0, 0,
+		{{"Like NVIDIA", "Auto"}, {"DLSS 4", "4"}, {"DLSS 4.5", "4.5"}}, UseDlss},
 
 	{eTab_Sound, "Volume", "Sound", "Volume", eOption_Float, "1.000000", "", 0.0f, 1.0f},
 	{eTab_Sound, "Sound device", "Sound", "DeviceName", eOption_Choice, "NULL", ""}, // Filled in main

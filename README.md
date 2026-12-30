@@ -27,6 +27,7 @@ This is a fork of [NakedPenumbra](https://github.com/atsb/NakedPenumbra) by atsb
 
 - **Vulkan 1.3 renderer**, built on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI), the rendering interface from NVIDIA
 - **Ray tracing** with soft shadows, indirect light, a modern light with exposure, reflections, and smooth edges
+- **DLSS** Super Resolution with the models of DLSS 4 and 4.5, together with ray tracing
 - **Launcher** with all settings, key bindings and gamepad buttons
 
 macOS and Android are not supported.
@@ -40,7 +41,7 @@ macOS and Android are not supported.
 | Ray tracing | Optional, needs the Vulkan renderer |
 
 - **Tested:** all three run in the real game on Windows with a GeForce RTX 2080 Ti. At the start of the levels tested so far, Vulkan looks the same as OpenGL. With ray tracing and without its effects, only highlights on large surfaces look different, see [docs/RayTracing.md](docs/RayTracing.md#test).
-- **Untested:** the launcher on Linux, videos, a longer playthrough, and Linux on a real GPU.
+- **Untested:** DLSS with other cards than a GeForce RTX 2080 Ti, the launcher on Linux, videos, a longer playthrough, and Linux on a real GPU.
 
 ## Running the game
 
@@ -71,6 +72,8 @@ The most important entries:
 | `ModernLight` | `Graphics` | `true` | Brighter lamps, darker corners and exposure, only with ray tracing. `false` brings back the light of the original game |
 | `Reflections` | `Graphics` | `true` | Reflections on metal, wet rock, glass and water, only with ray tracing |
 | `AntiAliasing` | `Graphics` | `true` | Smooth edges, only with ray tracing |
+| `DLSS` | `Graphics` | `Performance` | `Off`, `DLAA`, `Quality`, `Balanced`, `Performance` or `UltraPerformance`, see [DLSS](#dlss) |
+| `DLSSModel` | `Graphics` | `Auto` | `4`, `4.5` or `Auto` for the choice of NVIDIA |
 | `TextureAnisotropy` | `Graphics` | `1` | `16` makes textures sharper that are seen from the side, with every renderer |
 | `LimitFPS` | `Graphics` | `true` | Frame rate limit |
 | `ShowFPS` | `Debug` | `false` | Show the frame rate in the game |
@@ -84,6 +87,14 @@ Needs a GPU with Vulkan 1.3, otherwise the game uses OpenGL. The log shows which
 Needs a GPU with hardware ray tracing (`VK_KHR_ray_query`, `VK_KHR_acceleration_structure` and `VK_KHR_ray_tracing_pipeline`), for example a GeForce RTX. Otherwise the game uses the normal lighting. The log says `Ray tracing: on` or why it is not possible.
 
 [docs/RayTracing.md](docs/RayTracing.md) explains the light sources, the effects and the [known limits](docs/RayTracing.md#known-limits).
+
+### DLSS
+
+Needs Windows, a GeForce RTX with a current driver, ray tracing, and the file `nvngx_dlss.dll` next to `PenumbraOverture.exe`. The file belongs to NVIDIA and is not part of this project. You find it in the [DLSS SDK](https://github.com/NVIDIA/DLSS) under `lib/Windows_x86_64/rel`, with a license of its own. DLSS 4.5 needs version 310.5 or newer. Without the file the game uses `AntiAliasing`.
+
+- `Performance` draws a quarter of the pixels and `Quality` a bit less than half of them. `DLAA` draws all of them and only smooths edges.
+- With `Auto`, DLSS chooses its model: 4.5 for `Performance` and `UltraPerformance`, 4 for the others.
+- The model of 4.5 needs a lot of time on a GeForce RTX 20 or 30. On a GeForce RTX 2080 Ti in 2560 x 1440, a level with many lights has 72 frames per second without DLSS, 115 with `Performance` and 4.5, 108 with `Quality` and 4, but only 76 with `Quality` and 4.5.
 
 ## Building
 

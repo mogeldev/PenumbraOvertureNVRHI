@@ -66,7 +66,8 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	uvec4 indirectSize;
 	// 1 for the modern light, part of the new exposure in the next one
 	vec4 look;
-	// How far everything is moved in pixels, 1 if there is a last smooth picture, 1 for anti aliasing
+	// How far everything is moved in pixels, 1 if there is a last smooth picture,
+	// size of the pixels for the filter of the textures or 0 if pictures are not put together
 	vec4 jitter;
 	// 1 for reflections, 1 if there are reflections of the last picture, time in seconds
 	vec4 mirror;

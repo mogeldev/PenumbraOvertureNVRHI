@@ -457,11 +457,14 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cRayTracingNVRHI::cRayTracingNVRHI(cLowLevelGraphicsNVRHI *apGraphics)
+	cRayTracingNVRHI::cRayTracingNVRHI(cLowLevelGraphicsNVRHI *apGraphics) : mDlss(apGraphics->GetContext())
 	{
 		mLastCamera = cRayCamera();
 		mConstants = cRayConstants();
 		mvJitter = cVector2f(0,0);
+		mbDlss = false;
+		mbAntiAliasing = false;
+		mlLastDlssFrame = 0;
 		mbDrawn = false;
 		mbHasWater = false;
 		mpGraphics = apGraphics;
@@ -487,7 +490,8 @@ namespace hpl {
 		if(!mVertexStage.Create(pDevice, "Present.vert", eGpuProgramType_Vertex) ||
 			!mLitPass.Create(pDevice, "RayLitObjects.frag") || !mModernLitPass.Create(pDevice, "RayLitObjects.frag") ||
 			!mWaterPass.Create(pDevice, "RayWater.frag") || !mIndirectLight.Init(pDevice, "RayIndirectTrace.frag", 3) ||
-			!mReflections.Init(pDevice, "RayReflectionTrace.frag", 1) || !mModernLight.Init(pDevice) || !mAntiAliasing.Init(pDevice)) return false;
+			!mReflections.Init(pDevice, "RayReflectionTrace.frag", 1) || !mModernLight.Init(pDevice) || !mAntiAliasing.Init(pDevice) ||
+			!mMotionPass.Create(pDevice, "RayMotion.frag")) return false;
 
 		nvrhi::BindingLayoutDesc desc;
 		desc.visibility = nvrhi::ShaderType::Pixel;
@@ -591,7 +595,8 @@ namespace hpl {
 		constants.mvLook[1] = mModernLight.GetAdaptation();
 		constants.mvJitter[0] = mvJitter.x;
 		constants.mvJitter[1] = mvJitter.y;
-		constants.mvJitter[3] = GetAntiAliasing() ? 1.0f : 0.0f;
+		// The pictures that are put together have more details than one of them.
+		constants.mvJitter[3] = mbDlss ? 0.7f * mDlss.GetScale() : mbAntiAliasing ? 0.7f : 0.0f;
 		constants.mvMirror[0] = bReflections ? 1.0f : 0.0f;
 		constants.mvMirror[1] = bReflections && mReflections.HasLast() ? 1.0f : 0.0f;
 		constants.mvMirror[2] = (float)(GetApplicationTime() % 3600000) / 1000.0f;
@@ -657,17 +662,37 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cRayTracingNVRHI::BeginWorld()
+	void cRayTracingNVRHI::SetDlss(eDlssMode aMode, int alModel)
 	{
+		iRayTracing::SetDlss(aMode, alModel);
+		// Takes some seconds, better now than in the first picture.
+		if(aMode != eDlssMode_Off) mDlss.Load();
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::BeginWorld(bool abNeedsDepth, bool abNeedsSize)
+	{
+		const cVector2f vScreenSize = mpGraphics->GetScreenSize();
+		eDlssMode mode = GetDlssMode();
+		if(abNeedsSize && mode != eDlssMode_Off) mode = eDlssMode_DLAA;
+		mbDlss = mode != eDlssMode_Off && !abNeedsDepth && !mpGraphics->IsMultisampled() &&
+				mDlss.Prepare(mpGraphics->GetCommandList(), cVector2l((int)vScreenSize.x, (int)vScreenSize.y), mode, GetDlssModel());
+		mbAntiAliasing = GetAntiAliasing() && !abNeedsDepth && !mbDlss;
+
 		mvJitter = cVector2f(0,0);
 		// Without EndWorld to put the pictures together, the world would only shake.
-		if(GetAntiAliasing() && mbDrawn)
+		if((mbDlss || mbAntiAliasing) && mbDrawn)
 		{
-			const int lIndex = (int)(mpGraphics->GetFrame() % 8) + 1;
+			// Every pixel of the screen should get its own points.
+			const float fScale = mbDlss ? mDlss.GetScale() : 1.0f;
+			const int lPoints = (int)(8.0f / (fScale * fScale) + 0.5f);
+			const int lIndex = (int)(mpGraphics->GetFrame() % lPoints) + 1;
 			mvJitter = cVector2f(GetHalton(lIndex, 2) - 0.5f, GetHalton(lIndex, 3) - 0.5f);
 		}
 		mbDrawn = false;
 		mpGraphics->SetJitter(mvJitter);
+		if(mbDlss) mpGraphics->SetWorldTarget(mDlss.GetWorldTarget());
 	}
 
 	//-----------------------------------------------------------------------
@@ -675,23 +700,18 @@ namespace hpl {
 	void cRayTracingNVRHI::EndWorld()
 	{
 		mpGraphics->SetJitter(cVector2f(0,0));
-		const bool bWater = mbHasWater && mConstants.mvMirror[0] != 0;
-		if(!mbDrawn || (!GetAntiAliasing() && !bWater)) return;
+		if(mbDrawn && mbHasWater && mConstants.mvMirror[0] != 0) DrawWater();
+		if(mbDlss)
+		{
+			mpGraphics->SetWorldTarget(NULL);
+			DrawDlss();
+			return;
+		}
+		if(!mbDrawn || !mbAntiAliasing) return;
 
 		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
 		if(!pTextures) return;
 		const cRayPassContextNVRHI context = GetContext(pTextures);
-
-		if(bWater)
-		{
-			const bool bIndirectLight = mConstants.mvEffects[1] != 0;
-			PrepareShaders();
-			mWaterPass.Draw(context, mpGraphics->GetFramebuffer(), GetPictureSet(
-				bIndirectLight ? mIndirectLight.GetLight() : NULL, bIndirectLight ? mIndirectLight.GetSurfaces() : NULL,
-				mConstants.mvLook[0] != 0 ? mModernLight.GetExposure() : NULL, NULL), true, true);
-		}
-		if(!GetAntiAliasing()) return;
-
 		if(!mAntiAliasing.BeginFrame(context, mpGraphics->GetFinishedPicture(), mpGraphics->GetFrame())) return;
 		mConstants.mvJitter[2] = mAntiAliasing.HasLast() ? 1.0f : 0.0f;
 		PrepareShaders();
@@ -781,6 +801,44 @@ namespace hpl {
 		for(const nvrhi::TextureHandle &pTexture : mTextures.GetTextures())
 			pCommandList->setTextureState(pTexture, nvrhi::AllSubresources, nvrhi::ResourceStates::ShaderResource);
 		pCommandList->commitBarriers();
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::DrawWater()
+	{
+		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
+		if(!pTextures) return;
+		const bool bIndirectLight = mConstants.mvEffects[1] != 0;
+		PrepareShaders();
+		mWaterPass.Draw(GetContext(pTextures), mpGraphics->GetFramebuffer(), GetPictureSet(
+			bIndirectLight ? mIndirectLight.GetLight() : NULL, bIndirectLight ? mIndirectLight.GetSurfaces() : NULL,
+			mConstants.mvLook[0] != 0 ? mModernLight.GetExposure() : NULL, NULL), true, true);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::DrawDlss()
+	{
+		nvrhi::ICommandList *pCommandList = mpGraphics->GetCommandList();
+		nvrhi::IDescriptorTable *pTextures = mbDrawn ? mTextures.GetTable(mvReleasedResources) : NULL;
+		if(pTextures)
+		{
+			PrepareShaders();
+			mMotionPass.Draw(GetContext(pTextures), mDlss.GetMotionTarget(), GetPictureSet(NULL, NULL, NULL, NULL));
+		}
+		else
+		{
+			// No rays without objects
+			const nvrhi::FramebufferDesc &desc = mDlss.GetMotionTarget()->getDesc();
+			pCommandList->clearTextureFloat(desc.colorAttachments[0].texture, nvrhi::AllSubresources, nvrhi::Color(1.0f));
+			pCommandList->clearTextureFloat(desc.colorAttachments[1].texture, nvrhi::AllSubresources, nvrhi::Color(0.0f));
+		}
+
+		const unsigned int lFrame = mpGraphics->GetFrame();
+		nvrhi::ITexture *pResult = mDlss.Draw(pCommandList, mvJitter, !pTextures || mlLastDlssFrame + 1 != lFrame);
+		mlLastDlssFrame = lFrame;
+		if(pResult) pCommandList->copyTexture(mpGraphics->GetFinishedPicture(), nvrhi::TextureSlice(), pResult, nvrhi::TextureSlice());
 	}
 
 	//-----------------------------------------------------------------------

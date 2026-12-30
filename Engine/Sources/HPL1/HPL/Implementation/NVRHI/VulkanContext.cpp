@@ -37,6 +37,12 @@ namespace hpl {
 		VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME
 	};
 
+	static const char* const gvDlssExtensions[] = {
+		VK_NVX_BINARY_IMPORT_EXTENSION_NAME,
+		VK_NVX_IMAGE_VIEW_HANDLE_EXTENSION_NAME,
+		VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME
+	};
+
 	// VulkanDispatcher.cpp
 	void InitVulkanDispatcher(PFN_vkGetInstanceProcAddr apGetProc, VkInstance aInstance, VkDevice aDevice);
 
@@ -50,6 +56,7 @@ namespace hpl {
 	{
 		mbRayTracingWanted = abRayTracing;
 		mbRayTracing = false;
+		mbDlssExtensions = false;
 		const char *pValidation = getenv("PENUMBRA_VULKAN_VALIDATION");
 		mbValidation = pValidation && pValidation[0] != '\0' && pValidation[0] != '0';
 		mlErrorCount = 0;
@@ -569,6 +576,30 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	bool cVulkanContext::AddDeviceExtensions(const char* const *apNames, size_t alNum)
+	{
+		uint32_t lNum = 0;
+		vkEnumerateDeviceExtensionProperties(mPhysicalDevice, NULL, &lNum, NULL);
+		std::vector<VkExtensionProperties> vExtensions(lNum);
+		vkEnumerateDeviceExtensionProperties(mPhysicalDevice, NULL, &lNum, vExtensions.data());
+		for(size_t i=0; i<alNum; ++i)
+		{
+			if(std::none_of(vExtensions.begin(), vExtensions.end(), [&](const VkExtensionProperties &aExtension)
+							{ return strcmp(aExtension.extensionName, apNames[i]) == 0; })) return false;
+		}
+		mvDeviceExtensions.insert(mvDeviceExtensions.end(), apNames, apNames + alNum);
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	PFN_vkGetInstanceProcAddr cVulkanContext::GetInstanceProcAddr()
+	{
+		return (PFN_vkGetInstanceProcAddr)SDL_Vulkan_GetVkGetInstanceProcAddr();
+	}
+
+	//-----------------------------------------------------------------------
+
 	bool cVulkanContext::CreateDevice()
 	{
 		Log("  Vulkan device: %s (Vulkan %d.%d.%d)\n", mProperties.deviceName,
@@ -613,6 +644,7 @@ namespace hpl {
 		if(mbRayTracing)
 		{
 			for(const char *pExtension : gvRayTracingExtensions) mvDeviceExtensions.push_back(pExtension);
+			mbDlssExtensions = AddDeviceExtensions(gvDlssExtensions, sizeof(gvDlssExtensions) / sizeof(gvDlssExtensions[0]));
 			pipeline.rayTracingPipeline = VK_TRUE;
 			rayQuery.rayQuery = VK_TRUE;
 			accelStruct.accelerationStructure = VK_TRUE;

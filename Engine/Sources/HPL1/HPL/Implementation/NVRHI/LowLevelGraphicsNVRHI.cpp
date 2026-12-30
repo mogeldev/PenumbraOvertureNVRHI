@@ -1859,9 +1859,30 @@ namespace hpl {
 
 	nvrhi::ITexture* cLowLevelGraphicsNVRHI::GetFinishedPicture()
 	{
+		if(mpScreenFramebuffer) return mpFramebuffer->getDesc().colorAttachments[0].texture;
 		if(!mlMultisampling) return mpColorTarget;
 		mpCommandList->resolveTexture(mpResolvedColor, nvrhi::TextureSubresourceSet(), mpColorTarget, nvrhi::TextureSubresourceSet());
 		return mpResolvedColor;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cLowLevelGraphicsNVRHI::SetWorldTarget(nvrhi::IFramebuffer *apTarget)
+	{
+		if(mpScreenFramebuffer)
+		{
+			mpFramebuffer = mpScreenFramebuffer;
+			mpScreenFramebuffer = nullptr;
+			mvScreenSize = mvRealScreenSize;
+		}
+		if(apTarget)
+		{
+			mpScreenFramebuffer = mpFramebuffer;
+			mvRealScreenSize = mvScreenSize;
+			mpFramebuffer = apTarget;
+			const nvrhi::FramebufferInfoEx &info = apTarget->getFramebufferInfo();
+			mvScreenSize = cVector2l((int)info.width, (int)info.height);
+		}
 	}
 
 	//-----------------------------------------------------------------------

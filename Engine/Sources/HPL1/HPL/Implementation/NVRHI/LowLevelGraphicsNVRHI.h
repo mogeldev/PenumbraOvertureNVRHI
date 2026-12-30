@@ -283,6 +283,12 @@ namespace hpl {
 		nvrhi::ITexture* GetBlackTexture(){ return mpBlackTexture; }
 		/** The rendered picture with one sample per pixel. */
 		nvrhi::ITexture* GetFinishedPicture();
+		/**
+		 * Everything is drawn there until it is set to NULL, and the screen seems to have its size.
+		 * It needs the same formats and one sample per pixel.
+		 */
+		void SetWorldTarget(nvrhi::IFramebuffer *apTarget);
+		bool IsMultisampled() const { return mlMultisampling > 0; }
 		/** Moves everything that is drawn, in parts of a pixel */
 		void SetJitter(const cVector2f &avX){ mvJitter = avX; }
 
@@ -455,6 +461,9 @@ namespace hpl {
 		nvrhi::TextureHandle mpDepthTarget;
 		nvrhi::TextureHandle mpResolvedColor;
 		nvrhi::FramebufferHandle mpFramebuffer;
+		/** The real ones while there is a world target */
+		nvrhi::FramebufferHandle mpScreenFramebuffer;
+		cVector2l mvRealScreenSize;
 
 		// Shared resources
 		nvrhi::BindingLayoutHandle mpBindingLayout;

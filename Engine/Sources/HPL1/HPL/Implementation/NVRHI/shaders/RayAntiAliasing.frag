@@ -2,9 +2,9 @@
 #extension GL_GOOGLE_include_directive : enable
 #extension GL_EXT_samplerless_texture_functions : require
 #include "RayScene.glsl"
+#include "RayMotion.glsl"
 
-// Mixes the picture with the ones before. A ray finds out what a pixel shows, and
-// where that was in the last picture.
+// Mixes the picture with the ones before.
 
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 outColor;
@@ -52,24 +52,10 @@ void main()
 	outColor = vec4(color, 1.0);
 	if(jitter.z == 0.0) return;
 
-	////////////////////////////////
-	// Place in the last picture
-	vec2 now = (gl_FragCoord.xy - jitter.xy) / view.zw;
-	vec3 ray = CameraRay(camera, now);
-	vec3 way = ray * view.y;
-	Hit hit;
-	if(TraceVisible(camera.position.xyz, ray, view.x, view.y, hit))
-	{
-		vec4 local = vec4(hit.worldToObject * vec4(camera.position.xyz + ray * hit.dist, 1.0), 1.0);
-		Instance i = instances[hit.instance];
-		way = vec3(dot(i.lastTransform[0], local), dot(i.lastTransform[1], local), dot(i.lastTransform[2], local)) -
-				lastCamera.position.xyz;
-	}
-	float depth = -dot(way, lastCamera.back.xyz);
-	if(depth <= 0.0) return;
-	vec2 last = vec2(dot(way, lastCamera.right.xyz), dot(way, lastCamera.up.xyz)) / depth;
-	last = (last * lastCamera.projection.xy - lastCamera.projection.zw) * 0.5 + 0.5;
-	vec2 lastPixel = gl_FragCoord.xy + (last - now) * view.zw;
+	vec2 motion;
+	float depth;
+	if(!FindMotion(gl_FragCoord.xy, motion, depth)) return;
+	vec2 lastPixel = gl_FragCoord.xy + motion;
 	if(any(lessThan(lastPixel, vec2(0.0))) || any(greaterThan(lastPixel, view.zw))) return;
 
 	////////////////////////////////

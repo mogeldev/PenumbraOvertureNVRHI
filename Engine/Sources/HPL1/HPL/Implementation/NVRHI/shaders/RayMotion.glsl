@@ -1,0 +1,31 @@
+// Where things were in the last picture. Needs RayScene.glsl.
+
+/**
+ * A ray finds out what a pixel shows.
+ * \param motion From the pixel to its place in the last picture, in pixels and without the jitter
+ * \param depth Distance from the camera plane
+ * \return false if it was behind the camera
+ */
+bool FindMotion(vec2 pixel, out vec2 motion, out float depth)
+{
+	vec2 now = (pixel - jitter.xy) / view.zw;
+	vec3 ray = CameraRay(camera, now);
+	vec3 way = ray * view.y;
+	depth = view.y;
+	motion = vec2(0.0);
+	Hit hit;
+	if(TraceVisible(camera.position.xyz, ray, view.x, view.y, hit))
+	{
+		depth = hit.dist;
+		vec4 local = vec4(hit.worldToObject * vec4(camera.position.xyz + ray * hit.dist, 1.0), 1.0);
+		Instance i = instances[hit.instance];
+		way = vec3(dot(i.lastTransform[0], local), dot(i.lastTransform[1], local), dot(i.lastTransform[2], local)) -
+				lastCamera.position.xyz;
+	}
+	float lastDepth = -dot(way, lastCamera.back.xyz);
+	if(lastDepth <= 0.0) return false;
+	vec2 last = vec2(dot(way, lastCamera.right.xyz), dot(way, lastCamera.up.xyz)) / lastDepth;
+	last = (last * lastCamera.projection.xy - lastCamera.projection.zw) * 0.5 + 0.5;
+	motion = (last - now) * view.zw;
+	return true;
+}
