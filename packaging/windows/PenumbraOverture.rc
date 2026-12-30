@@ -4,8 +4,8 @@
 101 ICON "PenumbraOverture.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,0,0
- PRODUCTVERSION 1,0,0,0
+ FILEVERSION 0,1,0,0
+ PRODUCTVERSION 0,1,0,0
  FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
 #ifdef _DEBUG
  FILEFLAGS VS_FF_DEBUG
@@ -22,12 +22,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Frictional Games / PenumbraOvertureNVRHI\0"
             VALUE "FileDescription", "Penumbra: Overture NVRHI (SDL3 x64)\0"
-            VALUE "FileVersion", "1.0.0.0\0"
+            VALUE "FileVersion", "0.1.0.0\0"
             VALUE "InternalName", "PenumbraOverture\0"
             VALUE "LegalCopyright", "Copyright (C) 2006-2010 Frictional Games (GPLv3)\0"
             VALUE "OriginalFilename", "PenumbraOverture.exe\0"
             VALUE "ProductName", "Penumbra: Overture\0"
-            VALUE "ProductVersion", "1.0.0.0\0"
+            VALUE "ProductVersion", "0.1.0.0\0"
         END
     END
     BLOCK "VarFileInfo"

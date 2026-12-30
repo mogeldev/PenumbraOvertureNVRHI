@@ -40,7 +40,9 @@ jobs:
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
           ls -lh release-assets
 
+      # Started by hand, this workflow only tests the steps before.
       - name: Publish Release
+        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}

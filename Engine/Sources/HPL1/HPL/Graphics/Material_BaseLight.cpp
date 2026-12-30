@@ -161,6 +161,8 @@ namespace hpl {
 		///////////////////////////////////////////
 		//Normalization map
 		mpNormalizationMap = mpTextureManager->CreateCubeMap("Normalization", false);
+		if(mpNormalizationMap==NULL)
+			FatalError("Files of the original game are missing in core/textures. Copy the folder core of the game into the one of this version.\n");
 		mpNormalizationMap->SetWrapS(eTextureWrap_ClampToEdge);
 		mpNormalizationMap->SetWrapT(eTextureWrap_ClampToEdge);
 

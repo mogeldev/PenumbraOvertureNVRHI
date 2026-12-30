@@ -108,7 +108,7 @@ if(PENUMBRA_WITH_VULKAN)
 endif()
 
 project(PenumbraOvertureNVRHI
-    VERSION 1.0.0
+    VERSION 0.1.0
     DESCRIPTION "Penumbra: Overture HPL1 SDL3 / GLSL port"
     LANGUAGES C CXX
 )
@@ -579,6 +579,26 @@ foreach(_doc_name IN ITEMS README.md README COPYING COPYING.txt LICENSE LICENSE.
             COMMENT "Copying ${_doc_name} for PenumbraOverture")
     endif()
 endforeach()
+
+# The libraries that are shipped with the game ask for their license texts.
+set(_penumbra_licenses "${CMAKE_BINARY_DIR}/THIRD-PARTY-LICENSES.txt")
+file(GLOB _license_files "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/*/copyright")
+list(FILTER _license_files EXCLUDE REGEX "/share/vcpkg-")
+if(TARGET PenumbraImGui)
+    list(APPEND _license_files "${imgui_SOURCE_DIR}/LICENSE.txt")
+endif()
+file(WRITE "${_penumbra_licenses}" "Licenses of the libraries that Penumbra: Overture NVRHI uses\n")
+foreach(_license_file IN LISTS _license_files)
+    cmake_path(GET _license_file PARENT_PATH _library)
+    cmake_path(GET _library FILENAME _library)
+    file(READ "${_license_file}" _license_text)
+    file(APPEND "${_penumbra_licenses}" "\n==================== ${_library} ====================\n\n${_license_text}\n")
+endforeach()
+list(APPEND _penumbra_doc_files "${_penumbra_licenses}")
+add_custom_command(TARGET PenumbraOverture POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${_penumbra_licenses}" "${PENUMBRA_RESOURCES_OUTPUT_DIR}/THIRD-PARTY-LICENSES.txt"
+    COMMENT "Copying THIRD-PARTY-LICENSES.txt for PenumbraOverture")
 
 # Stage the game's runtime data when present.
 if(PENUMBRA_COPY_GAME_DATA)

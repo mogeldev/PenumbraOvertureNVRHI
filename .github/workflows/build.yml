@@ -27,7 +27,8 @@ jobs:
             cmake_args: "-A x64"
             bin_dir: build/bin/Release
           - name: Linux x64
-            os: ubuntu-latest
+            # The AppImage needs a glibc at least as new as the one of this system.
+            os: ubuntu-24.04
             artifact_name: PenumbraOverture-linux-x64
             vcpkg_triplet: x64-linux
             cmake_args: "-G Ninja -DCMAKE_BUILD_TYPE=Release"
@@ -134,6 +135,7 @@ jobs:
           test -x "$VERIFY_DIR/squashfs-root/usr/bin/PenumbraLauncher"
           test -f "$VERIFY_DIR/squashfs-root/usr/share/penumbra/core/programs/Fallback01_Diffuse_Light_p1_vp.vert"
           test -f "$VERIFY_DIR/squashfs-root/usr/share/doc/penumbra/README.md"
+          test -f "$VERIFY_DIR/squashfs-root/usr/share/doc/penumbra/THIRD-PARTY-LICENSES.txt"
           if [ -f COPYING ]; then test -f "$VERIFY_DIR/squashfs-root/usr/share/doc/penumbra/COPYING"; fi
           echo "=== Bundled usr/lib ==="
           ls -la "$VERIFY_DIR/squashfs-root/usr/lib"

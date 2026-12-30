@@ -81,6 +81,12 @@ for doc in README.md README COPYING COPYING.txt LICENSE LICENSE.md LICENSE.txt; 
     fi
 done
 
+# Licenses of the libraries inside, libGLU comes from the system.
+cp -f "${BIN_DIR}/THIRD-PARTY-LICENSES.txt" "${APPDIR}/usr/share/doc/penumbra/"
+if [ -f /usr/share/doc/libglu1-mesa/copyright ]; then
+    cp -f /usr/share/doc/libglu1-mesa/copyright "${APPDIR}/usr/share/doc/penumbra/libGLU-LICENSE.txt"
+fi
+
 # Desktop entry, icon, and AppRun entrypoint (strip CR in case checked out with CRLF).
 tr -d '\r' < "${SOURCE_DIR}/packaging/linux/AppRun" > "${APPDIR}/AppRun"
 chmod +x "${APPDIR}/AppRun"

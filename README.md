@@ -47,8 +47,8 @@ macOS and Android are not supported.
 
 This repository has no textures, models, levels or sounds of the game. You need a legitimate copy (Steam, GOG or retail).
 
-- **Windows:** put `resources.cfg`, `materials.cfg`, `config/` and the asset folders of the game next to `PenumbraOverture.exe`. Keep the `core/` folder of the build.
-- **Linux:** put the AppImage next to `resources.cfg`, or set `PENUMBRA_GAME_DATA_DIR` to the folder of the game data.
+- **Windows:** put the release or your build in a folder of its own. Copy `resources.cfg`, `materials.cfg` and the folders `billboards`, `config`, `core`, `fonts`, `graphics`, `lights`, `maps`, `models`, `music`, `particles`, `sounds` and `textures` of the game next to `PenumbraOverture.exe`. The game needs both `core` folders in one. If Windows asks about files with the same name, keep the ones that are already there. If Windows misses `VCRUNTIME140.dll` or `MSVCP140.dll`, install the [Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
+- **Linux:** put the AppImage next to `resources.cfg`, or set `PENUMBRA_GAME_DATA_DIR` to the folder of the game data. The AppImage of a release needs glibc 2.39, for example Ubuntu 24.04 or newer.
 
 ## Settings
 
@@ -138,7 +138,7 @@ bash cmake/BuildLinuxAppImage.sh
 
 The game is in `build/bin/Release`, the AppImage in `build/dist`.
 
-All libraries come from `vcpkg`, see [`vcpkg.json`](vcpkg.json), except Dear ImGui for the launcher, which CMake downloads. CMake looks for it in `PENUMBRA_VCPKG_ROOT` (CMake option), `VCPKG_ROOT`, `VCPKG_INSTALLATION_ROOT`, and `C:\vcpkg` or `$HOME/vcpkg`. If there is none, it downloads one into `build/vcpkg`.
+The license texts of the libraries are in `THIRD-PARTY-LICENSES.txt` next to the game. All libraries come from `vcpkg`, see [`vcpkg.json`](vcpkg.json), except Dear ImGui for the launcher, which CMake downloads. CMake looks for it in `PENUMBRA_VCPKG_ROOT` (CMake option), `VCPKG_ROOT`, `VCPKG_INSTALLATION_ROOT`, and `C:\vcpkg` or `$HOME/vcpkg`. If there is none, it downloads one into `build/vcpkg`.
 
 `nvrhi` is a young `vcpkg` port. If CMake can not find it, update your `vcpkg` checkout (`git pull`, then run the bootstrap script) or build with `-DPENUMBRA_WITH_VULKAN=OFF`.
 
@@ -161,11 +161,13 @@ Both renderers use the GLSL shaders in `core/programs/`. For Vulkan, the build t
 
 ### Releases
 
-Pushing a version tag like `v1.0.0` starts [`release.yml`](.github/workflows/release.yml). It builds both platforms and publishes a GitHub Release with these files:
+Pushing a version tag like `v0.1.0` starts [`release.yml`](.github/workflows/release.yml). It builds both platforms and publishes a GitHub Release with these files:
 
 - `PenumbraOverture-windows-x64.zip`
 - `PenumbraOverture-linux-x86_64.AppImage`
 - `SHA256SUMS.txt`
+
+A tag with a hyphen like `v0.1.0-beta.1` becomes a pre-release. Started by hand, the workflow builds and packs everything but publishes nothing.
 
 ## Diagnostics
 
