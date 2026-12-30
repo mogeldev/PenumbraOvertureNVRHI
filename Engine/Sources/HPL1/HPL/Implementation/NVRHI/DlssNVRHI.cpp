@@ -91,7 +91,8 @@ namespace hpl {
 		typedef int (*tNgxCreate)(VkDevice aDevice, VkCommandBuffer aCommands, int alFeature, iNgxParameters *apParameters, void **appFeature);
 		typedef int (*tNgxEvaluate)(VkCommandBuffer aCommands, const void *apFeature, const iNgxParameters *apParameters, void *apCallback);
 		typedef int (*tNgxRelease)(void *apFeature);
-		typedef int (*tNgxShutdown)(VkDevice aDevice);
+		/** The driver writes a number to the second parameter, the SDK does not mention it. */
+		typedef int (*tNgxShutdown)(VkDevice aDevice, int *apLeft);
 		typedef int (*tNgxGetSize)(iNgxParameters *apParameters);
 
 		tNgxInit gpNgxInit = NULL;
@@ -180,7 +181,11 @@ namespace hpl {
 	{
 		DestroyFeature();
 		if(mpParameters) gpNgxDestroyParameters(mpParameters);
-		if(mbInitialized) gpNgxShutdown(mpContext->GetVkDevice());
+		if(mbInitialized)
+		{
+			int lLeft = 0;
+			gpNgxShutdown(mpContext->GetVkDevice(), &lLeft);
+		}
 	}
 
 	//-----------------------------------------------------------------------
