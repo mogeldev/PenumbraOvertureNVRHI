@@ -137,6 +137,10 @@ jobs:
           test -f "$VERIFY_DIR/squashfs-root/usr/share/doc/penumbra/README.md"
           test -f "$VERIFY_DIR/squashfs-root/usr/share/doc/penumbra/THIRD-PARTY-LICENSES.txt"
           if [ -f COPYING ]; then test -f "$VERIFY_DIR/squashfs-root/usr/share/doc/penumbra/COPYING"; fi
+          for lib in "$VERIFY_DIR"/squashfs-root/usr/lib/*.so*; do
+            name="$(basename "$lib")"
+            test -s "$VERIFY_DIR/squashfs-root/usr/share/doc/penumbra/${name%%.so*}-LICENSE.txt"
+          done
           echo "=== Bundled usr/lib ==="
           ls -la "$VERIFY_DIR/squashfs-root/usr/lib"
           echo "=== Runtime dynamic deps ==="

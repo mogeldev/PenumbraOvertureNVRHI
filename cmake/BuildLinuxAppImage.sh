@@ -81,11 +81,8 @@ for doc in README.md README COPYING COPYING.txt LICENSE LICENSE.md LICENSE.txt; 
     fi
 done
 
-# Licenses of the libraries inside, libGLU comes from the system.
+# Licenses of the libraries inside the binaries.
 cp -f "${BIN_DIR}/THIRD-PARTY-LICENSES.txt" "${APPDIR}/usr/share/doc/penumbra/"
-if [ -f /usr/share/doc/libglu1-mesa/copyright ]; then
-    cp -f /usr/share/doc/libglu1-mesa/copyright "${APPDIR}/usr/share/doc/penumbra/libGLU-LICENSE.txt"
-fi
 
 # Desktop entry, icon, and AppRun entrypoint (strip CR in case checked out with CRLF).
 tr -d '\r' < "${SOURCE_DIR}/packaging/linux/AppRun" > "${APPDIR}/AppRun"
@@ -143,6 +140,11 @@ while [ ${#QUEUE[@]} -gt 0 ]; do
         echo "  + Bundling ${base} (from ${real_lib})"
         cp -f "${real_lib}" "${APPDIR}/usr/lib/${base}"
         chmod u+w "${APPDIR}/usr/lib/${base}"
+        # Its license, on systems with Debian packages.
+        package="$(dpkg -S "*/$(basename "${real_lib}")" 2>/dev/null | head -n 1 | cut -d: -f1 || true)"
+        if [ -n "${package}" ] && [ -f "/usr/share/doc/${package}/copyright" ]; then
+            cp -f "/usr/share/doc/${package}/copyright" "${APPDIR}/usr/share/doc/penumbra/${base%%.so*}-LICENSE.txt"
+        fi
         QUEUE+=("${APPDIR}/usr/lib/${base}")
     done < <(ldd "${CURRENT}" 2>/dev/null | awk '/=> \// { print $3 } /^\t\// { print $1 }')
 done
