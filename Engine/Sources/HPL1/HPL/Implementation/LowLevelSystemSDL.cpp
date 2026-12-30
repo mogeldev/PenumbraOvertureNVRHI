@@ -45,6 +45,9 @@
 #include <SDL3/SDL.h>
 
 #include "Implementation/stdstring.h"
+#ifdef PENUMBRA_CMAKE_BUILD
+#include <angelscript/scriptarray/scriptarray.h>
+#endif
 
 #include "System/String.h"
 
@@ -167,6 +170,10 @@ namespace hpl {
 		mpScriptEngine->SetMessageCallback(asMETHOD(cScriptOutput,AddMessage), mpScriptOutput, asCALL_THISCALL);
 
         RegisterStdString(mpScriptEngine);
+#ifdef PENUMBRA_CMAKE_BUILD
+		// The scripts use the syntax int[], which is no longer part of the language itself.
+		RegisterScriptArray(mpScriptEngine, true);
+#endif
 
 		mlHandleCount = 0;
 

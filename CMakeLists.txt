@@ -340,8 +340,14 @@ if(NOT PENUMBRA_GAME_SOURCES)
     message(FATAL_ERROR "No Penumbra: Overture sources were found under ${PENUMBRA_GAME_ROOT}")
 endif()
 
+# The arrays of the level scripts are an add-on of AngelScript.
+set(PENUMBRA_SCRIPT_ARRAY_SOURCE "${PENUMBRA_ANGELSCRIPT_INCLUDE_DIR}/angelscript/scriptarray/scriptarray.cpp")
+if(NOT EXISTS "${PENUMBRA_SCRIPT_ARRAY_SOURCE}")
+    message(FATAL_ERROR "The add-ons of AngelScript were not found. Install the vcpkg dependency 'angelscript[addons]'.")
+endif()
+
 add_library(OALWrapper STATIC ${PENUMBRA_OAL_SOURCES})
-add_library(HPL1 STATIC ${PENUMBRA_HPL_SOURCES})
+add_library(HPL1 STATIC ${PENUMBRA_HPL_SOURCES} "${PENUMBRA_SCRIPT_ARRAY_SOURCE}")
 
 foreach(_target IN ITEMS OALWrapper HPL1)
     target_compile_features(${_target} PUBLIC cxx_std_14)

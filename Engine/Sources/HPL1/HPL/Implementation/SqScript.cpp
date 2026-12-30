@@ -23,11 +23,59 @@
 #include "Math/Math.h"
 #include "Implementation/Platform.h"
 #include <stdio.h>
+#include <cctype>
 #include <string>
 
 
 #ifdef PENUMBRA_CMAKE_BUILD
 namespace hpl {
+
+    // The end of a comment or string that starts at alPos, or alPos if there is none.
+    static size_t SkipCommentOrString(const std::string& asCode, size_t alPos)
+    {
+        size_t lEnd = alPos;
+        if (asCode.compare(alPos, 2, "//") == 0) lEnd = asCode.find('\n', alPos);
+        else if (asCode.compare(alPos, 2, "/*") == 0) {
+            lEnd = asCode.find("*/", alPos + 2);
+            if (lEnd != std::string::npos) lEnd += 2;
+        }
+        else if (asCode[alPos] == '"' || asCode[alPos] == '\'') {
+            for (lEnd = alPos + 1; lEnd < asCode.size() && asCode[lEnd] != asCode[alPos]; ++lEnd)
+                if (asCode[lEnd] == '\\') ++lEnd;
+            ++lEnd;
+        }
+        return lEnd < asCode.size() ? lEnd : asCode.size();
+    }
+
+    // Some levels have an "if(...);", which newer versions of AngelScript refuse.
+    // "if(...){}" does the same: nothing, and the code behind it always runs.
+    static void AllowEmptyIf(std::string& asCode)
+    {
+        const auto IsName = [](char c) { return isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+        const auto IsSpace = [](char c) { return isspace(static_cast<unsigned char>(c)) != 0; };
+
+        for (size_t i = 0; i < asCode.size(); ++i) {
+            const size_t lSkip = SkipCommentOrString(asCode, i);
+            if (lSkip != i) { i = lSkip - 1; continue; }
+
+            if (asCode.compare(i, 2, "if") != 0 || (i > 0 && IsName(asCode[i - 1]))) continue;
+            size_t j = i + 2;
+            while (j < asCode.size() && IsSpace(asCode[j])) ++j;
+            if (j >= asCode.size() || asCode[j] != '(') continue;
+
+            int lDepth = 0;
+            while (j < asCode.size()) {
+                const size_t lEnd = SkipCommentOrString(asCode, j);
+                if (lEnd != j) { j = lEnd; continue; }
+                if (asCode[j] == '(') ++lDepth;
+                else if (asCode[j] == ')') --lDepth;
+                ++j;
+                if (lDepth == 0) break;
+            }
+            while (j < asCode.size() && IsSpace(asCode[j])) ++j;
+            if (j < asCode.size() && asCode[j] == ';') asCode.replace(j, 1, "{}");
+        }
+    }
 
     cSqScript::cSqScript(const tString& asName, asIScriptEngine* apScriptEngine,
         cScriptOutput* apScriptOutput, int alHandle)
@@ -57,10 +105,13 @@ namespace hpl {
             return false;
         }
 
+        std::string code(buffer, static_cast<size_t>(length));
+        hplDeleteArray(buffer);
+        AllowEmptyIf(code);
+
         asIScriptModule* module = mpScriptEngine->GetModule(msModuleName.c_str(), asGM_ALWAYS_CREATE);
-        if (!module || module->AddScriptSection("main", buffer, static_cast<size_t>(length)) < 0) {
+        if (!module || module->AddScriptSection("main", code.c_str(), code.size()) < 0) {
             Error("Couldn't add script '%s'!\n", asFileName.c_str());
-            hplDeleteArray(buffer);
             return false;
         }
         if (module->Build() < 0) {
@@ -68,11 +119,9 @@ namespace hpl {
             Log("------- SCRIPT OUTPUT BEGIN --------------------------\n");
             if (mpScriptOutput) { mpScriptOutput->Display(); mpScriptOutput->Clear(); }
             Log("------- SCRIPT OUTPUT END ----------------------------\n");
-            hplDeleteArray(buffer);
             return false;
         }
         if (mpScriptOutput) mpScriptOutput->Clear();
-        hplDeleteArray(buffer);
         return true;
     }
 
