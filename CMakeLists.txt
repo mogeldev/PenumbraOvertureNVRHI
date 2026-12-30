@@ -107,11 +107,6 @@ if(PENUMBRA_WITH_VULKAN)
     list(APPEND VCPKG_MANIFEST_FEATURES "vulkan")
 endif()
 
-option(PENUMBRA_BUILD_LAUNCHER "Build PenumbraLauncher, a window for all settings" ON)
-if(PENUMBRA_BUILD_LAUNCHER)
-    list(APPEND VCPKG_MANIFEST_FEATURES "launcher")
-endif()
-
 project(PenumbraOvertureNVRHI
     VERSION 1.0.0
     DESCRIPTION "Penumbra: Overture HPL1 SDL3 / GLSL port"
@@ -510,14 +505,32 @@ else()
         Threads::Threads ${CMAKE_DL_LIBS})
 endif()
 
+option(PENUMBRA_BUILD_LAUNCHER "Build PenumbraLauncher, a window for all settings" ON)
 if(PENUMBRA_BUILD_LAUNCHER)
-    find_package(imgui CONFIG REQUIRED)
+    # Not from vcpkg: its port turns on all features of SDL3, which need many
+    # more packages on Linux.
+    include(FetchContent)
+    FetchContent_Declare(imgui
+        URL https://github.com/ocornut/imgui/archive/v1.93.1.tar.gz
+        URL_HASH SHA512=50019f2d4681795dd290ef9ee009488e96022ea2e27409d24d5308bda03d2304b9547837fdd7baa806b23edc0f88f350a411d18fcc59d3954693cf6040d8a53f)
+    FetchContent_MakeAvailable(imgui)
+    add_library(PenumbraImGui STATIC
+        "${imgui_SOURCE_DIR}/imgui.cpp"
+        "${imgui_SOURCE_DIR}/imgui_draw.cpp"
+        "${imgui_SOURCE_DIR}/imgui_tables.cpp"
+        "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
+        "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
+        "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp"
+        "${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp")
+    target_include_directories(PenumbraImGui PUBLIC
+        "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends" "${imgui_SOURCE_DIR}/misc/cpp")
+    target_link_libraries(PenumbraImGui PUBLIC ${PENUMBRA_SDL_TARGET})
     file(GLOB _penumbra_tinyxml_sources "${PENUMBRA_HPL_ROOT}/Implementation/TinyXML/*.cpp")
     add_executable(PenumbraLauncher WIN32 launcher/Launcher.cpp
         ${_penumbra_tinyxml_sources} $<$<BOOL:${WIN32}>:${CMAKE_CURRENT_SOURCE_DIR}/launcher/Launcher.rc>)
     target_include_directories(PenumbraLauncher PRIVATE
         "${PENUMBRA_HPL_ROOT}" "${PENUMBRA_GAME_ROOT}" "${PENUMBRA_OPENAL_INCLUDE_DIR}")
-    target_link_libraries(PenumbraLauncher PRIVATE imgui::imgui
+    target_link_libraries(PenumbraLauncher PRIVATE PenumbraImGui
         ${PENUMBRA_SDL_TARGET} ${PENUMBRA_SDL_IMAGE_TARGET} OpenAL::OpenAL)
     # Next to the game, which it starts.
     set_target_properties(PenumbraLauncher PROPERTIES

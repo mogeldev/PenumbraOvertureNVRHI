@@ -119,7 +119,7 @@ bash cmake/BuildLinuxAppImage.sh
 
 The game is in `build/bin/Release`, the AppImage in `build/dist`.
 
-All libraries come from `vcpkg`, see [`vcpkg.json`](vcpkg.json). CMake looks for it in `PENUMBRA_VCPKG_ROOT` (CMake option), `VCPKG_ROOT`, `VCPKG_INSTALLATION_ROOT`, and `C:\vcpkg` or `$HOME/vcpkg`. If there is none, it downloads one into `build/vcpkg`.
+All libraries come from `vcpkg`, see [`vcpkg.json`](vcpkg.json), except Dear ImGui for the launcher, which CMake downloads. CMake looks for it in `PENUMBRA_VCPKG_ROOT` (CMake option), `VCPKG_ROOT`, `VCPKG_INSTALLATION_ROOT`, and `C:\vcpkg` or `$HOME/vcpkg`. If there is none, it downloads one into `build/vcpkg`.
 
 `nvrhi` is a young `vcpkg` port. If CMake can not find it, update your `vcpkg` checkout (`git pull`, then run the bootstrap script) or build with `-DPENUMBRA_WITH_VULKAN=OFF`.
 

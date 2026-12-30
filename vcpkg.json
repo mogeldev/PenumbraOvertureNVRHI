@@ -33,18 +33,6 @@
     "zlib"
   ],
   "features": {
-    "launcher": {
-      "description": "Launcher with all settings",
-      "dependencies": [
-        {
-          "name": "imgui",
-          "features": [
-            "sdl3-binding",
-            "sdl3-renderer-binding"
-          ]
-        }
-      ]
-    },
     "vulkan": {
       "description": "Vulkan render backend",
       "dependencies": [
