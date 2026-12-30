@@ -120,7 +120,7 @@ With DLSS the world is drawn into a smaller picture, and a neural network of NVI
 - `RayMotion.frag` writes the depth and the way of every pixel since the last picture. It uses the same ray as the smooth edges.
 - DLSS gets the picture after the tone mapping, because fog and transparent objects are drawn on top of that.
 - Refractions copy parts of the screen while the world is drawn, so with `Refractions="true"` there is only `DLAA`. Depth of field and motion blur need the depth of the world afterwards. While they are active there is neither DLSS nor smooth edges.
-- `FSAA` has to be 0, otherwise the smooth edges take over.
+- DLSS needs one sample per pixel. The game leaves out `FSAA` if DLSS is on and its file is there.
 
 ## How it works
 

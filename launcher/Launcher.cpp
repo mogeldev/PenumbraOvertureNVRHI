@@ -193,6 +193,7 @@ struct cOption
 static bool UseVulkan() { return SDL_strcasecmp(Get("Graphics", "RenderBackend", "OpenGL").c_str(), "vulkan") == 0; }
 static bool UseRayTracing() { return UseVulkan() && GetBool("Graphics", "RayTracing", false); }
 static bool UseDlss() { return UseRayTracing() && SDL_strcasecmp(Get("Graphics", "DLSS", "Performance").c_str(), "off") != 0; }
+static bool UseMultisampling() { return !UseDlss() || !FileExists(gsGameDir + "nvngx_dlss.dll"); }
 static bool UsePostEffects() { return GetBool("Graphics", "PostEffects", true); }
 static bool UseMotionBlur() { return UsePostEffects() && GetBool("Graphics", "MotionBlur", false); }
 static bool SkipsMenu() { return !GetBool("Game", "ShowPreMenu", true) && !GetBool("Game", "ShowMenu", true); }
@@ -217,8 +218,8 @@ static std::vector<cOption> gvOptions = {
 		"Makes textures sharper that are seen from the side.", 0, 0,
 		{{"Off", "0"}, {"2x", "2"}, {"4x", "4"}, {"8x", "8"}, {"16x", "16"}}},
 	{eTab_Graphics, "Multisampling", "Graphics", "FSAA", eOption_Choice, "0",
-		"Smooth edges with every renderer. With ray tracing, smooth edges on the next tab are better.", 0, 0,
-		{{"Off", "0"}, {"2x", "2"}, {"4x", "4"}}},
+		"Smooth edges with every renderer. With ray tracing, smooth edges on the next tab are better. DLSS does not use it.", 0, 0,
+		{{"Off", "0"}, {"2x", "2"}, {"4x", "4"}}, UseMultisampling},
 	{eTab_Graphics, "Shadows", "Graphics", "Shadows", eOption_Choice, "0", "", 0, 0,
 		{{"On", "0"}, {"Only static", "1"}, {"Off", "2"}}},
 	{eTab_Graphics, "Post effects", "Graphics", "PostEffects", eOption_Bool, "true", "Bloom, motion blur, depth of field and the image trail."},

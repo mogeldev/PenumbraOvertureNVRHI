@@ -425,7 +425,6 @@ bool cInit::Init(tString asCommandLine)
 	Vars.AddInt("ScreenHeight",mvScreenSize.y);
 	Vars.AddInt("ScreenBpp",32);
 	Vars.AddBool("Fullscreen",mbFullScreen);
-	Vars.AddInt("Multisampling",mlFSAA);
 	Vars.AddInt("LogicUpdateRate",60);
 	Vars.AddBool("UseSoundHardware",mbUseSoundHardware);
 	Vars.AddBool("ForceGeneric", mpConfig->GetBool("Sound", "ForceGeneric", false));
@@ -461,6 +460,11 @@ bool cInit::Init(tString asCommandLine)
 	const char *pRayTracingEnv = getenv("PENUMBRA_RAYTRACING");
 	if(pRayTracingEnv && pRayTracingEnv[0] != '\0') bRayTracing = pRayTracingEnv[0] != '0';
 
+	// DLSS smooths the edges itself and can not use a picture with several samples per pixel.
+	const tString sDlss = cString::ToLowerCase(mpConfig->GetString("Graphics","DLSS","Performance"));
+	const bool bDlss = bUseVulkan && bRayTracing && sDlss != "off" && FileExists(_W("nvngx_dlss.dll"));
+	Vars.AddInt("Multisampling",bDlss ? 0 : mlFSAA);
+
 	pSetUp = hplNew( cSDLGameSetup, (bUseVulkan ? eRenderBackend_Vulkan : eRenderBackend_OpenGL, bRayTracing) );
 	mpGame = hplNew( cGame, ( pSetUp,Vars) );
 	mpGame->GetGraphics()->GetRenderer3D()->SetRayTracingActive(bRayTracing);
@@ -473,7 +477,6 @@ bool cInit::Init(tString asCommandLine)
 		pRayTracing->SetReflections(mpConfig->GetBool("Graphics","Reflections",true));
 
 		const char* const vDlssModes[] = {"Off","DLAA","Quality","Balanced","Performance","UltraPerformance"};
-		const tString sDlss = cString::ToLowerCase(mpConfig->GetString("Graphics","DLSS","Performance"));
 		int lDlssMode = eDlssMode_Off;
 		for(int i=0; i<=eDlssMode_UltraPerformance; ++i)
 			if(sDlss == cString::ToLowerCase(vDlssModes[i])) lDlssMode = i;
