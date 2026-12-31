@@ -14,6 +14,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, `VK_KHR_accelerat
 | Indirect light, on by default | `IndirectLight="false"` turns it off | |
 | Modern light, on by default | `ModernLight="false"` turns it off | |
 | Fence shadows, on by default, need Modern light | `FenceShadows="false"` turns them off | |
+| Ambient light of the levels, off by default with Modern light | `AmbientLight="Dim"` or `"Original"` turns it on | |
 | Light beams, on by default, need Modern light | `LightBeams="false"` turns them off | |
 | Reflections, on by default | `Reflections="false"` turns them off | |
 | Particles and transparent objects in reflections, on by default | `ReflectionEffects="false"` turns them off | |
@@ -92,7 +93,7 @@ With the modern light and `SetFenceShadows`, materials with holes cast shadows t
 This look is not meant to be the one of the original game. It only changes solid objects, everything else is drawn on top like before.
 
 - **No limit:** The colors of the game become linear values, and a lamp is `LAMP_STRENGTH` times as bright as its color. The light goes into a picture of its own with 16 bit floats. Highlights depend on the angle of the light too.
-- **No flat ambient light:** The ambient light of the level only arrives along rays that have up to 4 meters of room, so corners get dark. The indirect light bounces several times, as far as the surfaces were in the last picture. This is always on with the modern light.
+- **No flat ambient light:** The ambient light of the level only arrives along rays that have up to 4 meters of room, so corners get dark. The indirect light bounces several times, as far as the surfaces were in the last picture. This is always on with the modern light. The game leaves the ambient light of the level out by default, then all light comes from lamps. `cRenderer3D::SetAmbientPart` decides how much of it is drawn. Saved games and enemies still use the full value.
 - **Exposure:** `RayExposure.frag` measures the picture and changes the exposure over about a second. It only follows a part of the way, so dark rooms stay dark.
 - **Back to the screen:** `RayToneMapping.frag` lets bright colors fade to white and writes display values into the picture of the normal renderer.
 - **Everything drawn over it:** Fog, particles, halos, transparent objects and illumination maps get brighter with the exposure, see `hplFinishFragment` in `FragmentCommon.glsl`. They never get darker than in the game, or the sky would be darker than bright snow. Materials that multiply the picture and refractions already have the exposure.

@@ -476,6 +476,12 @@ bool cInit::Init(tString asCommandLine)
 		pRayTracing->SetModernLight(mpConfig->GetBool("Graphics","ModernLight",true));
 		pRayTracing->SetFenceShadows(mpConfig->GetBool("Graphics","FenceShadows",true));
 		pRayTracing->SetLightBeams(mpConfig->GetBool("Graphics","LightBeams",true));
+		// Only the modern light has enough light from the surfaces to do without it.
+		if(pRayTracing->GetModernLight())
+		{
+			const tString sAmbient = cString::ToLowerCase(mpConfig->GetString("Graphics","AmbientLight","Off"));
+			mpGame->GetGraphics()->GetRenderer3D()->SetAmbientPart(sAmbient == "original" ? 1.0f : sAmbient == "dim" ? 0.5f : 0.0f);
+		}
 		pRayTracing->SetAntiAliasing(mpConfig->GetBool("Graphics","AntiAliasing",true));
 		pRayTracing->SetReflections(mpConfig->GetBool("Graphics","Reflections",true));
 		pRayTracing->SetReflectionEffects(mpConfig->GetBool("Graphics","ReflectionEffects",true));
@@ -937,6 +943,7 @@ void cInit::Exit()
 	mpConfig->SetBool("Graphics","ModernLight",mpConfig->GetBool("Graphics","ModernLight",true));
 	mpConfig->SetBool("Graphics","FenceShadows",mpConfig->GetBool("Graphics","FenceShadows",true));
 	mpConfig->SetBool("Graphics","LightBeams",mpConfig->GetBool("Graphics","LightBeams",true));
+	mpConfig->SetString("Graphics","AmbientLight",mpConfig->GetString("Graphics","AmbientLight","Off"));
 	mpConfig->SetBool("Graphics","AntiAliasing",mpConfig->GetBool("Graphics","AntiAliasing",true));
 	mpConfig->SetBool("Graphics","Reflections",mpConfig->GetBool("Graphics","Reflections",true));
 	mpConfig->SetBool("Graphics","ReflectionEffects",mpConfig->GetBool("Graphics","ReflectionEffects",true));

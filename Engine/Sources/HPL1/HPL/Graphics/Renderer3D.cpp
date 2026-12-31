@@ -435,6 +435,10 @@ namespace hpl {
 		}
 		mRenderSettings.mDebugFlags = mDebugFlags;
 
+		const cColor ambientColor = mRenderSettings.mAmbientColor;
+		mRenderSettings.mAmbientColor = cColor(ambientColor.r * mfAmbientPart, ambientColor.g * mfAmbientPart,
+												ambientColor.b * mfAmbientPart, ambientColor.a);
+
 		/////////////////////////////////
 		// Set up rendering. SDL3 lets the drawable size change after the renderer
 		// has been constructed (Alt+Enter, display change, or window resize).
@@ -537,6 +541,7 @@ namespace hpl {
 		mRenderSettings.Reset(mpLowLevelGraphics);
 
 		if(pRayTracing) pRayTracing->EndWorld();
+		mRenderSettings.mAmbientColor = ambientColor;
 
 		////////////////////////////
 		//Render debug

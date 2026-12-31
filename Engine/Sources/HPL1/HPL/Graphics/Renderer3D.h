@@ -150,6 +150,9 @@ namespace hpl {
 
 		void SetAmbientColor(const cColor& aColor){ mRenderSettings.mAmbientColor = aColor;}
 		cColor GetAmbientColor(){ return mRenderSettings.mAmbientColor;}
+		/** How much of the ambient light is drawn, 0 to 1. GetAmbientColor still returns all of it. */
+		void SetAmbientPart(float afX){ mfAmbientPart = afX;}
+		float GetAmbientPart(){ return mfAmbientPart;}
 
 		iTexture* GetFogSolidTexture(){ return mpFogLinearSolidTexture;}
 		iTexture* GetFogAddTexture(){ return mpFogLinearAddTexture;}
@@ -267,6 +270,7 @@ namespace hpl {
 		tRendererDebugFlag mDebugFlags;
 
 		bool mbRayTracingActive;
+		float mfAmbientPart = 1.0f;
 	};
 
 };

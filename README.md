@@ -73,6 +73,7 @@ The most important entries:
 | `IndirectLight` | `Graphics` | `true` | Indirect light, only with ray tracing |
 | `ModernLight` | `Graphics` | `true` | Brighter lamps, darker corners and exposure, only with ray tracing. `false` brings back the light of the original game |
 | `FenceShadows` | `Graphics` | `true` | Shadows of fences, gratings and chains, only with Modern light. `false` gives a higher frame rate near them |
+| `AmbientLight` | `Graphics` | `Off` | `Off`, `Dim` or `Original`. How much of the flat ambient light of the original game is left, only with Modern light |
 | `LightBeams` | `Graphics` | `true` | Dust in the air makes the light of lamps visible, only with Modern light |
 | `Reflections` | `Graphics` | `true` | Reflections on metal, wet rock, glass and water, only with ray tracing |
 | `ReflectionEffects` | `Graphics` | `true` | Particles and transparent objects in reflections. `false` gives a higher frame rate |
