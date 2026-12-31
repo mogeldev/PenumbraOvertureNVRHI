@@ -21,7 +21,8 @@ void main()
 	vec3 position = IndirectPosition(camera, pixel, surface.w);
 	vec3 light[25];
 	float tapWeights[25];
-	float weights = 0.0, total = 0.0, brightest = 0.0, brightestWeight = 0.0;
+	float weights = 0.0, brightest = -1.0;
+	int brightestTap = 0;
 	for(int n = 0; n < 25; ++n)
 	{
 		ivec2 o = ivec2(n % 5 - 2, n / 5 - 2);
@@ -31,16 +32,25 @@ void main()
 		light[n] = w > 0.0 ? texelFetch(indirectLight, p, 0).rgb : vec3(0.0);
 		float b = dot(light[n], brightness);
 		weights += w;
-		total += b * w;
-		if(w > 0.0 && b > brightest) { brightest = b; brightestWeight = w; }
+		if(w > 0.0 && b > brightest) { brightest = b; brightestTap = n; }
 	}
 	if(weights <= 0.0) return;
 
 	// Reflections: single pixels far brighter than the others would become blobs.
 	// Compare with the average without the brightest one, which is likely such a pixel.
 	float limit = 1e30;
-	if(indirectSize.w != 0u && weights - brightestWeight > 0.0)
-		limit = 4.0 * (total - brightest * brightestWeight) / (weights - brightestWeight) + 1e-5;
+	if(indirectSize.w != 0u)
+	{
+		// Taking the brightest one out of a finished sum can leave less than 0 on small surfaces.
+		float others = 0.0, otherWeights = 0.0;
+		for(int n = 0; n < 25; ++n)
+		{
+			if(n == brightestTap) continue;
+			others += dot(light[n], brightness) * tapWeights[n];
+			otherWeights += tapWeights[n];
+		}
+		if(otherWeights > 0.0001) limit = 4.0 * others / otherWeights + 1e-5;
+	}
 
 	vec3 sum = vec3(0.0);
 	for(int n = 0; n < 25; ++n)
