@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cfloat>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -227,7 +228,7 @@ static std::vector<cOption> gvOptions = {
 		"Makes textures sharper that are seen from the side.", 0, 0,
 		{{"Off", "0"}, {"2x", "2"}, {"4x", "4"}, {"8x", "8"}, {"16x", "16"}}},
 	{eTab_Graphics, "Multisampling", "Graphics", "FSAA", eOption_Choice, "0",
-		"Smooth edges with every renderer. With ray tracing, smooth edges on the next tab are better. DLSS does not use it.", 0, 0,
+		"Smooth edges with every renderer. With ray tracing, Smooth edges on the page Ray tracing is better. DLSS does not use it.", 0, 0,
 		{{"Off", "0"}, {"2x", "2"}, {"4x", "4"}}, UseMultisampling},
 	{eTab_Graphics, "Shadows", "Graphics", "Shadows", eOption_Choice, "0", "", 0, 0,
 		{{"On", "0"}, {"Only static", "1"}, {"Off", "2"}}},
@@ -240,7 +241,7 @@ static std::vector<cOption> gvOptions = {
 	{eTab_Graphics, "Refractions", "Graphics", "Refractions", eOption_Bool, "false", "Off in the original game."},
 
 	{eTab_RayTracing, "Ray tracing", "Graphics", "RayTracing", eOption_Bool, "false",
-		"Needs the Vulkan renderer and a graphics card with hardware ray tracing. Without one the game uses its normal light.", 0, 0, {}, UseVulkan, "-93% with everything on"},
+		"Needs the Vulkan renderer and a graphics card with hardware ray tracing. Without one the game uses its normal light. The cost is the one with everything on.", 0, 0, {}, UseVulkan, "-93%"},
 	{eTab_RayTracing, "Soft shadows", "Graphics", "SoftShadows", eOption_Bool, "true", "", 0, 0, {}, UseRayTracing, "-4%"},
 	{eTab_RayTracing, "Indirect light", "Graphics", "IndirectLight", eOption_Bool, "true", "Light that walls and floors throw back. Always on with Modern light.", 0, 0, {}, UseRayTracing, "-15%"},
 	{eTab_RayTracing, "Modern light", "Graphics", "ModernLight", eOption_Bool, "true",
@@ -314,6 +315,15 @@ static std::vector<cOption> gvOptions = {
 	{eTab_Advanced, "Log sound", "Sound", "LowLevelLogging", eOption_Bool, "false", ""},
 };
 
+// Headings above the first option of a group
+static const struct { const char *mpName, *mpText; } gvHeadings[] = {
+	{"ShowFPS", "Information in the game"},
+	{"ShaderQuality", "Quality"}, {"PostEffects", "Effects"},
+	{"SoftShadows", "Light and shadows"}, {"Reflections", "Reflections"}, {"AntiAliasing", "Edges and resolution"},
+	{"MouseSensitivity", "Mouse and keyboard"}, {"GamepadSensitivity", "Gamepad"},
+	{"Accuracy", "Physics"}, {"MaxSoundChannels", "Sound"}, {"ShowPreMenu", "Start of the game"}, {"ShowHealth", "Tests and logs"},
+};
+
 static cOption &FindOption(const char *apName)
 {
 	return *std::find_if(gvOptions.begin(), gvOptions.end(),
@@ -352,22 +362,107 @@ static void FillChoices()
 // WIDGETS
 //////////////////////////////////////////////////////////////////////////
 
-static bool BeginRows(const char *apName)
+static const ImVec4 gNoteColor(1.0f, 0.7f, 0.3f, 1.0f);
+static const ImVec4 gHeadingColor(0.55f, 0.78f, 0.87f, 1.0f);
+
+static void PushSmallFont() { ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.87f); }
+
+// On a wide window the values would be far away from their names.
+static float GetRowWidth() { return std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 54); }
+
+static void Heading(const char *apText)
 {
-	if(!ImGui::BeginTable(apName, 2, ImGuiTableFlags_SizingFixedFit)) return false;
-	ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 14);
-	ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+	if(ImGui::GetCursorPosY() > ImGui::GetStyle().WindowPadding.y + 1) ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.5f));
+	ImGui::TextColored(gHeadingColor, "%s", apText);
+}
+
+static void Note(const char *apText)
+{
+	PushSmallFont();
+	ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + GetRowWidth());
+	ImGui::TextDisabled("%s", apText);
+	ImGui::PopTextWrapPos();
+	ImGui::PopFont();
+}
+
+static bool BeginRows(const char *apName, bool abCosts = false)
+{
+	if(!ImGui::BeginTable(apName, abCosts ? 3 : 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_BordersInnerH, ImVec2(GetRowWidth(), 0))) return false;
+	ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
+	if(abCosts) ImGui::TableSetupColumn("Cost", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 6.5f);
+	ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 14);
 	return true;
 }
 
-static void Label(const char *apText)
+// The name with a smaller text below it. The value comes next, in the middle of the height and as wide as its column.
+static void BeginRow(const char *apName, const std::string &asHelp, const char *apCost = nullptr, bool abWarning = false)
 {
 	ImGui::TableNextRow();
 	ImGui::TableNextColumn();
-	ImGui::AlignTextToFramePadding();
-	ImGui::TextUnformatted(apText);
+	const float fLine = ImGui::GetTextLineHeight(), fGap = fLine * 0.1f, fFrame = ImGui::GetFrameHeight();
+	float fText = fLine;
+	if(!asHelp.empty())
+	{
+		PushSmallFont();
+		fText += fGap + ImGui::CalcTextSize(asHelp.c_str(), nullptr, false, ImGui::GetContentRegionAvail().x).y;
+		ImGui::PopFont();
+	}
+	const float fTop = ImGui::GetCursorPosY(), fRow = std::max(fText, fFrame);
+
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, fGap));
+	ImGui::SetCursorPosY(fTop + (fRow - fText) * 0.5f);
+	ImGui::TextUnformatted(apName);
+	if(!asHelp.empty())
+	{
+		PushSmallFont();
+		ImGui::PushStyleColor(ImGuiCol_Text, abWarning ? gNoteColor : ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+		ImGui::PushTextWrapPos(0.0f);
+		ImGui::TextUnformatted(asHelp.c_str());
+		ImGui::PopTextWrapPos();
+		ImGui::PopStyleColor();
+		ImGui::PopFont();
+	}
+	ImGui::PopStyleVar();
+
+	if(ImGui::TableGetColumnCount() == 3)
+	{
+		ImGui::TableNextColumn();
+		if(apCost)
+		{
+			const std::string sCost = std::string(apCost) + " FPS";
+			PushSmallFont();
+			ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(sCost.c_str()).x,
+				fTop + (fRow - ImGui::GetTextLineHeight()) * 0.5f));
+			ImGui::TextColored(gNoteColor, "%s", sCost.c_str());
+			ImGui::PopFont();
+		}
+	}
 	ImGui::TableNextColumn();
-	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18);
+	ImGui::SetCursorPosY(fTop + (fRow - fFrame) * 0.5f);
+	ImGui::SetNextItemWidth(-FLT_MIN);
+}
+
+// A switch at the right end of the column
+static bool Switch(const char *apId, bool *apValue)
+{
+	const float fHeight = ImGui::GetFrameHeight() * 0.76f, fWidth = fHeight * 1.9f;
+	ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - fWidth,
+		ImGui::GetCursorPosY() + (ImGui::GetFrameHeight() - fHeight) * 0.5f));
+	const ImVec2 vPos = ImGui::GetCursorScreenPos(), vEnd(vPos.x + fWidth, vPos.y + fHeight);
+	const bool bClicked = ImGui::InvisibleButton(apId, ImVec2(fWidth, fHeight), ImGuiButtonFlags_EnableNav);
+	if(bClicked) *apValue = !*apValue;
+
+	const bool bHovered = ImGui::IsItemHovered();
+	const float fRadius = fHeight * 0.5f;
+	ImDrawList *pList = ImGui::GetWindowDrawList();
+	pList->AddRectFilled(vPos, vEnd, ImGui::GetColorU32(*apValue ? (bHovered ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered) :
+		(bHovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg)), fRadius);
+	pList->AddRect(vPos, vEnd, ImGui::GetColorU32(ImGuiCol_Border), fRadius);
+	pList->AddCircleFilled(ImVec2(*apValue ? vEnd.x - fRadius : vPos.x + fRadius, vPos.y + fRadius), fRadius * 0.68f,
+		ImGui::GetColorU32(*apValue ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+	if(ImGui::IsItemFocused() && ImGui::GetIO().NavVisible)
+		pList->AddRect(ImVec2(vPos.x - 3, vPos.y - 3), ImVec2(vEnd.x + 3, vEnd.y + 3), ImGui::GetColorU32(ImGuiCol_NavCursor), fRadius + 3);
+	return bClicked;
 }
 
 static bool ToNumber(const std::string &asText, double &afNumber)
@@ -400,14 +495,14 @@ static void DrawOption(const cOption &aOption)
 	ImGui::PushID(aOption.mpSection);
 	ImGui::PushID(aOption.mpName);
 	ImGui::BeginDisabled(aOption.mpEnabled && !aOption.mpEnabled());
-	Label(aOption.mpLabel);
+	BeginRow(aOption.mpLabel, aOption.mpHelp, aOption.mpCost);
 
 	switch(aOption.mType)
 	{
 	case eOption_Bool:
 	{
 		bool bValue = SDL_strcasecmp(sValue.c_str(), "true") == 0;
-		if(ImGui::Checkbox("##value", &bValue)) SetValue(bValue ? "true" : "false");
+		if(Switch("##value", &bValue)) SetValue(bValue ? "true" : "false");
 		break;
 	}
 	case eOption_Int:
@@ -443,44 +538,14 @@ static void DrawOption(const cOption &aOption)
 	}
 	}
 
-	if(aOption.mpCost)
-	{
-		ImGui::SameLine();
-		ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "%s", aOption.mpCost);
-	}
-	if(aOption.mpHelp[0])
-	{
-		ImGui::SameLine();
-		ImGui::PushTextWrapPos(0.0f);
-		ImGui::TextDisabled("%s", aOption.mpHelp);
-		ImGui::PopTextWrapPos();
-	}
 	ImGui::EndDisabled();
 	ImGui::PopID();
 	ImGui::PopID();
 }
 
-static void DrawOptions(eTab aTab)
-{
-	if(!BeginRows("options")) return;
-	for(const cOption &option : gvOptions)
-		if(option.mTab == aTab) DrawOption(option);
-	ImGui::EndTable();
-}
-
-static void DrawCostNote()
-{
-	// Averages of two levels with DLSS model 4.5, each setting alone was turned off or changed.
-	ImGui::PushTextWrapPos(0.0f);
-	ImGui::TextDisabled("Percentages: rough change of the frame rate, measured with a GeForce RTX 2080 Ti at 2560 x 1440 and DLSS Quality. "
-		"The ones of DLSS are compared to Off with smooth edges. They depend on the level and the graphics card.");
-	ImGui::PopTextWrapPos();
-}
-
 static void DrawResolution()
 {
-	if(!BeginRows("resolution")) return;
-	Label("Resolution");
+	BeginRow("Resolution", "");
 
 	const std::string sNow = Get("Screen", "Width", "800") + " x " + Get("Screen", "Height", "600");
 	if(ImGui::BeginCombo("##resolution", sNow.c_str()))
@@ -506,7 +571,43 @@ static void DrawResolution()
 		}
 		ImGui::EndCombo();
 	}
-	ImGui::EndTable();
+}
+
+static void DrawOptions(eTab aTab)
+{
+	bool bCosts = false;
+	for(const cOption &option : gvOptions) bCosts |= option.mTab == aTab && option.mpCost;
+
+	bool bOpen = false;
+	if(aTab == eTab_Display)
+	{
+		if(!BeginRows("options", bCosts)) return;
+		bOpen = true;
+		DrawResolution();
+	}
+	for(const cOption &option : gvOptions)
+	{
+		if(option.mTab != aTab) continue;
+		for(const auto &heading : gvHeadings)
+		{
+			if(strcmp(heading.mpName, option.mpName) != 0) continue;
+			if(bOpen) ImGui::EndTable();
+			bOpen = false;
+			Heading(heading.mpText);
+		}
+		if(!bOpen && !BeginRows("options", bCosts)) return;
+		bOpen = true;
+		DrawOption(option);
+	}
+	if(bOpen) ImGui::EndTable();
+}
+
+static void DrawCostNote()
+{
+	// Averages of two levels with DLSS model 4.5, each setting alone was turned off or changed.
+	ImGui::Spacing();
+	Note("Percentages: rough change of the frame rate, measured with a GeForce RTX 2080 Ti at 2560 x 1440 and DLSS Quality. "
+		"The ones of DLSS are compared to Off with smooth edges. They depend on the level and the graphics card.");
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -554,8 +655,8 @@ static void DrawButtons(const cButtonHandlerAction *apActions, const char *apSec
 	const auto GetType = [&](const cButtonHandlerAction *p) { return Get(apSection, p->msName + "_Type", p->msType); };
 	const auto GetValue = [&](const cButtonHandlerAction *p) { return SDL_atoi(Get(apSection, p->msName + "_Val", std::to_string(p->mlVal)).c_str()); };
 
-	ImGui::TextDisabled("%s", abGamepad ? "Click an action, then press a button on the gamepad. Escape cancels."
-		: "Click an action, then press a key or mouse button. Escape cancels.");
+	Note(abGamepad ? "Click a button, then press the new one on the gamepad. Escape cancels."
+		: "Click a button, then press the new key or mouse button. Escape cancels.");
 	if(!BeginRows(apSection)) return;
 	for(const cButtonHandlerAction *pAction = apActions; pAction->msName != ""; ++pAction)
 	{
@@ -568,25 +669,23 @@ static void DrawButtons(const cButtonHandlerAction *apActions, const char *apSec
 				sAlso += (sAlso.empty() ? "Also used for: " : ", ") + GetActionText(pOther->msName);
 
 		ImGui::PushID(pAction->msName.c_str());
-		Label(GetActionText(pAction->msName).c_str());
-		if(ImGui::Button(gpWaiting == pAction ? "..." : sText.c_str(), ImVec2(ImGui::GetFontSize() * 14, 0)))
+		BeginRow(GetActionText(pAction->msName).c_str(), sAlso, nullptr, true);
+		const float fClear = abGamepad ? ImGui::GetFontSize() * 4 : 0.0f, fSpace = abGamepad ? ImGui::GetStyle().ItemInnerSpacing.x : 0.0f;
+		if(ImGui::Button(gpWaiting == pAction ? "..." : sText.c_str(), ImVec2(ImGui::GetContentRegionAvail().x - fClear - fSpace, 0)))
 		{
 			gpWaiting = pAction;
 			gbWaitingForGamepad = abGamepad;
 		}
-		if(abGamepad && sText != "-")
+		if(abGamepad)
 		{
-			ImGui::SameLine();
-			if(ImGui::Button("Clear"))
+			ImGui::SameLine(0, fSpace);
+			ImGui::BeginDisabled(sText == "-");
+			if(ImGui::Button("Clear", ImVec2(fClear, 0)))
 			{
 				Set(apSection, pAction->msName + "_Type", "None");
 				Set(apSection, pAction->msName + "_Val", "-1");
 			}
-		}
-		if(!sAlso.empty())
-		{
-			ImGui::SameLine();
-			ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "%s", sAlso.c_str());
+			ImGui::EndDisabled();
 		}
 		ImGui::PopID();
 	}
@@ -705,7 +804,7 @@ static bool StartGame(const std::string &asLevel)
 
 static void DrawDebug()
 {
-	ImGui::SeparatorText("Spawn in a level");
+	Heading("Spawn in a level");
 	if(gvLevels.empty())
 	{
 		ImGui::TextDisabled("No levels found. Check the maps folder in the game data.");
@@ -713,8 +812,9 @@ static void DrawDebug()
 	}
 
 	const char *pNormal = "Normal startup";
-	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 25);
-	if(ImGui::BeginCombo("Level", gsDebugLevel.empty() ? pNormal : gsDebugLevel.c_str(), ImGuiComboFlags_HeightLarge))
+	if(!BeginRows("debug")) return;
+	BeginRow("Level", "Choose a level, then click Spawn at the bottom right to skip the menus once. Normal startup switches back to Play.");
+	if(ImGui::BeginCombo("##level", gsDebugLevel.empty() ? pNormal : gsDebugLevel.c_str(), ImGuiComboFlags_HeightLarge))
 	{
 		if(ImGui::Selectable(pNormal, gsDebugLevel.empty())) gsDebugLevel.clear();
 		for(const std::string &sLevel : gvLevels)
@@ -724,20 +824,31 @@ static void DrawDebug()
 		}
 		ImGui::EndCombo();
 	}
-	ImGui::TextWrapped("Choose a level, then click Spawn at the bottom right to skip the menus once. Choose Normal startup to switch back to Play.");
-	ImGui::TextWrapped("Debug saves are separate. You start without items or story progress from earlier levels.");
+	ImGui::EndTable();
+	Note("Debug saves are separate. You start without items or story progress from earlier levels.");
 }
 
 static void SetStyle(float afScale)
 {
 	ImGui::StyleColorsDark();
 	ImGuiStyle &style = ImGui::GetStyle();
-	style.FontSizeBase = 16.0f;
-	style.FrameRounding = style.GrabRounding = style.PopupRounding = 3.0f;
-	style.FramePadding = ImVec2(8, 5);
+	style.FontSizeBase = 17.0f;
+	style.FrameRounding = style.GrabRounding = style.PopupRounding = 4.0f;
+	style.ChildRounding = style.WindowRounding = 6.0f;
+	style.FramePadding = ImVec2(10, 5);
 	style.ItemSpacing = ImVec2(10, 7);
-	style.WindowPadding = ImVec2(20, 16);
+	style.CellPadding = ImVec2(6, 7);
+	style.WindowPadding = ImVec2(18, 14);
+	style.ScrollbarSize = 11.0f;
+	style.ButtonTextAlign = ImVec2(0.5f, 0.5f);
 	style.Colors[ImGuiCol_WindowBg] = ImVec4(0, 0, 0, 0);
+	style.Colors[ImGuiCol_ChildBg] = ImVec4(0.03f, 0.05f, 0.06f, 0.72f);
+	style.Colors[ImGuiCol_PopupBg] = ImVec4(0.05f, 0.08f, 0.10f, 0.98f);
+	style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
+	style.Colors[ImGuiCol_Text] = ImVec4(0.92f, 0.95f, 0.96f, 1.0f);
+	style.Colors[ImGuiCol_TextDisabled] = ImVec4(0.58f, 0.65f, 0.69f, 1.0f);
+	style.Colors[ImGuiCol_Border] = ImVec4(0.45f, 0.62f, 0.70f, 0.22f);
+	style.Colors[ImGuiCol_TableBorderLight] = ImVec4(0.45f, 0.62f, 0.70f, 0.13f);
 	style.Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.6f);
 	const ImVec4 accent(0.24f, 0.42f, 0.50f, 1.0f), bright(0.33f, 0.56f, 0.66f, 1.0f), dark(0.13f, 0.20f, 0.24f, 0.9f);
 	for(ImGuiCol color : {ImGuiCol_Button, ImGuiCol_FrameBg, ImGuiCol_Tab, ImGuiCol_Header}) style.Colors[color] = dark;
@@ -747,6 +858,55 @@ static void SetStyle(float afScale)
 		style.Colors[color] = bright;
 	style.ScaleAllSizes(afScale);
 	style.FontScaleDpi = afScale;
+}
+
+// The settings that matter most, for the top of the window
+static std::string GetSummary()
+{
+	std::string sText = Get("Screen", "Width", "800") + " x " + Get("Screen", "Height", "600") + "   |   " + (UseVulkan() ? "Vulkan" : "OpenGL");
+	if(UseRayTracing()) sText += "   |   Ray tracing";
+	if(UseDlss())
+	{
+		std::string sMode = GetChoiceText(FindOption("DLSS").mvChoices, Get("Graphics", "DLSS", "Performance"));
+		sText += "   |   DLSS " + sMode.substr(0, sMode.find_first_of(",("));
+	}
+	return sText;
+}
+
+static const char *gvPages[] = {"Display", "Graphics", "Ray tracing", "Sound", "Game", "Controls", "Keys", "Gamepad", "Advanced", "Debug"};
+static int glPage = 0;
+
+static void DrawPage(const std::string &asPage)
+{
+	if(asPage == "Keys") DrawButtons(gvDefaultActions, "Keys", false);
+	else if(asPage == "Gamepad") DrawButtons(gvDefaultGamepadActions, "GamepadKeys", true);
+	else if(asPage == "Debug") DrawDebug();
+	else if(asPage == "Advanced") DrawOptions(eTab_Advanced);
+	else
+	{
+		// The first pages have the same order as the tabs of the options.
+		if(glPage == eTab_RayTracing && !UseVulkan()) Note("Choose the Vulkan renderer on the page Graphics first.");
+		DrawOptions((eTab)glPage);
+		if(glPage == eTab_RayTracing) DrawCostNote();
+	}
+}
+
+static void DrawPageList()
+{
+	ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, ImGui::GetFontSize() * 0.15f));
+	for(int i = 0; i < (int)SDL_arraysize(gvPages); ++i)
+	{
+		const bool bSelected = i == glPage;
+		const ImVec2 vPos = ImGui::GetCursorScreenPos();
+		const float fHeight = ImGui::GetFrameHeight() * 1.12f;
+		ImGui::PushStyleColor(ImGuiCol_Button, bSelected ? ImGui::GetStyle().Colors[ImGuiCol_ButtonHovered] : ImVec4(0, 0, 0, 0));
+		if(ImGui::Button(gvPages[i], ImVec2(-FLT_MIN, fHeight))) glPage = i;
+		ImGui::PopStyleColor();
+		if(bSelected)
+			ImGui::GetWindowDrawList()->AddRectFilled(vPos, ImVec2(vPos.x + ImGui::GetFontSize() * 0.2f, vPos.y + fHeight), ImGui::GetColorU32(gHeadingColor), 2.0f);
+	}
+	ImGui::PopStyleVar(2);
 }
 
 // Draws the whole window. Returns false when the launcher should close.
@@ -771,57 +931,68 @@ static bool DrawWindow(SDL_Texture *apBackground, bool abClose)
 	ImGui::TextUnformatted("Penumbra: Overture");
 	ImGui::PopFont();
 
-	const float fFooter = ImGui::GetFrameHeight() * 1.4f + ImGui::GetStyle().ItemSpacing.y * 2;
-	if(ImGui::BeginTabBar("tabs"))
+	const ImGuiStyle &style = ImGui::GetStyle();
+	const std::string sSummary = GetSummary();
+	const float fSummary = ImGui::CalcTextSize(sSummary.c_str()).x;
+	if(fSummary < vSize.x - style.WindowPadding.x * 2 - ImGui::GetItemRectSize().x - ImGui::GetFontSize())
 	{
-		static const char *vTabs[] = {"Display", "Graphics", "Ray tracing", "Sound", "Game", "Controls", "Advanced"};
-		const auto Tab = [&](const char *apName, auto aDraw)
-		{
-			if(!ImGui::BeginTabItem(apName, nullptr, ImGuiTabItemFlags_NoReorder)) return;
-			if(ImGui::BeginChild("content", ImVec2(0, -fFooter), ImGuiChildFlags_AlwaysUseWindowPadding)) aDraw();
-			ImGui::EndChild();
-			ImGui::EndTabItem();
-		};
-		for(int i = eTab_Display; i <= eTab_Advanced; ++i)
-		{
-			if(i == eTab_Advanced)
-			{
-				Tab("Keys", [] { DrawButtons(gvDefaultActions, "Keys", false); });
-				Tab("Gamepad", [] { DrawButtons(gvDefaultGamepadActions, "GamepadKeys", true); });
-			}
-			Tab(vTabs[i], [&]
-			{
-				if(i == eTab_Display) DrawResolution();
-				if(i == eTab_RayTracing && !UseVulkan()) ImGui::TextDisabled("Choose the Vulkan renderer on the tab Graphics first.");
-				DrawOptions((eTab)i);
-				if(i == eTab_RayTracing) DrawCostNote();
-			});
-		}
-		Tab("Debug", DrawDebug);
-		ImGui::EndTabBar();
+		// On the same height as the lower part of the title
+		const float fLine = ImGui::GetItemRectMax().y - ImGui::GetTextLineHeight() * 1.25f;
+		ImGui::SameLine(vSize.x - style.WindowPadding.x - fSummary);
+		ImGui::SetCursorPosY(fLine);
+		ImGui::TextDisabled("%s", sSummary.c_str());
 	}
 
-	const float fHeight = ImGui::GetFrameHeight() * 1.4f, fWidth = ImGui::GetFontSize() * 8;
-	ImGui::SetCursorPosY(vSize.y - fHeight - ImGui::GetStyle().WindowPadding.y);
-	if(ImGui::Button("Defaults", ImVec2(fWidth, fHeight))) SetDefaults();
+	const float fHeight = ImGui::GetFrameHeight() * 1.3f, fWidth = ImGui::GetFontSize() * 7.5f;
+	const float fTop = ImGui::GetCursorPosY(), fPages = vSize.y - fTop - fHeight - style.WindowPadding.y * 2;
+	const ImGuiChildFlags flags = ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened;
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(style.WindowPadding.x * 0.5f, style.WindowPadding.x * 0.5f));
+	if(ImGui::BeginChild("pages", ImVec2(ImGui::GetFontSize() * 9, fPages), flags)) DrawPageList();
+	ImGui::EndChild();
+	ImGui::PopStyleVar();
 	ImGui::SameLine();
-	ImGui::BeginGroup();
-	ImGui::PushTextWrapPos(vSize.x - fWidth * 2.5f);
-	if(!gsDebugLevel.empty() && (gsStatus.empty() || gsStatus == "Saved."))
-		ImGui::Text("Debug: %s", gsDebugLevel.c_str());
-	else if(!gsStatus.empty()) ImGui::TextUnformatted(gsStatus.c_str());
-	else if(!FileExists(gsGameDir + "resources.cfg"))
-		ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "The game data is missing. Put the launcher into the folder of the game.");
-	else if(gbChanged) ImGui::TextDisabled("Changes are not saved yet.");
-	ImGui::PopTextWrapPos();
-	ImGui::EndGroup();
+	// Every page has its own name, so it keeps its place when it is scrolled.
+	if(ImGui::BeginChild(gvPages[glPage], ImVec2(0, fPages), flags)) DrawPage(gvPages[glPage]);
+	ImGui::EndChild();
 
-	ImGui::SameLine(vSize.x - fWidth * 2 - ImGui::GetStyle().ItemSpacing.x - ImGui::GetStyle().WindowPadding.x);
+	const float fBottom = vSize.y - fHeight - style.WindowPadding.y;
+	ImGui::SetCursorPosY(fBottom);
+	if(ImGui::Button("Defaults", ImVec2(fWidth, fHeight))) SetDefaults();
+
+	std::string sText;
+	ImVec4 color = style.Colors[ImGuiCol_Text];
+	if(!gsDebugLevel.empty() && (gsStatus.empty() || gsStatus == "Saved.")) sText = "Debug: " + gsDebugLevel;
+	else if(!gsStatus.empty()) sText = gsStatus;
+	else if(!FileExists(gsGameDir + "resources.cfg"))
+	{
+		sText = "The game data is missing. Put the launcher into the folder of the game.";
+		color = gNoteColor;
+	}
+	else if(gbChanged)
+	{
+		sText = "Changes are not saved yet.";
+		color = style.Colors[ImGuiCol_TextDisabled];
+	}
+	const float fRight = vSize.x - fWidth * 2 - style.ItemSpacing.x - style.WindowPadding.x;
+	if(!sText.empty())
+	{
+		const float fLeft = style.WindowPadding.x + fWidth + style.ItemSpacing.x * 1.5f, fEnd = fRight - style.ItemSpacing.x * 1.5f;
+		ImGui::SameLine(fLeft);
+		ImGui::SetCursorPosY(fBottom + (fHeight - ImGui::CalcTextSize(sText.c_str(), nullptr, false, fEnd - fLeft).y) * 0.5f);
+		ImGui::PushTextWrapPos(fEnd);
+		ImGui::PushStyleColor(ImGuiCol_Text, color);
+		ImGui::TextUnformatted(sText.c_str());
+		ImGui::PopStyleColor();
+		ImGui::PopTextWrapPos();
+	}
+
+	ImGui::SetCursorPos(ImVec2(fRight, fBottom));
 	if(ImGui::Button("Save", ImVec2(fWidth, fHeight))) Save();
 	ImGui::SameLine();
-	ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_ButtonHovered]);
+	ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonHovered]);
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.Colors[ImGuiCol_ButtonActive]);
 	if(ImGui::Button(gsDebugLevel.empty() ? "Play" : "Spawn", ImVec2(fWidth, fHeight)) && Save() && StartGame(gsDebugLevel)) bRun = false;
-	ImGui::PopStyleColor();
+	ImGui::PopStyleColor(2);
 
 	if(abClose)
 	{
@@ -860,7 +1031,7 @@ int main(int, char **)
 	const float fScale = std::max(SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()), 1.0f);
 	SDL_Window *pWindow = nullptr;
 	SDL_Renderer *pRenderer = nullptr;
-	if(!SDL_CreateWindowAndRenderer("Penumbra: Overture NVRHI Launcher", (int)(980 * fScale), (int)(680 * fScale),
+	if(!SDL_CreateWindowAndRenderer("Penumbra: Overture NVRHI Launcher", (int)(1040 * fScale), (int)(720 * fScale),
 		SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &pWindow, &pRenderer))
 	{
 		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Penumbra: Overture", SDL_GetError(), nullptr);
@@ -875,7 +1046,11 @@ int main(int, char **)
 	ImGui::CreateContext();
 	ImGui::GetIO().IniFilename = nullptr;
 	ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-	ImGui::GetIO().Fonts->AddFontDefaultVector();
+	// The font of Windows is easier to read and has more letters, for example for the names of sound devices.
+	const char *pWindows = SDL_getenv("WINDIR");
+	const std::string sFont = std::string(pWindows ? pWindows : "") + "/Fonts/segoeui.ttf";
+	if(!pWindows || !FileExists(sFont) || !ImGui::GetIO().Fonts->AddFontFromFileTTF(sFont.c_str()))
+		ImGui::GetIO().Fonts->AddFontDefaultVector();
 	SetStyle(fScale);
 	ImGui_ImplSDL3_InitForSDLRenderer(pWindow, pRenderer);
 	ImGui_ImplSDLRenderer3_Init(pRenderer);

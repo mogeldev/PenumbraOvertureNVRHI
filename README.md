@@ -111,7 +111,7 @@ Needs Windows, a GeForce RTX with a current driver, ray tracing, and the file `n
 
 - `Performance` draws a quarter of the pixels and `Quality` a bit less than half of them. `DLAA` draws all of them and only smooths edges.
 - With `Auto`, DLSS chooses its model: 4.5 for `Performance` and `UltraPerformance`, 4 for the others.
-- **Ray Reconstruction** is optional. Turn it on in the launcher's **Ray tracing** tab. `F3` shows `DLSS RR` when active. It uses its own model. If the driver doesn't supply it, put `nvngx_dlssd.dll` from the same SDK folder next to `nvngx_dlss.dll`. If unavailable, the game tries regular DLSS.
+- **Ray Reconstruction** is optional. Turn it on on the launcher's **Ray tracing** page. `F3` shows `DLSS RR` when active. It uses its own model. If the driver doesn't supply it, put `nvngx_dlssd.dll` from the same SDK folder next to `nvngx_dlss.dll`. If unavailable, the game tries regular DLSS.
 - The model of 4.5 needs a lot of time on a GeForce RTX 20 or 30. On a GeForce RTX 2080 Ti in 2560 x 1440, a level with many lights has 72 frames per second without DLSS, 115 with `Performance` and 4.5, 108 with `Quality` and 4, but only 76 with `Quality` and 4.5.
 
 ## Building
