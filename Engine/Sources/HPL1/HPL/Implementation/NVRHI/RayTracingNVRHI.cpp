@@ -471,7 +471,7 @@ namespace hpl {
 		mlSceneCapacity = 0;
 		mInstanceBuffer = { nullptr, sizeof(cRayInstance), "Ray instances" };
 		mLightBuffer = { nullptr, sizeof(cRayLight), "Ray lights" };
-		mSectorBuffer = { nullptr, sizeof(unsigned int), "Ray sectors" };
+		mLightListBuffer = { nullptr, sizeof(uint32_t), "Ray light lists" };
 		mbLogged = false;
 	}
 
@@ -520,14 +520,15 @@ namespace hpl {
 	{
 		nvrhi::ICommandList *pCommandList = mpGraphics->GetCommandList();
 
+		mSectors.Update(apWorld);
+		CollectLightData(apWorld);
 		CollectObjects(apWorld, apSettings);
 		if(mvInstances.empty()) return false;
-		CollectLightData(apWorld);
 
 		if(!BuildScene() ||
 			!Upload(mInstanceBuffer, mvInstances.data(), mvInstances.size()*sizeof(cRayInstance)) ||
 			!Upload(mLightBuffer, mvLights.data(), mvLights.size()*sizeof(cRayLight)) ||
-			!Upload(mSectorBuffer, mvSectorBits.data(), mvSectorBits.size()*sizeof(unsigned int))) return false;
+			!Upload(mLightListBuffer, mvLightLists.data(), mvLightLists.size()*sizeof(uint32_t))) return false;
 
 		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
 		if(!pTextures) return false;
@@ -540,7 +541,7 @@ namespace hpl {
 				nvrhi::BindingSetItem::RayTracingAccelStruct(0, mpScene),
 				nvrhi::BindingSetItem::StructuredBuffer_SRV(1, mInstanceBuffer.mpBuffer),
 				nvrhi::BindingSetItem::StructuredBuffer_SRV(2, mLightBuffer.mpBuffer),
-				nvrhi::BindingSetItem::StructuredBuffer_SRV(3, mSectorBuffer.mpBuffer)
+				nvrhi::BindingSetItem::StructuredBuffer_SRV(3, mLightListBuffer.mpBuffer)
 			};
 			for(uint32_t i=0; i<klRayTracingSamplers; ++i)
 				desc.addItem(nvrhi::BindingSetItem::Sampler(0, mvSamplers[i < mvSamplers.size() ? i : 0]).setArrayElement(i));
@@ -572,8 +573,6 @@ namespace hpl {
 		constants.mvView[1] = pCamera->GetFarClipPlane();
 		constants.mvView[2] = vScreenSize.x;
 		constants.mvView[3] = vScreenSize.y;
-		constants.mvCounts[0] = (uint32_t)mvLights.size();
-		constants.mvCounts[1] = (uint32_t)mSectors.GetWordNum();
 		constants.mvCounts[2] = apSettings->mShowShadows == eRendererShowShadows_All ? eRayMask_StaticShadow | eRayMask_DynamicShadow :
 								apSettings->mShowShadows == eRendererShowShadows_Static ? eRayMask_StaticShadow : 0;
 
@@ -855,11 +854,10 @@ namespace hpl {
 		m_mapTransforms.clear();
 		mvSceneInstances.clear();
 		mvInstances.clear();
-		mvSectorBits.clear();
+		mvLightLists.clear();
+		mvSectorBits.resize(mSectors.GetWordNum());
 		m_mapMaterials.clear();
 		mbHasWater = false;
-		mSectors.Update(apWorld);
-		const int lSectorWords = mSectors.GetWordNum();
 
 		cMeshEntityIterator meshIt = apWorld->GetMeshEntityIterator();
 		while(meshIt.HasNext())
@@ -892,7 +890,17 @@ namespace hpl {
 
 				cVertexBufferNVRHI *pBuffer = static_cast<cVertexBufferNVRHI*>(pSub->GetVertexBuffer());
 				cRayGeometryNVRHI geometry;
-				if(!pBuffer->GetRayGeometry(geometry) || !UpdateMesh(pBuffer->GetRayMesh(), geometry)) continue;
+				if(!pBuffer->GetRayGeometry(geometry)) continue;
+				cRayMeshNVRHI &mesh = pBuffer->GetRayMesh();
+				const bool bChanged = mesh.mbOutdated;
+				if(!UpdateMesh(mesh, geometry)) continue;
+				if(bChanged)
+				{
+					// Use the same vertices as the acceleration structure, including skinning.
+					cBoundingVolume bounds = pBuffer->CreateBoundingVolume();
+					mesh.mvCenter = (bounds.GetLocalMax() + bounds.GetLocalMin()) * 0.5f;
+					mesh.mvHalfSize = (bounds.GetLocalMax() - bounds.GetLocalMin()) * 0.5f;
+				}
 
 				////////////////////////////////
 				// Data for the shaders
@@ -922,15 +930,13 @@ namespace hpl {
 				instance.mvAmbient[1] = ambient.g;
 				instance.mvAmbient[2] = ambient.b;
 
-				instance.mlSectorWord = (uint32_t)mvSectorBits.size();
-				mvSectorBits.resize(mvSectorBits.size() + lSectorWords, 0);
-				mSectors.GetSectorBits(pSub, &mvSectorBits[instance.mlSectorWord]);
-
 				////////////////////////////////
 				// Place in the world
 				nvrhi::rt::InstanceDesc desc;
 				// The shape does not move if there is no matrix.
 				cMatrixf *pMatrix = pSub->GetModelMatrix(NULL);
+				if((lMask & eRayMask_Visible) && (instance.mlFlags & eRayInstanceFlag_Lit))
+					instance.mlLightList = SelectLights(pSub, mesh, pMatrix);
 				if(pMatrix)
 				{
 					for(int row=0; row<3; ++row)
@@ -950,7 +956,7 @@ namespace hpl {
 				// are the other way around.
 				if(pMatrix == NULL || GetDeterminant(*pMatrix) >= 0)
 					desc.flags = desc.flags | nvrhi::rt::InstanceFlags::TriangleFrontCounterclockwise;
-				desc.bottomLevelAS = pBuffer->GetRayMesh().mpAccelStruct;
+				desc.bottomLevelAS = mesh.mpAccelStruct;
 
 				mvInstances.push_back(instance);
 				mvSceneInstances.push_back(desc);
@@ -1061,6 +1067,48 @@ namespace hpl {
 			}
 			mvLights.push_back(data);
 		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	uint32_t cRayTracingNVRHI::SelectLights(cSubMeshEntity *apSub, const cRayMeshNVRHI &aMesh, const cMatrixf *apMatrix)
+	{
+		// Transform the local box conservatively, including nonuniform and negative scales.
+		cVector3f center = aMesh.mvCenter, halfSize = aMesh.mvHalfSize;
+		if(apMatrix)
+		{
+			center = cMath::MatrixMul(*apMatrix, center);
+			for(int row=0; row<3; ++row)
+			{
+				halfSize.v[row] = 0;
+				for(int col=0; col<3; ++col)
+					halfSize.v[row] += std::abs(apMatrix->m[row][col]) * aMesh.mvHalfSize.v[col];
+			}
+		}
+
+		std::fill(mvSectorBits.begin(), mvSectorBits.end(), 0u);
+		mSectors.GetSectorBits(apSub, mvSectorBits.data());
+		// Count followed by indices in the original order of addition.
+		const uint32_t first = (uint32_t)mvLightLists.size();
+		mvLightLists.push_back(0);
+		for(uint32_t l=0; l<mvLights.size(); ++l)
+		{
+			const cRayLight &light = mvLights[l];
+			if((light.mlFlags & eRayLightFlag_OnlyInSector) &&
+				!(mvSectorBits[light.mlSector / 32] & (1u << (light.mlSector % 32)))) continue;
+
+			float distanceSquared = 0;
+			for(int axis=0; axis<3; ++axis)
+			{
+				const float d = std::max(0.0f, std::abs(light.mvPosition[axis] - center.v[axis]) - halfSize.v[axis]);
+				distanceSquared += d*d;
+			}
+			// Allow for the normal offset in BouncedLight and rounding at the boundary.
+			const float range = light.mfRange + 0.01f;
+			if(distanceSquared <= range*range) mvLightLists.push_back(l);
+		}
+		mvLightLists[first] = (uint32_t)mvLightLists.size() - first - 1;
+		return first;
 	}
 
 	//-----------------------------------------------------------------------

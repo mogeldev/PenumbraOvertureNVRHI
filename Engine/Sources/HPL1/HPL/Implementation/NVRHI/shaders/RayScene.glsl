@@ -17,7 +17,7 @@ struct Instance
 	uvec2 tangents;
 	uvec2 indices;
 	uint flags;
-	uint sectorWord;
+	uint lightList;
 	uint diffuseMap;
 	uint normalMap;
 	uint specularMap;
@@ -56,7 +56,7 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	Camera camera;
 	// near plane, far plane, width and height of the picture
 	vec4 view;
-	// number of lights, words per object in sectorBits, mask of the shadow casters
+	// z: mask of the shadow casters
 	uvec4 counts;
 	// Of the last picture, only valid if effects.w is set
 	Camera lastCamera;
@@ -75,7 +75,8 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
 layout(std430, set = 0, binding = 1) readonly buffer Instances { Instance instances[]; };
-layout(std430, set = 0, binding = 3) readonly buffer SectorBits { uint sectorBits[]; };
+// Each instance's list starts with the count, then the indices into lights.
+layout(std430, set = 0, binding = 3) readonly buffer LightLists { uint lightLists[]; };
 
 layout(set = 1, binding = 0) uniform texture2D textures[];
 // The size must match klRayTracingSamplers.

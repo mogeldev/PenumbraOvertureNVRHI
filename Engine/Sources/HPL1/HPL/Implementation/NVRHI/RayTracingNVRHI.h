@@ -49,6 +49,7 @@ namespace hpl {
 		int mlIndexNum = 0;
 		/** The positions or indices changed since the last build. */
 		bool mbOutdated = true;
+		cVector3f mvCenter, mvHalfSize;
 
 		// Place in the memory of the acceleration structures
 		int mlPage = -1;
@@ -311,7 +312,7 @@ namespace hpl {
 			uint64_t mlTangents;
 			uint64_t mlIndices;
 			uint32_t mlFlags;
-			uint32_t mlSectorWord;
+			uint32_t mlLightList;
 			uint32_t mlDiffuseMap;
 			uint32_t mlNormalMap;
 			uint32_t mlSpecularMap;
@@ -404,6 +405,7 @@ namespace hpl {
 		void DrawDlss();
 		void CollectObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
 		void CollectLightData(cWorld3D *apWorld);
+		uint32_t SelectLights(cSubMeshEntity *apSub, const cRayMeshNVRHI &aMesh, const cMatrixf *apMatrix);
 		const cRayMaterial& GetMaterial(iMaterial *apMaterial);
 		bool UpdateMesh(cRayMeshNVRHI &aMesh, const cRayGeometryNVRHI &aGeometry);
 		bool AllocMemory(cRayMeshNVRHI &aMesh);
@@ -448,7 +450,7 @@ namespace hpl {
 		size_t mlSceneCapacity;
 		cDataBuffer mInstanceBuffer;
 		cDataBuffer mLightBuffer;
-		cDataBuffer mSectorBuffer;
+		cDataBuffer mLightListBuffer;
 
 		// The current frame
 		cSectorNumbers mSectors;
@@ -457,6 +459,7 @@ namespace hpl {
 		std::vector<cRayInstance> mvInstances;
 		std::vector<cRayLight> mvLights;
 		std::vector<unsigned int> mvSectorBits;
+		std::vector<uint32_t> mvLightLists;
 		std::unordered_map<iMaterial*, cRayMaterial> m_mapMaterials;
 		std::unordered_map<cSubMeshEntity*, cMatrixf> m_mapTransforms;
 		std::unordered_map<cSubMeshEntity*, cMatrixf> m_mapLastTransforms;

@@ -26,7 +26,6 @@ struct Light
 // Must match eRayLightFlag.
 const uint LIGHT_SPOT = 1;
 const uint LIGHT_SHADOWS = 2;
-const uint LIGHT_ONLY_IN_SECTOR = 4;
 
 layout(std430, set = 0, binding = 2) readonly buffer Lights { Light lights[]; };
 
@@ -69,12 +68,6 @@ bool SampleLight(Light light, vec3 position, out LightSample result)
 		result.specular *= projection.a;
 	}
 	return result.specular > 0.0 || any(greaterThan(result.diffuse, vec3(0.0)));
-}
-
-bool ReachesObject(Light light, Instance i)
-{
-	return (light.flags & LIGHT_ONLY_IN_SECTOR) == 0 ||
-			((sectorBits[i.sectorWord + light.sector / 32] >> (light.sector % 32)) & 1) != 0;
 }
 
 /** How much of a light can be seen from a point, 0 to 1. \param noise 0 to 1, different for neighbour pixels */

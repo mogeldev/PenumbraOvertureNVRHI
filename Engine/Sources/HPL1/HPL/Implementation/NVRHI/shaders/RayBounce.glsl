@@ -34,10 +34,12 @@ vec3 BouncedLight(vec3 origin, vec3 direction, bool sharp, out float dist)
 	vec3 position = origin + direction * hit.dist + normal * 0.002;
 
 	vec3 light = vec3(0.0);
-	for(uint l = 0; l < counts.x; ++l)
+	uint count = lightLists[i.lightList];
+	for(uint n = 0; n < count; ++n)
 	{
+		uint l = lightLists[i.lightList + 1 + n];
 		LightSample s;
-		if(!ReachesObject(lights[l], i) || !SampleLight(lights[l], position, s)) continue;
+		if(!SampleLight(lights[l], position, s)) continue;
 		float angle = dot(normalize(s.toLight), normal);
 		if(angle <= 0.0) continue;
 		if((lights[l].flags & LIGHT_SHADOWS) != 0 && TraceShadow(position, lights[l].position)) continue;

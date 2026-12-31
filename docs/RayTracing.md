@@ -40,6 +40,8 @@ A light is on if it is visible, has a range above 0 and a color that is not blac
 - In the order in which they were created, so it stays the same from frame to frame.
 - Without a limit. The normal renderer draws at most 30 lights.
 
+`SelectLights` builds a list for each lit mesh instance every frame. It skips lights outside the object's sector when the light requires it, and lights whose range misses the object's bounding box. The box follows the object's transform and is rebuilt when its vertices change. Direct light, indirect light and reflections all use the same lists. `SampleLight` still checks the exact distance at the hit point.
+
 ### How much light arrives
 
 For a surface with the color `diffuse` and the normal `N`, the direction to the light `L` and the half vector `H` between `L` and the direction to the camera:
@@ -159,7 +161,7 @@ PenumbraRenderTest compare vk rays
 - The silhouettes have no multisampling, `AntiAliasing` is there for them.
 - Animated characters, particles and fog have no place in the last picture of their own, only the limit for colors keeps them clean. With DLSS they can leave light trails.
 - Materials without lights, for example `Flat` and `EnvironmentMapReflect`, are drawn by the normal renderer. They still cast shadows.
-- Every pixel checks all lights. That is fine for a base, but levels with many lights will need a selection.
+- Large meshes such as a floor spanning several rooms can still have long light lists.
 - Reflections do not show transparent objects, particles, fog or other reflections. Light on things that the camera does not see has no indirect light there, only a part of the ambient light.
 - The reflections on water are drawn over everything that is transparent, also over particles in front of the water.
 - Indirect light needs up to 20 pictures to follow a change. Surfaces with an illumination map, the sky and transparent objects do not give any.

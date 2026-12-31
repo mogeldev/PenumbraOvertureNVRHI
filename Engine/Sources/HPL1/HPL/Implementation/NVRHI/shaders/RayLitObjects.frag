@@ -44,10 +44,10 @@ void main()
 	float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 	// With anti aliasing every picture has a different pattern, together they are smooth.
 	if(jitter.w != 0.0) noise = fract(noise + float(effects.z % 64u) * 0.618034);
-	for(uint l = 0; l < counts.x; ++l)
+	uint count = lightLists[i.lightList];
+	for(uint n = 0; n < count; ++n)
 	{
-		Light light = lights[l];
-		if(!ReachesObject(light, i)) continue;
+		Light light = lights[lightLists[i.lightList + 1 + n]];
 		LightSample s;
 		if(!SampleLight(light, position, s)) continue;
 
