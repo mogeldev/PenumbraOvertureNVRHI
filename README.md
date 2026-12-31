@@ -75,6 +75,7 @@ The most important entries:
 | `FenceShadows` | `Graphics` | `true` | Shadows of fences, gratings and chains, only with Modern light. `false` gives a higher frame rate near them |
 | `AmbientLight` | `Graphics` | `Off` | `Off`, `Dim` or `Original`. How much of the flat ambient light of the original game is left, only with Modern light |
 | `LightBeams` | `Graphics` | `true` | Dust in the air makes the light of lamps visible, only with Modern light |
+| `HdrBloom` | `Graphics` | `true` | Only bright things like lamps glow, in place of the original bloom. Needs Modern light, `Bloom` and `PostEffects` |
 | `Reflections` | `Graphics` | `true` | Reflections on metal, wet rock, glass and water, only with ray tracing |
 | `ReflectionEffects` | `Graphics` | `true` | Particles and transparent objects in reflections. `false` gives a higher frame rate |
 | `AntiAliasing` | `Graphics` | `true` | Smooth edges, only with ray tracing |

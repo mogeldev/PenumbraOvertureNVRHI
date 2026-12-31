@@ -93,6 +93,8 @@ namespace hpl {
 
 		void SetBloomActive(bool abX);
 		bool GetBloomActive(){ return mbBloomActive;}
+		/** The current picture already has bloom from the ray tracing. */
+		void SetWorldHasBloom(bool abX){ mbWorldHasBloom = abX;}
 
 		void SetBloomSpread(float afX){mfBloomSpread = afX;}
 		float GetBloomSpread(){ return mfBloomSpread;}
@@ -166,6 +168,7 @@ namespace hpl {
 		tVertexVec mvTexRectVtx;
 
 		bool mbBloomActive;
+		bool mbWorldHasBloom = false;
 		float mfBloomSpread;
 
 		bool mbMotionBlurActive;

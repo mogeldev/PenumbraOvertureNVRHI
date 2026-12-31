@@ -213,6 +213,28 @@ namespace hpl {
 		return apDevice->createTexture(desc);
 	}
 
+	/** A pass can not read the picture that it draws into. \param aCopy Is made again if the size changes. */
+	static nvrhi::ITexture* CopyPicture(const cRayPassContextNVRHI &aContext, nvrhi::ITexture *apPicture,
+										nvrhi::TextureHandle &aCopy, const char *apName)
+	{
+		const nvrhi::TextureDesc &source = apPicture->getDesc();
+		if(!aCopy || aCopy->getDesc().width != source.width || aCopy->getDesc().height != source.height ||
+			aCopy->getDesc().format != source.format)
+		{
+			nvrhi::TextureDesc desc;
+			desc.width = source.width;
+			desc.height = source.height;
+			desc.format = source.format;
+			desc.initialState = nvrhi::ResourceStates::ShaderResource;
+			desc.keepInitialState = true;
+			desc.debugName = apName;
+			aCopy = aContext.mpDevice->createTexture(desc);
+			if(!aCopy) return NULL;
+		}
+		aContext.mpCommandList->copyTexture(aCopy, nvrhi::TextureSlice(), apPicture, nvrhi::TextureSlice());
+		return aCopy;
+	}
+
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
@@ -451,22 +473,7 @@ namespace hpl {
 
 	nvrhi::ITexture* cLightBeamsNVRHI::CopyPicture(const cRayPassContextNVRHI &aContext, nvrhi::ITexture *apPicture)
 	{
-		const nvrhi::TextureDesc &source = apPicture->getDesc();
-		if(!mpCopy || mpCopy->getDesc().width != source.width || mpCopy->getDesc().height != source.height ||
-			mpCopy->getDesc().format != source.format)
-		{
-			nvrhi::TextureDesc desc;
-			desc.width = source.width;
-			desc.height = source.height;
-			desc.format = source.format;
-			desc.initialState = nvrhi::ResourceStates::ShaderResource;
-			desc.keepInitialState = true;
-			desc.debugName = "Picture without light beams";
-			mpCopy = aContext.mpDevice->createTexture(desc);
-			if(!mpCopy) return NULL;
-		}
-		aContext.mpCommandList->copyTexture(mpCopy, nvrhi::TextureSlice(), apPicture, nvrhi::TextureSlice());
-		return mpCopy;
+		return hpl::CopyPicture(aContext, apPicture, mpCopy, "Picture without light beams");
 	}
 
 	//-----------------------------------------------------------------------
@@ -541,6 +548,81 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
+	// BLOOM
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	bool cBloomNVRHI::Init(nvrhi::IDevice *apDevice)
+	{
+		return mStartPass.Create(apDevice, "RayBloomStart.frag") && mDownPass.Create(apDevice, "RayBloomDown.frag") &&
+				mUpPass.Create(apDevice, "RayBloomUp.frag") && mDrawPass.Create(apDevice, "RayBloom.frag");
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cBloomNVRHI::CreatePictures(const cRayPassContextNVRHI &aContext)
+	{
+		mvDown.clear();
+		mvUp.clear();
+		mvDownInputs.clear();
+		mvUpInputs.clear();
+
+		nvrhi::IDevice *pDevice = aContext.mpDevice;
+		int lWidth = (int)mpCopy->getDesc().width, lHeight = (int)mpCopy->getDesc().height;
+		// The smallest one always has about the same size, so the light spreads equally far on every screen.
+		const int lSteps = std::min(std::max((int)std::lround(std::log2((float)lHeight / 22.5f)), 2), 8);
+
+		std::vector<nvrhi::TextureHandle> vDown, vUp;
+		for(int i=0; i<lSteps; ++i)
+		{
+			lWidth = (lWidth + 1) / 2;
+			lHeight = (lHeight + 1) / 2;
+			vDown.push_back(CreatePicture(pDevice, lWidth, lHeight, "Bloom down"));
+			if(!vDown[i]) return false;
+			mvDown.push_back(pDevice->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(vDown[i])));
+			mvDownInputs.push_back(CreatePictureSet(pDevice, aContext.mpPictureLayout, i == 0 ? mpCopy : vDown[i-1], i == 0 ? mpCopy : vDown[i-1]));
+			if(!mvDown[i] || !mvDownInputs[i]) return false;
+			if(i == lSteps - 1) break;
+
+			vUp.push_back(CreatePicture(pDevice, lWidth, lHeight, "Bloom up"));
+			if(!vUp[i]) return false;
+			mvUp.push_back(pDevice->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(vUp[i])));
+			if(!mvUp[i]) return false;
+		}
+		for(size_t i=0; i<vUp.size(); ++i)
+		{
+			mvUpInputs.push_back(CreatePictureSet(pDevice, aContext.mpPictureLayout, vDown[i], i + 1 < vUp.size() ? vUp[i+1] : vDown[i+1]));
+			if(!mvUpInputs[i]) return false;
+		}
+		mpDrawInputs = CreatePictureSet(pDevice, aContext.mpPictureLayout, mpCopy, vUp[0]);
+		return mpDrawInputs != nullptr;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cBloomNVRHI::Draw(const cRayPassContextNVRHI &aContext, nvrhi::ITexture *apPicture, nvrhi::IFramebuffer *apFramebuffer)
+	{
+		const nvrhi::TextureHandle pLastCopy = mpCopy;
+		if(!CopyPicture(aContext, apPicture, mpCopy, "Picture without bloom")) return false;
+		if(mpCopy != pLastCopy && !CreatePictures(aContext))
+		{
+			Error("Could not create the pictures for the bloom\n");
+			// Try again in the next frame.
+			mpCopy = nullptr;
+			return false;
+		}
+
+		for(size_t i=0; i<mvDown.size(); ++i)
+			if(!(i == 0 ? mStartPass : mDownPass).Draw(aContext, mvDown[i], mvDownInputs[i])) return false;
+		for(size_t i=mvUp.size(); i-- > 0;)
+			if(!mUpPass.Draw(aContext, mvUp[i], mvUpInputs[i])) return false;
+		return mDrawPass.Draw(aContext, apFramebuffer, mpDrawInputs, true);
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
 	// CONSTRUCTORS
 	//////////////////////////////////////////////////////////////////////////
 
@@ -579,7 +661,7 @@ namespace hpl {
 			!mLitPass.Create(pDevice, "RayLitObjects.frag") || !mModernLitPass.Create(pDevice, "RayLitObjects.frag") ||
 			!mWaterPass.Create(pDevice, "RayWater.frag") || !mIndirectLight.Init(pDevice, "RayIndirectTrace.frag", 3) ||
 			!mReflections.Init(pDevice, "RayReflectionTrace.frag", 1) || !mModernLight.Init(pDevice) ||
-			!mLightBeams.Init(pDevice) || !mAntiAliasing.Init(pDevice) ||
+			!mLightBeams.Init(pDevice) || !mAntiAliasing.Init(pDevice) || !mBloom.Init(pDevice) ||
 			!mMotionPass.Create(pDevice, "RayMotion.frag")) return false;
 
 		// The seven-output shader is optional, even on a ray tracing device.
@@ -883,27 +965,20 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cRayTracingNVRHI::EndWorld()
+	bool cRayTracingNVRHI::EndWorld(bool abBloom)
 	{
 		mpGraphics->SetJitter(cVector2f(0,0));
 		mpGraphics->SetExposure(NULL);
 		if(mbDrawn && mbBeams) DrawBeams();
-		if(mbReconstructing) return;
-		if(mbDlss)
+		if(mbDlss && !mbReconstructing)
 		{
 			mpGraphics->SetWorldTarget(NULL);
 			DrawDlss();
-			return;
 		}
-		if(!mbDrawn || !mbAntiAliasing) return;
+		else if(mbDrawn && mbAntiAliasing) DrawSmoothEdges();
 
-		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
-		if(!pTextures) return;
-		const cRayPassContextNVRHI context = GetContext(pTextures);
-		if(!mAntiAliasing.BeginFrame(context, mpGraphics->GetFinishedPicture(), mpGraphics->GetFrame())) return;
-		mConstants.mvJitter[2] = mAntiAliasing.HasLast() ? 1.0f : 0.0f;
-		PrepareShaders();
-		mAntiAliasing.Draw(context, mpGraphics->GetFramebuffer());
+		// Last, because small lamps would flicker before their edges are smooth.
+		return abBloom && GetHdrBloom() && mbDrawn && mConstants.mvLook[0] != 0 && DrawBloom();
 	}
 
 	//-----------------------------------------------------------------------
@@ -1017,6 +1092,29 @@ namespace hpl {
 		PrepareShaders();
 		mLightBeams.Draw(context, mpGraphics->GetFramebuffer(), GetPictureSet(mLightBeams.GetLight(), pPicture,
 						mModernLight.GetTarget()->getDesc().colorAttachments[0].texture, NULL));
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::DrawSmoothEdges()
+	{
+		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
+		if(!pTextures) return;
+		const cRayPassContextNVRHI context = GetContext(pTextures);
+		if(!mAntiAliasing.BeginFrame(context, mpGraphics->GetFinishedPicture(), mpGraphics->GetFrame())) return;
+		mConstants.mvJitter[2] = mAntiAliasing.HasLast() ? 1.0f : 0.0f;
+		PrepareShaders();
+		mAntiAliasing.Draw(context, mpGraphics->GetFramebuffer());
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cRayTracingNVRHI::DrawBloom()
+	{
+		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
+		if(!pTextures) return false;
+		PrepareShaders();
+		return mBloom.Draw(GetContext(pTextures), mpGraphics->GetFinishedPicture(), mpGraphics->GetFramebuffer());
 	}
 
 	//-----------------------------------------------------------------------

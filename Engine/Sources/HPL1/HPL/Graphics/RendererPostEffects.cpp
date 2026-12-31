@@ -730,7 +730,7 @@ namespace hpl {
 
 	void cRendererPostEffects::RenderBloom()
 	{
-		if(mbBloomActive==false) return;
+		if(mbBloomActive==false || mbWorldHasBloom) return;
 
 		if(mpBloomFP==NULL || mpBloomVP==NULL) return;
 

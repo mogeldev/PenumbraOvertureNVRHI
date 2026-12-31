@@ -572,6 +572,7 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetModernLight(asBackend == "modern");
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetFenceShadows(asBackend == "modern");
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetLightBeams(asBackend == "modern" && !SDL_getenv("PENUMBRA_TEST_NO_BEAMS"));
+		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetHdrBloom(asBackend == "modern");
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetAntiAliasing(asBackend == "modern");
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetReflections(asBackend == "modern");
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetReflectionEffects(asBackend == "modern");

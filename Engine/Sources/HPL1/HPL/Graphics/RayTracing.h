@@ -71,6 +71,10 @@ namespace hpl {
 		void SetLightBeams(bool abX){ mbLightBeams = abX;}
 		bool GetLightBeams() const { return mbLightBeams;}
 
+		/** Bright things spread light around them, in place of the bloom of the game. Only with the modern light. */
+		void SetHdrBloom(bool abX){ mbHdrBloom = abX;}
+		bool GetHdrBloom() const { return mbHdrBloom;}
+
 		/** Smooths edges by putting several pictures together. Works for everything in the world. */
 		void SetAntiAliasing(bool abX){ mbAntiAliasing = abX;}
 		bool GetAntiAliasing() const { return mbAntiAliasing;}
@@ -101,8 +105,12 @@ namespace hpl {
 		 * \param abNeedsSize Something reads the picture of the world while it is drawn, so it needs its full size.
 		 */
 		virtual void BeginWorld(bool abNeedsDepth, bool abNeedsSize)=0;
-		/** Has to be called when the world is finished, before post effects and menus. */
-		virtual void EndWorld()=0;
+		/**
+		 * Has to be called when the world is finished, before post effects and menus.
+		 * \param abBloom Bloom is wanted.
+		 * \return true if the picture has bloom now, so the one of the game has to be left out
+		 */
+		virtual bool EndWorld(bool abBloom)=0;
 
 		/**
 		 * Draws the solid objects with ambient light, lights and shadows over the
@@ -125,6 +133,7 @@ namespace hpl {
 		bool mbModernLight;
 		bool mbFenceShadows = false;
 		bool mbLightBeams = false;
+		bool mbHdrBloom = false;
 		bool mbAntiAliasing;
 		bool mbReflections;
 		bool mbReflectionEffects = false;

@@ -307,6 +307,37 @@ namespace hpl {
 	//---------------------------------------------------
 
 	/**
+	 * Light that bright things spread around them. The picture of the world gets smaller
+	 * step by step, and then the steps are put together again, from the smallest one on.
+	 */
+	class cBloomNVRHI
+	{
+	public:
+		bool Init(nvrhi::IDevice *apDevice);
+
+		/** \param apPicture The finished picture of apFramebuffer. \return false if nothing was drawn */
+		bool Draw(const cRayPassContextNVRHI &aContext, nvrhi::ITexture *apPicture, nvrhi::IFramebuffer *apFramebuffer);
+
+	private:
+		bool CreatePictures(const cRayPassContextNVRHI &aContext);
+
+		cRayPassNVRHI mStartPass;
+		cRayPassNVRHI mDownPass;
+		cRayPassNVRHI mUpPass;
+		cRayPassNVRHI mDrawPass;
+
+		nvrhi::TextureHandle mpCopy;
+		// The first ones have half the size of the screen.
+		std::vector<nvrhi::FramebufferHandle> mvDown;
+		std::vector<nvrhi::FramebufferHandle> mvUp;
+		std::vector<nvrhi::BindingSetHandle> mvDownInputs;
+		std::vector<nvrhi::BindingSetHandle> mvUpInputs;
+		nvrhi::BindingSetHandle mpDrawInputs;
+	};
+
+	//---------------------------------------------------
+
+	/**
 	 * Ray tracing on top of the normal renderer. In every frame it collects all
 	 * objects and lights of the world, also the ones the camera does not see.
 	 * The shaders are in RayScene.glsl, RayLights.glsl and the other files with Ray in their name.
@@ -322,7 +353,7 @@ namespace hpl {
 		bool DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
 		void OnTransparentDrawn(iRenderable *apObject, cCamera3D *apCamera);
 		void BeginWorld(bool abNeedsDepth, bool abNeedsSize);
-		void EndWorld();
+		bool EndWorld(bool abBloom);
 
 		void ReleaseMesh(cRayMeshNVRHI &aMesh);
 		void OnTextureDestroyed();
@@ -497,6 +528,8 @@ namespace hpl {
 		void DrawDlss();
 		/** Adds the light in the air to everything that is drawn. */
 		void DrawBeams();
+		void DrawSmoothEdges();
+		bool DrawBloom();
 		void CollectObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
 		/** Particles, billboards and beams */
 		void CollectSprites(cWorld3D *apWorld, cCamera3D *apCamera);
@@ -531,6 +564,7 @@ namespace hpl {
 		cModernLightNVRHI mModernLight;
 		cLightBeamsNVRHI mLightBeams;
 		cAntiAliasingNVRHI mAntiAliasing;
+		cBloomNVRHI mBloom;
 		cDlssNVRHI mDlss;
 		cRayPassNVRHI mMotionPass;
 		cRayPassNVRHI mReconstructionPass;

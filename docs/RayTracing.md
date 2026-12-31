@@ -16,6 +16,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, `VK_KHR_accelerat
 | Fence shadows, on by default, need Modern light | `FenceShadows="false"` turns them off | |
 | Ambient light of the levels, off by default with Modern light | `AmbientLight="Dim"` or `"Original"` turns it on | |
 | Light beams, on by default, need Modern light | `LightBeams="false"` turns them off | |
+| HDR bloom, on by default, needs Modern light and the bloom of the game | `HdrBloom="false"` brings the original bloom back | |
 | Reflections, on by default | `Reflections="false"` turns them off | |
 | Particles and transparent objects in reflections, on by default | `ReflectionEffects="false"` turns them off | |
 | Smooth edges, on by default | `AntiAliasing="false"` turns them off | |
@@ -78,7 +79,7 @@ With the modern light and `SetFenceShadows`, materials with holes cast shadows t
 
 ## Effects
 
-`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetLightBeams`, `SetReflections`, `SetAntiAliasing` and `SetDlss` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
+`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetLightBeams`, `SetHdrBloom`, `SetReflections`, `SetAntiAliasing` and `SetDlss` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
 
 **Soft shadows:** `LightVisibility` sends 4 rays to the edge of the lamp and 12 more if they do not agree. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
 
@@ -109,6 +110,18 @@ Dust in the air sends a part of the light of the lamps to the camera, so their b
 - Only lamps with shadows have beams. The others are there to brighten a room, and their light would go through walls.
 - `kfDust` in `RayTracingNVRHI.cpp` is the amount of dust. Point lights and lamps close to the camera, like the flashlight, get 12% of it, or they would fill the picture with haze.
 - Many levels already have painted beams made of transparent objects. They stay, the new light is added to them.
+
+## HDR bloom
+
+Bright things like lamps spread light around them. This needs the modern light and takes the place of the bloom of the game, which also brightens lit walls.
+
+1. `RayBloomStart.frag` turns the finished world back into light with `FromDisplay` and keeps what is brighter than `BRIGHT`, at half width and height.
+2. `RayBloomDown.frag` halves the picture several times, and `RayBloomUp.frag` puts the steps together again from the smallest one on. The number of steps depends on the height of the screen, so the light spreads equally far with every resolution.
+3. `RayBloom.frag` adds the result to the picture as light. `STRENGTH` is how much of it.
+
+- It runs at the end of `EndWorld`, after DLSS or the smooth edges, because small lamps would flicker before that.
+- `EndWorld` returns if there is bloom, then `cRendererPostEffects` leaves out its own. The bloom switch in the menu of the game works for both.
+- The picture has display values with 8 bits, so nothing in it is brighter than `WHITE`.
 
 ## Reflections
 
@@ -170,6 +183,7 @@ Raster depth, fog, transparent objects and water stay at display resolution and 
 | `shaders/RayTransparent.glsl` | `FindLayers`, the transparent things on the way of a ray |
 | `shaders/RaySurface.glsl` | `LoadSurface`, everything about the surface that a ray has hit |
 | `shaders/RayBeamsTrace.frag` | The light in the air |
+| `shaders/RayBloom.glsl` | What the passes of the bloom have in common |
 | `shaders/RayLitObjects.frag` | Puts it together for every pixel |
 
 New effects should use the two `.glsl` files, then they have the same lights and shadows as the rest.

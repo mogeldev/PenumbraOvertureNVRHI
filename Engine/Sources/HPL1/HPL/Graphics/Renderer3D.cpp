@@ -540,7 +540,9 @@ namespace hpl {
 
 		mRenderSettings.Reset(mpLowLevelGraphics);
 
-		if(pRayTracing) pRayTracing->EndWorld();
+		const bool bBloom = mpPostEffects && mpPostEffects->GetActive() && mpPostEffects->GetBloomActive();
+		const bool bHasBloom = pRayTracing && pRayTracing->EndWorld(bBloom);
+		if(mpPostEffects) mpPostEffects->SetWorldHasBloom(bHasBloom);
 		mRenderSettings.mAmbientColor = ambientColor;
 
 		////////////////////////////
