@@ -29,6 +29,35 @@ vec3 PixelRay(vec2 pixel)
 	return CameraRay(camera, pixel / vec2(indirectSize.xy));
 }
 
+// How much brighter than its surroundings a new sample may be
+const float FIREFLY_LIMIT = 3.0;
+
+float Brightness(vec3 c)
+{
+	return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+/** The brightest reflection of the same surface around the point in the last picture, 0 if there is none */
+float LastMaximum(vec3 position, vec3 normal)
+{
+	vec3 way = position - lastCamera.position.xyz;
+	float depth = -dot(way, lastCamera.back.xyz);
+	if(depth <= 0.0) return 0.0;
+	vec2 p = vec2(dot(way, lastCamera.right.xyz), dot(way, lastCamera.up.xyz)) / depth;
+	ivec2 base = ivec2(floor(((p * lastCamera.projection.xy - lastCamera.projection.zw) * 0.5 + 0.5) * vec2(indirectSize.xy)));
+	float result = 0.0;
+	for(int y = -1; y <= 1; ++y)
+	{
+		for(int x = -1; x <= 1; ++x)
+		{
+			ivec2 q = base + ivec2(x, y);
+			if(SurfaceWeight(indirectSurface, lastCamera, q, position, normal) < 0.3) continue;
+			result = max(result, Brightness(texelFetch(indirectLight, q, 0).rgb));
+		}
+	}
+	return result;
+}
+
 void main()
 {
 	outLight = vec4(0.0);
@@ -51,7 +80,17 @@ void main()
 	vec3 last;
 	float pictures = mirror.y == 0.0 ? 0.0 :
 			min(FindLight(indirectLight, indirectSurface, lastCamera, s.position, s.smoothNormal, last), MAX_PICTURES - 1.0);
-	if(pictures > 0.0) light = mix(last, light, 1.0 / (pictures + 1.0));
+	if(pictures > 0.0)
+	{
+		// A rare ray that finds a lamp or a lit wall can be hundreds of times brighter
+		// than the rest of the lobe. It would stay as a spot for many pictures. Light
+		// that is really there shows up in the pixels around it, too.
+		vec3 around = texelFetch(otherLight, ivec2(gl_FragCoord.xy), 0).rgb;
+		float limit = FIREFLY_LIMIT * max(LastMaximum(s.position, s.smoothNormal), max(Brightness(around), 1e-4));
+		float brightness = Brightness(light);
+		if(brightness > limit) light *= limit / brightness;
+		light = mix(last, light, 1.0 / (pictures + 1.0));
+	}
 	// One broken value would stay forever.
 	if(any(isnan(light)) || any(isinf(light))) light = vec3(0.0);
 

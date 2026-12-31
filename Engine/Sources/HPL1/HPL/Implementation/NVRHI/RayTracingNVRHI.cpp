@@ -619,6 +619,8 @@ namespace hpl {
 			for(int i=0; i<aPictures.GetFilterPasses(); ++i)
 			{
 				constants.mvIndirectSize[2] = 1u << i;
+				// The filter also takes out single very bright pixels of the reflections.
+				constants.mvIndirectSize[3] = &aPictures == &mReflections ? 1u : 0u;
 				pCommandList->writeBuffer(mpConstants, &constants, sizeof(constants));
 				aPictures.Filter(context, i);
 			}

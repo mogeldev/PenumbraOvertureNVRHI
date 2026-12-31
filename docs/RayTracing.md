@@ -95,6 +95,8 @@ This look is not meant to be the one of the original game. It only changes solid
 
 **Solid objects:** `RayReflectionTrace.frag` traces at half width and height and accumulates up to 16 frames. Each pixel samples a different part of the reflection lobe each frame using a low-discrepancy sequence. Metal gets a second sample on the opposite side and uses the pixel footprint for normal and specular maps to reduce shimmer. Only materials with highlights reflect something.
 
+- A rare ray that finds a lamp or a lit wall can be hundreds of times brighter than the rest of the reflection, especially in dark rooms where the exposure is high. Before it goes into the history, a new sample may be at most three times as bright as the brightest matching pixel around it in the last picture, or as the indirect light there. The filter after it also dims pixels that are more than four times as bright as the others around them. Without this they stay as sparkling spots for many pictures. Reflections in dark rooms lose a few percent of their light because of it.
+
 - The game has no values for this, so they come from what is there. `GetRoughness` in `RayTracingNVRHI.cpp` looks at the name of the physics material: glass and ice are the smoothest, then wet rock and flesh, then metal, then wood. Snow, paper and dirt do not reflect.
 - The map for the highlights says how much a surface reflects. Metal gives the reflection its own color.
 - Things with an illumination map glow in reflections.
