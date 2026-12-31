@@ -38,6 +38,8 @@ void main()
 	float end = TraceVisible(camera.position.xyz, ray, view.x, view.y, solid) ? solid.dist : view.y;
 	// The alpha channel of water is no hole.
 	if(!TraceObject(gl_RayFlagsOpaqueEXT, MASK_WATER, camera.position.xyz, ray, view.x, end, water)) discard;
+	// Every surface is drawn on its own, right after the normal renderer has drawn it.
+	if(water.instance != counts.y) discard;
 
 	Instance i = instances[water.instance];
 	uvec3 tri = LoadTriangle(i, water.triangle);
@@ -57,6 +59,8 @@ void main()
 
 	float dist;
 	vec3 light = BouncedLight(position + vec3(0.0, 0.005 * above, 0.0), normalize(direction), true, dist);
+	// The fog between the camera and the water
+	if(fog.w != 0.0) light = mix(DisplayToLight(fog.rgb), light, FogPart(0.0, water.dist));
 	vec3 color = look.x != 0.0 ? ToDisplay(light, texelFetch(otherLight, ivec2(0), 0).r) : min(light, vec3(1.0));
 	// Real water only reflects 2 to 4 percent from above, in the dark that would be nothing.
 	float part = mix(0.2, 0.9, pow(1.0 - clamp(dot(-normalize(ray), normal), 0.0, 1.0), 3.0));

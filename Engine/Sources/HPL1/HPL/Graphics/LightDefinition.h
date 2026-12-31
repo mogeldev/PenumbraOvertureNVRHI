@@ -64,6 +64,8 @@ namespace hpl {
 		/** \param apLight must have the state eLightState_On */
 		explicit cLightDefinition(iLight3D *apLight);
 
+		/** Only to recognize the light in the next frame, it may be deleted by then. */
+		const iLight3D *mpSource;
 		eLight3DType mType;
 
 		cVector3f mvPosition;

@@ -51,6 +51,8 @@ namespace hpl {
 	// Binding slots of the textures, see TranslateShader.cmake
 	static const int klCubeSlot = 8;
 	static const int klVolumeSlot = 16;
+	// See FragmentCommon.glsl
+	static const int klExposureSlot = 20;
 
 	//////////////////////////////////////////////////////////////////////////
 	// CONVERSION
@@ -1394,6 +1396,7 @@ namespace hpl {
 		}
 		for(int i=0; i<klFixedUnitsNVRHI; ++i)
 			layoutDesc.addItem(nvrhi::BindingLayoutItem::Texture_SRV(klVolumeSlot + i));
+		layoutDesc.addItem(nvrhi::BindingLayoutItem::Texture_SRV(klExposureSlot));
 		mpBindingLayout = pDevice->createBindingLayout(layoutDesc);
 
 		// Stand in for vertex attributes and textures that are not set
@@ -1419,6 +1422,11 @@ namespace hpl {
 		textureDesc.arraySize = 1;
 		textureDesc.isRenderTarget = false;
 		mpBlackVolume = pDevice->createTexture(textureDesc);
+		textureDesc.dimension = nvrhi::TextureDimension::Texture2D;
+		textureDesc.format = nvrhi::Format::RGBA16_FLOAT;
+		textureDesc.debugName = "Current exposure";
+		mpExposure = pDevice->createTexture(textureDesc);
+		if(!mpExposure) return false;
 		mpDefaultSampler = pDevice->createSampler(nvrhi::SamplerDesc());
 
 		// Present pass
@@ -1675,6 +1683,7 @@ namespace hpl {
 			}
 			for(int i=0; i<klFixedUnitsNVRHI; ++i)
 				desc.addItem(nvrhi::BindingSetItem::Texture_SRV(klVolumeSlot + i, key.mvVolume[i]));
+			desc.addItem(nvrhi::BindingSetItem::Texture_SRV(klExposureSlot, mpExposure));
 			cached.mpSet = GetDevice()->createBindingSet(desc, mpBindingLayout);
 		}
 		mpLastBindingSet = cached.mpSet;
@@ -1726,6 +1735,10 @@ namespace hpl {
 			}
 			mFragmentState.mvUnitType[i] = lType;
 		}
+		// Not for materials that multiply the picture, and not for refractions, which replace
+		// it with a copy. Those already have the exposure.
+		const bool bOwnColor = mState.mbBlend ? mState.mlDestColor != eBlendFunc_SrcColor : pFragmentProgram == NULL;
+		mFragmentState.mfExposed = mbExposed && bOwnColor ? 1.0f : 0.0f;
 
 		if(mbConstantsLost || memcmp(&mFragmentState, &mWrittenFragmentState, sizeof(mFragmentState)) != 0)
 		{
@@ -1943,6 +1956,14 @@ namespace hpl {
 		if(!mlMultisampling) return mpColorTarget;
 		mpCommandList->resolveTexture(mpResolvedColor, nvrhi::TextureSubresourceSet(), mpColorTarget, nvrhi::TextureSubresourceSet());
 		return mpResolvedColor;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cLowLevelGraphicsNVRHI::SetExposure(nvrhi::ITexture *apExposure)
+	{
+		mbExposed = apExposure != NULL;
+		if(apExposure) mpCommandList->copyTexture(mpExposure, nvrhi::TextureSlice(), apExposure, nvrhi::TextureSlice());
 	}
 
 	//-----------------------------------------------------------------------

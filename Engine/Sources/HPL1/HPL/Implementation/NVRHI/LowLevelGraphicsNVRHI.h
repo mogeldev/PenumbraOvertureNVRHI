@@ -100,7 +100,9 @@ namespace hpl {
 		int mlAlphaFunc;
 		int mvPadding0[3];
 		float mfAlphaRef;
-		float mvPadding1[3];
+		/** 1 if the color follows the exposure of the modern light */
+		float mfExposed;
+		float mvPadding1[2];
 	};
 
 	//---------------------------------------------------
@@ -291,6 +293,8 @@ namespace hpl {
 		bool IsMultisampled() const { return mlMultisampling > 0; }
 		/** Moves everything that is drawn, in parts of a pixel */
 		void SetJitter(const cVector2f &avX){ mvJitter = avX; }
+		/** Everything drawn from now on follows this exposure, a picture with one pixel. NULL turns it off. */
+		void SetExposure(nvrhi::ITexture *apExposure);
 
 		/** Never 0 */
 		unsigned int GetFrame() const { return mlFrame; }
@@ -483,6 +487,9 @@ namespace hpl {
 		nvrhi::TextureHandle mpBlackTexture;
 		nvrhi::TextureHandle mpBlackCube;
 		nvrhi::TextureHandle mpBlackVolume;
+		/** A copy, so that the binding sets stay the same in every frame */
+		nvrhi::TextureHandle mpExposure;
+		bool mbExposed = false;
 		nvrhi::SamplerHandle mpDefaultSampler;
 		cShaderStageNVRHI mFixedVertexStage;
 		cShaderStageNVRHI mFixedFragmentStage;

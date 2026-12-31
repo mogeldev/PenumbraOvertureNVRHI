@@ -77,7 +77,12 @@ namespace hpl {
 		// The indices as they are drawn, quads are split in triangles.
 		tUIntVec mvDrawIndices;
 
+		/** Keeps the positions for the next frame and uploads the ones of the last frame if they were different. */
+		const cGeometrySlice& UpdateLastPositions();
+
 		cRayMeshNVRHI mRayMesh;
+		tFloatVec mvLastPositions;
+		cGpuArray mLastPositions;
 	};
 
 };

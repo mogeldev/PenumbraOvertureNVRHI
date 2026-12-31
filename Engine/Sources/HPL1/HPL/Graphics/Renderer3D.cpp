@@ -1035,6 +1035,8 @@ namespace hpl {
 
 		cVector3f vForward = apCamera->GetForward();
 
+		iRayTracing *pRayTracing = mbRayTracingActive ? mpLowLevelGraphics->GetRayTracing() : NULL;
+
 		//////////////////////////////////
 		//Iterate the query objects
 		cTransperantObjectIterator it = mpRenderList->GetTransperantIterator();
@@ -1382,6 +1384,7 @@ namespace hpl {
 				if(pMaterial->GetRefractionSkipsStandardTrans() || pMaterial->GetTexture(eMaterialTexture_Diffuse)==NULL)
 				{
 					if(bLog) Log("   Skipping normal trans rendering!\n");
+					if(pRayTracing) pRayTracing->OnTransparentDrawn(pObject, apCamera);
 					continue;
 				}
 			}
@@ -1563,6 +1566,7 @@ namespace hpl {
 			/// Draw
 			if(bLog) Log("  Draw\n");
 			pVtxBuffer->Draw();
+			if(pRayTracing) pRayTracing->OnTransparentDrawn(pObject, apCamera);
 
 		}
 

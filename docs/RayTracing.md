@@ -78,7 +78,7 @@ A light only has shadows if `mbCastShadows` is set. Objects cast them under the 
 
 **Indirect light:** Light that comes back from lit surfaces, with one bounce.
 
-1. `RayIndirectTrace.frag` sends 4 rays per pixel into the room, in a picture with half the size. Where they hit, it adds up all lights with hard shadows. The result is mixed with the last pictures, up to 20, as long as the same surface was visible there.
+1. `RayIndirectTrace.frag` sends 4 rays per pixel into the room, in a picture with half the size. Where they hit, it adds up all lights with hard shadows. The result is mixed with the last pictures, up to 20, as long as the same surface was visible there. When a lamp gets brighter or darker, `PictureLimit` in `RayLights.glsl` lets fewer old pictures count near it, so its light does not stay after it is off.
 2. `RayIndirectFilter.frag` takes out the rest of the noise in 3 passes without mixing different surfaces.
 3. `RayLitObjects.frag` multiplies the light with the color of the surface. The ambient light of the level stays as it is.
 
@@ -90,6 +90,7 @@ This look is not meant to be the one of the original game. It only changes solid
 - **No flat ambient light:** The ambient light of the level only arrives along rays that have up to 4 meters of room, so corners get dark. The indirect light bounces several times, as far as the surfaces were in the last picture. This is always on with the modern light.
 - **Exposure:** `RayExposure.frag` measures the picture and changes the exposure over about a second. It only follows a part of the way, so dark rooms stay dark.
 - **Back to the screen:** `RayToneMapping.frag` lets bright colors fade to white and writes display values into the picture of the normal renderer.
+- **Everything drawn over it:** Fog, particles, halos, transparent objects and illumination maps get brighter with the exposure, see `hplFinishFragment` in `FragmentCommon.glsl`. They never get darker than in the game, or the sky would be darker than bright snow. Materials that multiply the picture and refractions already have the exposure.
 
 ## Reflections
 
@@ -100,8 +101,9 @@ This look is not meant to be the one of the original game. It only changes solid
 - The game has no values for this, so they come from what is there. `GetRoughness` in `RayTracingNVRHI.cpp` looks at the name of the physics material: glass and ice are the smoothest, then wet rock and flesh, then metal, then wood. Snow, paper and dirt do not reflect.
 - The map for the highlights says how much a surface reflects. Metal gives the reflection its own color.
 - Things with an illumination map glow in reflections.
+- `RayTransparent.glsl` adds fog and the nearest 4 transparent objects, particles, billboards and beams on the way of the ray. Particles face the camera there too, and the ones more than 40 meters away are left out.
 
-**Water:** The normal renderer still draws it. `RayWater.frag` blends sharp reflections with small waves over it. Water is every transparent material with `water` in its name, apart from splashes, drops and signs, and only where the surface is flat.
+**Water:** The normal renderer still draws it. `RayWater.frag` blends sharp reflections with small waves over it. Water is every transparent material with `water` in its name, apart from splashes, drops and signs, and only where the surface is flat. The reflections of each surface are drawn right after the surface itself, so things in front of the water stay in front.
 
 Water and wet rock reflect more than real ones. Real water only sends back 2 to 4 percent from above, in the dark levels that could not be seen.
 
@@ -110,7 +112,7 @@ Water and wet rock reflect more than real ones. Real water only sends back 2 to 
 Every picture is drawn a part of a pixel further, and `RayAntiAliasing.frag` mixes it with the ones before. This is for everything in the world, also for what the normal renderer draws. Menus and post effects come later and are not touched.
 
 - `iRayTracing::BeginWorld` moves the viewport, so no matrix changes. The rays of `RayLitObjects.frag` move with it.
-- A ray per pixel finds the surface and its place in the last picture. Every object has its last matrix for that, so doors and the things in the hands of the player work too.
+- A ray per pixel finds the surface and its place in the last picture. Every object has its last matrix for that, so doors and the things in the hands of the player work too. Animated models also keep the vertices of the last picture.
 - Colors that are not around the pixel any more are limited to the ones that are. That is what keeps moving things from leaving trails.
 - The noise of the soft shadows changes with every picture here, so they get smooth as well.
 
@@ -147,6 +149,7 @@ Raster depth, fog, transparent objects and water stay at display resolution and 
 | `shaders/RayLights.glsl` | `SampleLight`, the formula above |
 | `shaders/RayIndirect.glsl` | `ReadLight` and `FindLight`, the indirect light and the reflections for a pixel or a point |
 | `shaders/RayBounce.glsl` | `BouncedLight`, what a ray sees with all lights |
+| `shaders/RayTransparent.glsl` | `FindLayers`, the transparent things on the way of a ray |
 | `shaders/RaySurface.glsl` | `LoadSurface`, everything about the surface that a ray has hit |
 | `shaders/RayLitObjects.frag` | Puts it together for every pixel |
 
@@ -172,11 +175,10 @@ For a shimmer test, set `PENUMBRA_TEST_METAL` to `native`, `dlss` or `rr` and ru
 ## Known limits
 
 - The silhouettes have no multisampling, `AntiAliasing` is there for them.
-- Animated characters, particles and fog have no place in the last picture of their own, only the limit for colors keeps them clean. With DLSS they can leave light trails.
+- Particles and fog have no place in the last picture of their own, only the limit for colors keeps them clean. With DLSS they can leave light trails. A ray per pixel that looks for particles was tried, it took 3.4 ms in snow and made no visible difference.
 - Materials without lights, for example `Flat` and `EnvironmentMapReflect`, are drawn by the normal renderer. They still cast shadows.
-- Large meshes such as a floor spanning several rooms can still have long light lists.
-- Reflections do not show transparent objects, particles, fog or other reflections. Light on things that the camera does not see has no indirect light there, only a part of the ambient light.
-- The reflections on water are drawn over everything that is transparent, also over particles in front of the water.
-- Indirect light needs up to 20 pictures to follow a change. Surfaces with an illumination map, the sky and transparent objects do not give any.
-- Fog, transparent objects, halos and illumination maps do not follow the exposure of the modern light.
+- Large meshes such as a floor spanning several rooms can still have long light lists. At the start of the levels of the game the longest one has 11 lights, and the average is 2 or less.
+- Reflections do not show halos or other reflections. Light on things that the camera does not see has no indirect light there, only a part of the ambient light.
+- Indirect light needs up to 20 pictures to follow things that move. After a lamp was switched it has more noise for a moment. Surfaces with an illumination map, the sky and transparent objects do not give any.
+- Fog, transparent objects, halos and illumination maps only follow the exposure of the modern light upwards.
 - Without smooth edges, soft shadows have a fine, fixed pattern in wide half shadows.

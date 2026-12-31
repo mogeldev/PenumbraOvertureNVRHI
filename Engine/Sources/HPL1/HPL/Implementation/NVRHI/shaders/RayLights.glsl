@@ -70,6 +70,38 @@ bool SampleLight(Light light, vec3 position, out LightSample result)
 	return result.specular > 0.0 || any(greaterThan(result.diffuse, vec3(0.0)));
 }
 
+/** Rough part of a light that gets to a point, also over other surfaces, so it goes further than the light */
+float LightReach(vec3 lightPosition, float range, vec3 position)
+{
+	float reach = max(1.0 - distance(lightPosition, position) / (2.0 * range), 0.0);
+	return reach * reach;
+}
+
+/**
+ * How many of the last pictures still fit after lights got brighter or darker. If the only
+ * lamp goes out it is 0, and slow changes have no limit that matters.
+ */
+float PictureLimit(Instance i, vec3 position)
+{
+	if(counts.x == 0) return 1e6;
+	float change = 0.0, all = 0.0;
+	for(uint n = 0; n < counts.x; ++n)
+	{
+		float amount = lightChanges[n].x * LightReach(changedLights[n].xyz, changedLights[n].w, position);
+		change += abs(amount);
+		// The light that is gone counts too.
+		all += max(-amount, 0.0);
+	}
+	if(change <= 0.0) return 1e6;
+	uint count = lightLists[i.lightList];
+	for(uint n = 0; n < count; ++n)
+	{
+		Light light = lights[lightLists[i.lightList + 1 + n]];
+		all += dot(ToLinear(light.color), vec3(0.2126, 0.7152, 0.0722)) * LightReach(light.position, light.range, position);
+	}
+	return max(all, change) / change - 1.0;
+}
+
 /** How much of a light can be seen from a point, 0 to 1. \param noise 0 to 1, different for neighbour pixels */
 float LightVisibility(Light light, vec3 from, float noise)
 {

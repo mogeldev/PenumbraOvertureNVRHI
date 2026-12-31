@@ -64,6 +64,7 @@ namespace hpl {
 
 	cLightDefinition::cLightDefinition(iLight3D *apLight)
 	{
+		mpSource = apLight;
 		mType = apLight->GetLightType();
 		mvPosition = apLight->GetLightPosition();
 		// Fading and flickering are part of these two.

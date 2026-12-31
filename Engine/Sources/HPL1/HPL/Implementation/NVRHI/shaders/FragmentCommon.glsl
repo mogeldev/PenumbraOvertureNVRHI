@@ -1,5 +1,7 @@
 // Interface shared by all fragment stages of the NVRHI backend.
 
+#extension GL_EXT_samplerless_texture_functions : require
+
 layout(location = 0) out vec4 hplOutColor;
 
 // Must match cFragmentStateNVRHI.
@@ -12,9 +14,14 @@ layout(std140, set = 0, binding = 259) uniform hplFragmentState
 	ivec4 unitType;
 	// x: eAlphaTestFunc
 	ivec4 alphaFunc;
-	// x: alpha test reference
+	// x: alpha test reference, y: 1 if the color follows the exposure of the modern light
 	vec4 alphaRef;
 } hplState;
+
+// The exposure of the modern light, one pixel
+layout(set = 0, binding = 20) uniform texture2D hplExposure;
+// With this exposure the colors stay as they are.
+const float hplNeutralExposure = 0.8;
 
 // Specialized, so that passes without alpha test keep the early depth test.
 layout(constant_id = 0) const bool hplAlphaTest = false;
@@ -48,4 +55,9 @@ void hplFinishFragment()
 		if(!pass) discard;
 	}
 	hplOutColor = hplFragColor;
+	// The exposure is for linear light and these are display values. Never darker than in
+	// the game, or the sky and the fog would be darker than the bright ground below them.
+	if(hplState.alphaRef.y != 0.0)
+		hplOutColor.rgb = clamp(hplFragColor.rgb, 0.0, 1.0) *
+							pow(max(texelFetch(hplExposure, ivec2(0), 0).r / hplNeutralExposure, 1.0), 1.0 / 2.2);
 }

@@ -2,6 +2,8 @@
 // and this function, which returns 0 if the light at the point is not known:
 //   float KnownLight(vec3 position, vec3 normal, out vec3 light)
 
+#include "RayTransparent.glsl"
+
 uint seed;
 float Random()
 {
@@ -11,11 +13,11 @@ float Random()
 }
 
 /**
- * The light that a surface in this direction sends back.
+ * The light that a solid surface in this direction sends back.
  * \param sharp For reflections, with the details and the things that glow
  * \param dist The way to it, 0 behind a wall
  */
-vec3 BouncedLight(vec3 origin, vec3 direction, bool sharp, out float dist)
+vec3 SolidLight(vec3 origin, vec3 direction, bool sharp, out float dist)
 {
 	Hit hit;
 	dist = view.y;
@@ -66,4 +68,51 @@ vec3 BouncedLight(vec3 origin, vec3 direction, bool sharp, out float dist)
 	vec3 diffuse = textureLod(TEXTURE(i.diffuseMap), texCoord, level).rgb;
 	// Single very bright rays would stay visible as spots.
 	return glow + (look.x != 0.0 ? min(light * ToLinear(diffuse), vec3(sharp ? 4.0 : 2.0)) : light * diffuse);
+}
+
+/** The light that looks like a display value with an average exposure */
+vec3 DisplayToLight(vec3 color)
+{
+	if(look.x == 0.0) return color;
+	vec3 c = min(ToLinear(color), vec3(0.8));
+	return c / (1.0 - c) / 0.8;
+}
+
+/** Part of the light that gets through the fog, for a way that starts at this depth */
+float FogPart(float depth, float dist)
+{
+	float range = max(look.w - look.z, 0.001);
+	float start = clamp((look.w - depth) / range, 0.0, 1.0), end = clamp((look.w - depth - dist) / range, 0.0, 1.0);
+	return start > 0.0 ? end / start : 0.0;
+}
+
+/** Like SolidLight. With sharp also what is in front of the surface: fog, particles and transparent objects */
+vec3 BouncedLight(vec3 origin, vec3 direction, bool sharp, out float dist)
+{
+	vec3 light = SolidLight(origin, direction, sharp, dist);
+	if(!sharp || dist <= 0.0) return light;
+
+	float depth = max(dot(camera.position.xyz - origin, camera.back.xyz), 0.0);
+	// The normal renderer has no fog where there is no object.
+	if(fog.w != 0.0 && dist < view.y) light = mix(DisplayToLight(fog.rgb), light, FogPart(depth, dist));
+	if(mirror.w == 0.0) return light;
+
+	Layer layers[MAX_LAYERS];
+	int count = FindLayers(MASK_TRANSPARENT, origin, direction, 0.0, dist, layers);
+	for(int n = count - 1; n >= 0; --n)
+	{
+		vec4 c = layers[n].color;
+		float part = fog.w != 0.0 ? FogPart(depth, layers[n].dist) : 1.0;
+		switch(layers[n].blend)
+		{
+		case BLEND_ADD:		light += DisplayToLight(c.rgb * part); break;
+		case BLEND_ALPHA:	light = mix(light, DisplayToLight(c.rgb), c.a * part); break;
+		case BLEND_MUL:
+		case BLEND_MUL_X2:
+			c.rgb = mix(vec3(1.0), layers[n].blend == BLEND_MUL ? c.rgb : c.rgb * 2.0, part);
+			light *= look.x != 0.0 ? ToLinear(c.rgb) : c.rgb;
+			break;
+		}
+	}
+	return light;
 }

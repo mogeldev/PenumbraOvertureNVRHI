@@ -21,8 +21,10 @@
 
 namespace hpl {
 
+	class cCamera3D;
 	class cRenderSettings;
 	class cWorld3D;
+	class iRenderable;
 
 	/** How many pixels DLSS starts with. DLAA has as many as the screen and only smooths edges. */
 	enum eDlssMode
@@ -98,6 +100,12 @@ namespace hpl {
 		 * \return false if nothing was drawn
 		 */
 		virtual bool DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings)=0;
+
+		/**
+		 * Has to be called after each transparent object was drawn, from back to front.
+		 * Water gets its reflections here, so that they are behind everything in front of it.
+		 */
+		virtual void OnTransparentDrawn(iRenderable *apObject, cCamera3D *apCamera)=0;
 
 	private:
 		bool mbSoftShadows;

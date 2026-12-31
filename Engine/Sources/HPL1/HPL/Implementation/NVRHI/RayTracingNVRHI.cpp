@@ -18,7 +18,11 @@
  */
 #include "Implementation/NVRHI/RayTracingNVRHI.h"
 
+#include "Graphics/Beam.h"
+#include "Graphics/BillBoard.h"
 #include "Graphics/Material.h"
+#include "Graphics/ParticleEmitter3D.h"
+#include "Graphics/ParticleSystem3D.h"
 #include "Graphics/Renderer3D.h"
 #include "Implementation/NVRHI/LowLevelGraphicsNVRHI.h"
 #include "Implementation/NVRHI/TextureNVRHI.h"
@@ -41,6 +45,9 @@ namespace hpl {
 
 	// Same reason as for cGeometryHeapNVRHI, the number of allocations is limited.
 	static const uint64_t klPageSize = 32 * 1024 * 1024;
+
+	// Particles further away than this are too small in reflections, in meters.
+	static const float kfMaxSpriteDistance = 40.0f;
 
 	/** Of the upper left 3x3 part */
 	static float GetDeterminant(const cMatrixf &aM)
@@ -135,7 +142,7 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	bool cRayPassNVRHI::Draw(const cRayPassContextNVRHI &aContext, nvrhi::IFramebuffer *apTarget, nvrhi::IBindingSet *apPictures,
-							bool abKeepAlpha, bool abBlend)
+							bool abKeepAlpha, bool abBlend, const nvrhi::Rect *apPart)
 	{
 		const nvrhi::FramebufferInfoEx &info = apTarget->getFramebufferInfo();
 		if(!mpPipeline)
@@ -165,7 +172,8 @@ namespace hpl {
 		state.pipeline = mpPipeline;
 		state.framebuffer = apTarget;
 		state.bindings = { aContext.mpScene, aContext.mpTextures, apPictures };
-		state.viewport.addViewportAndScissorRect(info.getViewport());
+		state.viewport.addViewport(info.getViewport());
+		state.viewport.addScissorRect(apPart ? *apPart : nvrhi::Rect(info.getViewport()));
 		aContext.mpCommandList->setGraphicsState(state);
 		aContext.mpCommandList->draw(nvrhi::DrawArguments().setVertexCount(3));
 		return true;
@@ -466,7 +474,6 @@ namespace hpl {
 		mbAntiAliasing = false;
 		mlLastDlssFrame = 0;
 		mbDrawn = false;
-		mbHasWater = false;
 		mpGraphics = apGraphics;
 		mlSceneCapacity = 0;
 		mInstanceBuffer = { nullptr, sizeof(cRayInstance), "Ray instances" };
@@ -509,7 +516,7 @@ namespace hpl {
 			nvrhi::BindingLayoutItem::Sampler(0).setSize(klRayTracingSamplers)
 		};
 		mpLayout = pDevice->createBindingLayout(desc);
-		mpConstants = pDevice->createBuffer(nvrhi::utils::CreateVolatileConstantBufferDesc(sizeof(cRayConstants), "Ray constants", 64));
+		mpConstants = pDevice->createBuffer(nvrhi::utils::CreateVolatileConstantBufferDesc(sizeof(cRayConstants), "Ray constants", 1024));
 
 		desc.bindings = {
 			nvrhi::BindingLayoutItem::Texture_SRV(4), nvrhi::BindingLayoutItem::Texture_SRV(5),
@@ -610,7 +617,22 @@ namespace hpl {
 		constants.mvJitter[3] = mbDlss ? 0.7f * mDlss.GetScale() : mbAntiAliasing ? 0.7f : 0.0f;
 		constants.mvMirror[0] = bReflections ? 1.0f : 0.0f;
 		constants.mvMirror[1] = bReflections && mReflections.HasLast() ? 1.0f : 0.0f;
+		constants.mvMirror[3] = mbHasTransparent ? 1.0f : 0.0f;
+		constants.mvLook[2] = apSettings->mfFogStart;
+		constants.mvLook[3] = apSettings->mfFogEnd;
+		constants.mvFog[0] = apSettings->mFogColor.r;
+		constants.mvFog[1] = apSettings->mFogColor.g;
+		constants.mvFog[2] = apSettings->mFogColor.b;
+		constants.mvFog[3] = apSettings->mbFogActive ? 1.0f : 0.0f;
 		constants.mvMirror[2] = (float)(GetApplicationTime() % 3600000) / 1000.0f;
+		constants.mvCounts[0] = (uint32_t)mvChangedLights.size();
+		for(size_t i=0; i<mvChangedLights.size(); ++i)
+		{
+			const cLastLight &light = mvChangedLights[i].first;
+			for(int j=0; j<3; ++j) constants.mvChangedLights[i][j] = light.mvPosition.v[j];
+			constants.mvChangedLights[i][3] = light.mfRange;
+			constants.mvLightChanges[i][0] = mvChangedLights[i].second;
+		}
 		mLastCamera = constants.mCamera;
 		PrepareShaders();
 
@@ -667,6 +689,8 @@ namespace hpl {
 			}
 			else if(!mModernLitPass.Draw(context, mModernLight.GetTarget(), pPictures)) return false;
 			if(!mModernLight.Finish(context, mpGraphics->GetFramebuffer())) return false;
+			// For everything that the normal renderer draws over it
+			mpGraphics->SetExposure(mModernLight.GetExposure());
 		}
 		else if(!mLitPass.Draw(context, mpGraphics->GetFramebuffer(), pPictures, true)) return false;
 
@@ -740,10 +764,34 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cRayTracingNVRHI::OnTransparentDrawn(iRenderable *apObject, cCamera3D *apCamera)
+	{
+		if(!mbDrawn || mConstants.mvMirror[0] == 0) return;
+		auto it = m_mapWater.find(apObject);
+		if(it == m_mapWater.end()) return;
+
+		const cVector2f vSize = mpGraphics->GetScreenSize();
+		const cVector2l vScreen((int)vSize.x, (int)vSize.y);
+		cRect2l rect;
+		if(!cMath::GetClipRectFromBV(rect, *apObject->GetBoundingVolume(), apCamera->GetViewMatrix(),
+									apCamera->GetProjectionMatrix(), apCamera->GetNearClipPlane(), vScreen))
+		{
+			DrawWater(it->second, NULL);
+			return;
+		}
+		// The first row of the picture is at the bottom. One more pixel for the jitter and rounding.
+		const int lBottom = vScreen.y - rect.y - rect.h;
+		const nvrhi::Rect part(std::max(rect.x - 2, 0), std::min(rect.x + rect.w + 2, vScreen.x),
+								std::max(lBottom - 2, 0), std::min(lBottom + rect.h + 2, vScreen.y));
+		if(part.minX < part.maxX && part.minY < part.maxY) DrawWater(it->second, &part);
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cRayTracingNVRHI::EndWorld()
 	{
 		mpGraphics->SetJitter(cVector2f(0,0));
-		if(mbDrawn && mbHasWater && mConstants.mvMirror[0] != 0) DrawWater();
+		mpGraphics->SetExposure(NULL);
 		if(mbReconstructing) return;
 		if(mbDlss)
 		{
@@ -849,15 +897,16 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cRayTracingNVRHI::DrawWater()
+	void cRayTracingNVRHI::DrawWater(uint32_t alInstance, const nvrhi::Rect *apPart)
 	{
 		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
 		if(!pTextures) return;
 		const bool bIndirectLight = mConstants.mvEffects[1] != 0;
+		mConstants.mvCounts[1] = alInstance;
 		PrepareShaders();
 		mWaterPass.Draw(GetContext(pTextures), mpGraphics->GetFramebuffer(), GetPictureSet(
 			bIndirectLight ? mIndirectLight.GetLight() : NULL, bIndirectLight ? mIndirectLight.GetSurfaces() : NULL,
-			mConstants.mvLook[0] != 0 ? mModernLight.GetExposure() : NULL, NULL), true, true);
+			mConstants.mvLook[0] != 0 ? mModernLight.GetExposure() : NULL, NULL), true, true, apPart);
 	}
 
 	//-----------------------------------------------------------------------
@@ -877,6 +926,7 @@ namespace hpl {
 			const nvrhi::FramebufferDesc &desc = mDlss.GetMotionTarget()->getDesc();
 			pCommandList->clearTextureFloat(desc.colorAttachments[0].texture, nvrhi::AllSubresources, nvrhi::Color(1.0f));
 			pCommandList->clearTextureFloat(desc.colorAttachments[1].texture, nvrhi::AllSubresources, nvrhi::Color(0.0f));
+			pCommandList->clearTextureFloat(desc.colorAttachments[2].texture, nvrhi::AllSubresources, nvrhi::Color(0.0f));
 		}
 
 		const unsigned int lFrame = mpGraphics->GetFrame();
@@ -896,7 +946,8 @@ namespace hpl {
 		mvLightLists.clear();
 		mvSectorBits.resize(mSectors.GetWordNum());
 		m_mapMaterials.clear();
-		mbHasWater = false;
+		m_mapWater.clear();
+		mbHasTransparent = false;
 
 		cMeshEntityIterator meshIt = apWorld->GetMeshEntityIterator();
 		while(meshIt.HasNext())
@@ -921,10 +972,13 @@ namespace hpl {
 				if(bForceShadow || (pMesh->IsShadowCaster() && !bTransparent && !bAlphaTest))
 					lMask |= pMesh->IsStatic() ? eRayMask_StaticShadow : eRayMask_DynamicShadow;
 				if(bMeshVisible && bTransparent && GetReflections() && GetMaterial(pMaterial).mbWater)
-				{
 					lMask |= eRayMask_Water;
-					mbHasWater = true;
-				}
+				// The shape does not move if there is no matrix.
+				cMatrixf *pMatrix = pSub->GetModelMatrix(NULL);
+				auto lastIt = pMatrix ? m_mapLastTransforms.find(pSub) : m_mapLastTransforms.end();
+				const bool bHasLast = lastIt != m_mapLastTransforms.end();
+				if(bMeshVisible && bTransparent && GetReflections()) lMask |= eRayMask_Transparent;
+				if(pMatrix) m_mapTransforms[pSub] = *pMatrix;
 				if(lMask == 0) continue;
 
 				cVertexBufferNVRHI *pBuffer = static_cast<cVertexBufferNVRHI*>(pSub->GetVertexBuffer());
@@ -932,7 +986,7 @@ namespace hpl {
 				if(!pBuffer->GetRayGeometry(geometry)) continue;
 				cRayMeshNVRHI &mesh = pBuffer->GetRayMesh();
 				const bool bChanged = mesh.mbOutdated;
-				if(!UpdateMesh(mesh, geometry)) continue;
+				if(!UpdateMesh(mesh, geometry, bTransparent)) continue;
 				if(bChanged)
 				{
 					// Use the same vertices as the acceleration structure, including skinning.
@@ -944,19 +998,11 @@ namespace hpl {
 				////////////////////////////////
 				// Data for the shaders
 				cRayInstance instance = {};
-				auto pAddress = [](const cGeometrySlice &aSlice) -> uint64_t
-				{
-					return aSlice.IsValid() ? aSlice.mpBuffer->getGpuVirtualAddress() + aSlice.mlOffset : 0;
-				};
-				instance.mlPositions = pAddress(geometry.mPositions);
-				instance.mlNormals = pAddress(geometry.mNormals);
-				instance.mlTexCoords = pAddress(geometry.mTexCoords);
-				instance.mlTangents = pAddress(geometry.mTangents);
-				instance.mlIndices = pAddress(geometry.mIndices);
+				SetAddresses(instance, geometry);
 
 				const cRayMaterial &material = GetMaterial(pMaterial);
 				instance.mlFlags = material.mlFlags;
-				if(!geometry.mNormals.IsValid()) instance.mlFlags = 0;
+				if(!geometry.mNormals.IsValid()) instance.mlFlags &= 7u << eRayInstanceFlag_BlendShift;
 				if(!geometry.mTangents.IsValid()) instance.mlFlags &= ~eRayInstanceFlag_NormalMap;
 				instance.mlDiffuseMap = material.mlDiffuseMap;
 				instance.mlNormalMap = material.mlNormalMap;
@@ -972,24 +1018,20 @@ namespace hpl {
 				////////////////////////////////
 				// Place in the world
 				nvrhi::rt::InstanceDesc desc;
-				// The shape does not move if there is no matrix.
-				cMatrixf *pMatrix = pSub->GetModelMatrix(NULL);
 				if((lMask & eRayMask_Visible) && (instance.mlFlags & eRayInstanceFlag_Lit))
 					instance.mlLightList = SelectLights(pSub, mesh, pMatrix);
 				if(pMatrix)
 				{
 					for(int row=0; row<3; ++row)
 						for(int col=0; col<4; ++col) desc.transform[row*4 + col] = pMatrix->m[row][col];
-					m_mapTransforms[pSub] = *pMatrix;
 				}
-				auto lastIt = pMatrix ? m_mapLastTransforms.find(pSub) : m_mapLastTransforms.end();
 				for(int row=0; row<3; ++row)
 					for(int col=0; col<4; ++col)
-						instance.mvLastTransform[row*4 + col] = lastIt != m_mapLastTransforms.end() ? lastIt->second.m[row][col] :
+						instance.mvLastTransform[row*4 + col] = bHasLast ? lastIt->second.m[row][col] :
 																pMatrix ? pMatrix->m[row][col] : (row == col ? 1.0f : 0.0f);
 				desc.instanceID = (unsigned)mvInstances.size();
 				desc.instanceMask = lMask;
-				desc.flags = bAlphaTest ? nvrhi::rt::InstanceFlags::ForceNonOpaque : nvrhi::rt::InstanceFlags::ForceOpaque;
+				desc.flags = bAlphaTest || bTransparent ? nvrhi::rt::InstanceFlags::ForceNonOpaque : nvrhi::rt::InstanceFlags::ForceOpaque;
 				// Front faces are counter clockwise. Rays look at the winding in the space of the
 				// object and the normal renderer at the one on the screen, where mirrored objects
 				// are the other way around.
@@ -997,10 +1039,100 @@ namespace hpl {
 					desc.flags = desc.flags | nvrhi::rt::InstanceFlags::TriangleFrontCounterclockwise;
 				desc.bottomLevelAS = mesh.mpAccelStruct;
 
+				if(lMask & eRayMask_Transparent) mbHasTransparent = true;
+				if(lMask & eRayMask_Water) m_mapWater[pSub] = desc.instanceID;
 				mvInstances.push_back(instance);
 				mvSceneInstances.push_back(desc);
 			}
 		}
+		if(GetReflections()) CollectSprites(apWorld, apSettings->mpCamera);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::SetAddresses(cRayInstance &aInstance, const cRayGeometryNVRHI &aGeometry)
+	{
+		auto pAddress = [](const cGeometrySlice &aSlice) -> uint64_t
+		{
+			return aSlice.IsValid() ? aSlice.mpBuffer->getGpuVirtualAddress() + aSlice.mlOffset : 0;
+		};
+		aInstance.mlPositions = pAddress(aGeometry.mPositions);
+		aInstance.mlLastPositions = pAddress(aGeometry.mLastPositions);
+		aInstance.mlNormals = pAddress(aGeometry.mNormals);
+		aInstance.mlTexCoords = pAddress(aGeometry.mTexCoords);
+		aInstance.mlTangents = pAddress(aGeometry.mTangents);
+		aInstance.mlIndices = pAddress(aGeometry.mIndices);
+		aInstance.mlColors = pAddress(aGeometry.mColors);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::CollectSprites(cWorld3D *apWorld, cCamera3D *apCamera)
+	{
+		cParticleSystem3DIterator systemIt = apWorld->GetParticleSystemIterator();
+		while(systemIt.HasNext())
+		{
+			cParticleSystem3D *pSystem = systemIt.Next();
+			for(int i=0; i<pSystem->GetEmitterNum(); ++i)
+			{
+				iParticleEmitter3D *pEmitter = pSystem->GetEmitter(i);
+				if(!pEmitter || !pEmitter->IsVisible() || pEmitter->GetParticleNum() <= 0) continue;
+				AddSprite(pEmitter, apCamera);
+			}
+		}
+
+		cBillboardIterator billboardIt = apWorld->GetBillboardIterator();
+		while(billboardIt.HasNext())
+		{
+			cBillboard *pBillboard = billboardIt.Next();
+			// Halos depend on what the camera sees of their lamp.
+			if(pBillboard->IsVisible() && !pBillboard->IsHalo()) AddSprite(pBillboard, apCamera);
+		}
+
+		cBeamIterator beamIt = apWorld->GetBeamIterator();
+		while(beamIt.HasNext())
+		{
+			cBeam *pBeam = beamIt.Next();
+			if(pBeam->IsVisible()) AddSprite(pBeam, apCamera);
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::AddSprite(iRenderable *apSprite, cCamera3D *apCamera)
+	{
+		iMaterial *pMaterial = apSprite->GetMaterial();
+		if(pMaterial == NULL || !pMaterial->IsTransperant() || apSprite->GetVertexBuffer() == NULL) return;
+
+		cBoundingVolume *pBounds = apSprite->GetBoundingVolume();
+		if((pBounds->GetWorldCenter() - apCamera->GetPosition()).Length() - pBounds->GetRadius() > kfMaxSpriteDistance) return;
+
+		// The ones that the camera does not see are not up to date.
+		apSprite->UpdateGraphics(apCamera, 0, NULL);
+		cVertexBufferNVRHI *pBuffer = static_cast<cVertexBufferNVRHI*>(apSprite->GetVertexBuffer());
+		cRayGeometryNVRHI geometry;
+		if(!pBuffer->GetRayGeometry(geometry) || !UpdateMesh(pBuffer->GetRayMesh(), geometry, true)) return;
+
+		cRayInstance instance = {};
+		SetAddresses(instance, geometry);
+		const cRayMaterial &material = GetMaterial(pMaterial);
+		instance.mlFlags = material.mlFlags;
+		instance.mlDiffuseMap = material.mlDiffuseMap;
+		instance.mlIlluminationMap = material.mlIlluminationMap;
+
+		// They face the camera, also in reflections.
+		const cMatrixf mtxModel = *apSprite->GetModelMatrix(apCamera);
+		nvrhi::rt::InstanceDesc desc;
+		for(int row=0; row<3; ++row)
+			for(int col=0; col<4; ++col) desc.transform[row*4 + col] = instance.mvLastTransform[row*4 + col] = mtxModel.m[row][col];
+		desc.instanceID = (unsigned)mvInstances.size();
+		desc.instanceMask = eRayMask_Transparent;
+		desc.flags = nvrhi::rt::InstanceFlags::ForceNonOpaque | nvrhi::rt::InstanceFlags::TriangleCullDisable;
+		desc.bottomLevelAS = pBuffer->GetRayMesh().mpAccelStruct;
+
+		mbHasTransparent = true;
+		mvInstances.push_back(instance);
+		mvSceneInstances.push_back(desc);
 	}
 
 	//-----------------------------------------------------------------------
@@ -1034,9 +1166,22 @@ namespace hpl {
 		material.mlDiffuseMap = GetTextureNumber(apMaterial->GetTexture(eMaterialTexture_Diffuse));
 		const tString sName = cString::ToLowerCase(apMaterial->GetName());
 		material.mbWater = apMaterial->IsTransperant() && HasWord(sName, { "water" }) && !HasWord(sName, { "splash", "decal", "drop", "ripple", "halo" });
+		if(apMaterial->IsTransperant())
+		{
+			uint32_t lBlend = eRayBlend_None;
+			switch(apMaterial->GetBlendMode(eMaterialRenderType_Diffuse, 0, NULL))
+			{
+			case eMaterialBlendMode_Add:	lBlend = eRayBlend_Add; break;
+			case eMaterialBlendMode_Alpha:	lBlend = eRayBlend_Alpha; break;
+			case eMaterialBlendMode_Mul:	lBlend = eRayBlend_Mul; break;
+			case eMaterialBlendMode_MulX2:	lBlend = eRayBlend_MulX2; break;
+			default: break;
+			}
+			material.mlFlags = lBlend << eRayInstanceFlag_BlendShift;
+		}
 		if(!apMaterial->UsesLights()) return material;
 
-		material.mlFlags = eRayInstanceFlag_Lit;
+		material.mlFlags |= eRayInstanceFlag_Lit;
 		const tString sPhysics = cString::ToLowerCase(apMaterial->GetPhysicsMaterial());
 		float fRoughness = 1.0f;
 		if(apMaterial->VertexProgramUsesEye(eMaterialRenderType_Light, 0, NULL))
@@ -1073,6 +1218,7 @@ namespace hpl {
 	void cRayTracingNVRHI::CollectLightData(cWorld3D *apWorld)
 	{
 		CollectLights(apWorld, mvLightDefinitions);
+		FindChangedLights();
 
 		mvLights.clear();
 		for(const cLightDefinition &light : mvLightDefinitions)
@@ -1106,6 +1252,44 @@ namespace hpl {
 			}
 			mvLights.push_back(data);
 		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::FindChangedLights()
+	{
+		std::unordered_map<const iLight3D*, cLastLight> mapLights;
+		mvChangedLights.clear();
+		for(const cLightDefinition &light : mvLightDefinitions)
+		{
+			// Linear like in the shaders
+			auto pLinear = [](float afX) { return std::pow(std::max(afX, 0.0f), 2.2f); };
+			cLastLight now;
+			now.mvPosition = light.mvPosition;
+			now.mfRange = light.mfRange;
+			now.mfBrightness = 0.2126f*pLinear(light.mColor.r) + 0.7152f*pLinear(light.mColor.g) + 0.0722f*pLinear(light.mColor.b);
+			mapLights[light.mpSource] = now;
+
+			float fLast = 0;
+			auto it = m_mapLastLights.find(light.mpSource);
+			if(it != m_mapLastLights.end())
+			{
+				// Flickering also changes the range.
+				const float fRange = it->second.mfRange / now.mfRange;
+				fLast = it->second.mfBrightness * fRange * fRange;
+				m_mapLastLights.erase(it);
+			}
+			if(now.mfBrightness != fLast) mvChangedLights.push_back({ now, now.mfBrightness - fLast });
+		}
+		// The ones that are left are off now.
+		for(const auto &last : m_mapLastLights) mvChangedLights.push_back({ last.second, -last.second.mfBrightness });
+		m_mapLastLights.swap(mapLights);
+
+		std::sort(mvChangedLights.begin(), mvChangedLights.end(), [](const auto &aA, const auto &aB)
+		{
+			return std::abs(aA.second) > std::abs(aB.second);
+		});
+		if(mvChangedLights.size() > klRayTracingChangedLights) mvChangedLights.resize(klRayTracingChangedLights);
 	}
 
 	//-----------------------------------------------------------------------
@@ -1152,7 +1336,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool cRayTracingNVRHI::UpdateMesh(cRayMeshNVRHI &aMesh, const cRayGeometryNVRHI &aGeometry)
+	bool cRayTracingNVRHI::UpdateMesh(cRayMeshNVRHI &aMesh, const cRayGeometryNVRHI &aGeometry, bool abTransparent)
 	{
 		if(!aMesh.mbOutdated) return aMesh.mpAccelStruct != nullptr;
 
@@ -1168,16 +1352,24 @@ namespace hpl {
 		triangles.indexCount = aGeometry.mlIndexNum;
 		nvrhi::rt::GeometryDesc geometry;
 		geometry.setTriangles(triangles);
+		// Otherwise a ray may find the same triangle twice.
+		if(abTransparent) geometry.flags = nvrhi::rt::GeometryFlags::NoDuplicateAnyHitInvocation;
 		// Also for animated models, there are only a few of them and they are small.
-		const nvrhi::rt::AccelStructBuildFlags flags = nvrhi::rt::AccelStructBuildFlags::PreferFastTrace;
+		// Particles are built again in every frame and only few rays look for them.
+		const nvrhi::rt::AccelStructBuildFlags flags = abTransparent ? nvrhi::rt::AccelStructBuildFlags::PreferFastBuild :
+																nvrhi::rt::AccelStructBuildFlags::PreferFastTrace;
 
 		// The same memory is enough as long as the size stays the same.
-		if(aMesh.mpAccelStruct && (aMesh.mlVertexNum != aGeometry.mlVertexNum || aMesh.mlIndexNum != aGeometry.mlIndexNum))
+		if(aMesh.mpAccelStruct && (aMesh.mlVertexNum != aGeometry.mlVertexNum || aMesh.mlMaxIndexNum != aGeometry.mlMaxIndexNum))
 			ReleaseMesh(aMesh);
 		if(!aMesh.mpAccelStruct)
 		{
 			nvrhi::rt::AccelStructDesc desc;
-			desc.addBottomLevelGeometry(geometry);
+			// Room for all particles, there are more or fewer of them in every frame.
+			nvrhi::rt::GeometryDesc biggest = geometry;
+			triangles.indexCount = aGeometry.mlMaxIndexNum;
+			biggest.setTriangles(triangles);
+			desc.addBottomLevelGeometry(biggest);
 			desc.buildFlags = flags;
 			desc.isVirtual = true;
 			desc.debugName = "Ray mesh";
@@ -1191,7 +1383,7 @@ namespace hpl {
 				return false;
 			}
 			aMesh.mlVertexNum = aGeometry.mlVertexNum;
-			aMesh.mlIndexNum = aGeometry.mlIndexNum;
+			aMesh.mlMaxIndexNum = aGeometry.mlMaxIndexNum;
 		}
 
 		mpGraphics->GetCommandList()->buildBottomLevelAccelStruct(aMesh.mpAccelStruct, &geometry, 1, flags);

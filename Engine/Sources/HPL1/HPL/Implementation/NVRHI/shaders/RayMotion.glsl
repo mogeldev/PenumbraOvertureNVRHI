@@ -8,6 +8,14 @@ float HardwareDepth(float depth)
 vec3 PreviousPosition(Instance i, Hit hit, vec3 position)
 {
 	vec4 local = vec4(hit.worldToObject * vec4(position, 1.0), 1.0);
+	if(i.lastPositions != uvec2(0))
+	{
+		// Animated models: the same point of the triangle before it was deformed
+		uvec3 tri = LoadTriangle(i, hit.triangle);
+		local.xyz = LoadVec4(i.lastPositions, tri.x).xyz * (1.0 - hit.barycentrics.x - hit.barycentrics.y) +
+					LoadVec4(i.lastPositions, tri.y).xyz * hit.barycentrics.x +
+					LoadVec4(i.lastPositions, tri.z).xyz * hit.barycentrics.y;
+	}
 	return vec3(dot(i.lastTransform[0], local), dot(i.lastTransform[1], local), dot(i.lastTransform[2], local));
 }
 

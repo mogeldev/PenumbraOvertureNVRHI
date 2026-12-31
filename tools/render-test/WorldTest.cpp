@@ -242,11 +242,13 @@ static void RunLightScenes(const std::string &asOutput, const std::string &asPre
 
 	const char *vScenes[] = {
 		"ambient", "off", "point", "point_shadow", "static_shadow", "no_caster", "spot", "spot_shadow", "spot_shape",
-		"moving", "fading", "many", "overbright", "highlight", "alpha_test", "scaled", "deforming", "sectors", "removed"
+		"moving", "fading", "many", "overbright", "highlight", "alpha_test", "scaled", "deforming", "sectors", "removed",
+		"switched", "glow_dark", "glow_bright", "water", "water_fog", "flying_glow", "animated"
 	};
 	for(const char *pName : vScenes)
 	{
 		const std::string sScene = pName;
+		const bool bGlow = sScene == "glow_dark" || sScene == "glow_bright";
 		cWorld3D *pWorld = pScene->CreateWorld3D("World");
 		pScene->SetWorld3D(pWorld);
 		pRenderer->SetAmbientColor(cColor(0.1f,0.1f,0.14f,1));
@@ -260,7 +262,8 @@ static void RunLightScenes(const std::string &asOutput, const std::string &asPre
 		if(sScene != "sectors")
 		{
 			AddBox(pWorld, sDiffuse, cVector3f(16,0.5f,14), Place(cVector3f(0,-0.25f,0)));
-			AddBox(pWorld, sDiffuse, cVector3f(16,8,0.5f), Place(cVector3f(0,4,-6)));
+			// The glow needs a black background to be measured.
+			if(!bGlow) AddBox(pWorld, sDiffuse, cVector3f(16,8,0.5f), Place(cVector3f(0,4,-6)));
 			for(int i=0; i<5; ++i)
 			{
 				cMatrixf mtx = Place(cVector3f(-3.2f + i*1.6f, 0.9f, (i%2) ? -1.5f : 0.8f), 0.4f + i*0.3f);
@@ -311,6 +314,37 @@ static void RunLightScenes(const std::string &asOutput, const std::string &asPre
 		{
 			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), warm, 9, true)->FadeTo(cColor(0.1f,0.2f,1.0f,0), 5, 0.1f);
 			AddPoint(pWorld, cVector3f(2.5f,3,1.5f), warm, 9, true);
+		}
+		else if(sScene == "switched")
+		{
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), cColor(1.5f,1.3f,0.9f,0), 9, true);
+			AddPoint(pWorld, cVector3f(3.0f,2.5f,2.5f), cColor(0.3f,0.4f,0.7f,0), 8, true);
+		}
+		else if(sScene == "water" || sScene == "water_fog")
+		{
+			pRenderer->SetFogActive(sScene == "water_fog");
+			pRenderer->SetFogStart(4);
+			pRenderer->SetFogEnd(13);
+			pRenderer->SetFogColor(cColor(0.35f,0.4f,0.45f,1));
+			// The reflections of the water belong behind the glow in front of it.
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), warm, 9, true);
+			AddBox(pWorld, "test_water", cVector3f(12,0.02f,10), Place(cVector3f(0,0.4f,0)));
+			cBillboard *pGlow = pWorld->CreateBillboard("glow", cVector2f(1.2f,1.2f), asPrefix + "halo.mat");
+			pGlow->SetPosition(cVector3f(0,1.0f,3.5f));
+			pGlow->SetColor(cColor(0.8f,0.6f,0.3f,1));
+		}
+		else if(sScene == "flying_glow" || sScene == "animated")
+		{
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), warm, 9, true);
+		}
+		else if(bGlow)
+		{
+			// The same glow, its brightness has to follow the exposure of the modern light.
+			const float fLight = sScene == "glow_dark" ? 0.15f : 3.0f;
+			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), cColor(fLight,fLight,fLight,0), 9, true);
+			cBillboard *pGlow = pWorld->CreateBillboard("glow", cVector2f(1.5f,1.5f), asPrefix + "halo.mat");
+			pGlow->SetPosition(cVector3f(0,3.2f,0));
+			pGlow->SetColor(cColor(0.5f,0.4f,0.25f,1));
 		}
 		else if(sScene == "many")
 		{
@@ -380,9 +414,50 @@ static void RunLightScenes(const std::string &asOutput, const std::string &asPre
 				RenderFrames(asOutput, "light_moving", 1);
 			}
 		}
+		else if(sScene == "flying_glow")
+		{
+			// Must not leave a trail, the second picture shows how it should look.
+			cBillboard *pGlow = pWorld->CreateBillboard("glow", cVector2f(0.8f,0.8f), asPrefix + "halo.mat");
+			pGlow->SetColor(cColor(1,0.8f,0.5f,1));
+			for(int i=0; i<40; ++i)
+			{
+				pGlow->SetPosition(cVector3f(-3.0f + i*0.12f, 2.6f, 1.0f));
+				RenderFrames(asOutput, "light_flying_glow", 1);
+			}
+			RenderFrames(asOutput, "light_flying_glow_still", 60);
+		}
+		else if(sScene == "animated")
+		{
+			// The same for a model that bends
+			cSubMesh *pSubMesh = vBoxes[2]->GetSubMeshEntity(0)->GetSubMesh();
+			iVertexBuffer *pStatic = pSubMesh->GetVertexBuffer();
+			iVertexBuffer *pDynamic = pStatic->CreateCopy(eVertexBufferUsageType_Dynamic);
+			vBoxes[2]->SetCastsShadows(false);
+			pSubMesh->SetVertexBuffer(pDynamic);
+			for(int i=0; i<40; ++i)
+			{
+				float *pPositions = pDynamic->GetArray(eVertexFlag_Position);
+				for(int j=0; j<pDynamic->GetVertexNum(); ++j)
+					if(pPositions[j*4+1] > 0) pPositions[j*4] += 0.04f;
+				pDynamic->UpdateData(eVertexFlag_Position, false);
+				RenderFrames(asOutput, "light_animated", 1);
+			}
+			RenderFrames(asOutput, "light_animated_still", 60);
+			hplDelete(pStatic);
+		}
+		else if(sScene == "switched")
+		{
+			// The light that comes back from the surfaces has to go out with its lamp.
+			RenderFrames(asOutput, "light_switched_on", 40);
+			(*pWorld->GetLightList()->begin())->SetVisible(false);
+			RenderFrames(asOutput, "light_switched_1", 1);
+			RenderFrames(asOutput, "light_switched_4", 3);
+			RenderFrames(asOutput, "light_switched_120", 116);
+		}
 		else
 		{
-			RenderFrames(asOutput, "light_" + sScene);
+			// The exposure needs about a second.
+			RenderFrames(asOutput, "light_" + sScene, bGlow ? 400 : 3);
 			if(sScene == "removed")
 			{
 				pWorld->DestroyLight(*pWorld->GetLightList()->begin());
@@ -412,6 +487,7 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 	WriteTexture("test_specular", 64, 64, PixelSpecular);
 	WriteTexture("test_glow", 64, 64, PixelGlow);
 	WriteMaterial("matte", "Diffuse", TextureUnit("Diffuse","test_color"));
+	WriteMaterial("test_water", "Alpha", TextureUnit("Diffuse","test_color"));
 	WriteTexture("test_illum", 64, 64, PixelIllumination);
 	WriteTexture("core_falloff_linear", 64, 1, PixelFalloff);
 	WriteTexture("core_spot_negative_reject", 64, 1, PixelReject);
@@ -501,6 +577,8 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 			gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetRayReconstruction(sMetal == "rr");
 			gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetDlss(eDlssMode_Quality, 13);
 		}
+		if(!pMetal && SDL_getenv("PENUMBRA_TEST_DLSS"))
+			gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetDlss(eDlssMode_Quality, 13);
 	}
 	cResources *pResources = gpGame->GetResources();
 	pResources->AddResourceDir(sCoreDir + "/programs");

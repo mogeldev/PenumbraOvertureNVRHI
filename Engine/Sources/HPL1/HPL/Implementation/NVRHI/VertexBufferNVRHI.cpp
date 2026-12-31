@@ -21,6 +21,8 @@
 #include "Implementation/NVRHI/LowLevelGraphicsNVRHI.h"
 #include "Math/Math.h"
 
+#include <algorithm>
+
 namespace hpl {
 
 	//////////////////////////////////////////////////////////////////////////
@@ -147,17 +149,21 @@ namespace hpl {
 	{
 		if(!mbCompiled || mDrawType == eVertexBufferDrawType_Lines || mvDrawIndices.size() < 3) return false;
 
-		cGeometrySlice* vSlices[klNumOfVertexFlags] = { &aGeometry.mNormals, &aGeometry.mPositions, NULL, NULL,
+		cGeometrySlice* vSlices[klNumOfVertexFlags] = { &aGeometry.mNormals, &aGeometry.mPositions, &aGeometry.mColors, NULL,
 														&aGeometry.mTexCoords, mbTangents ? &aGeometry.mTangents : NULL };
 		for(int i=0; i<klNumOfVertexFlags; ++i)
 		{
 			if((mVertexFlags & kvVertexFlags[i]) == 0 || vSlices[i] == NULL) continue;
 			*vSlices[i] = GetSlice(mvArrays[i], mvVertexArray[i].data(), mvVertexArray[i].size()*sizeof(float));
 		}
+		if(IsDynamic()) aGeometry.mLastPositions = UpdateLastPositions();
 		aGeometry.mIndices = GetSlice(mIndices, mvDrawIndices.data(), mvDrawIndices.size()*sizeof(unsigned int));
 		aGeometry.mlVertexNum = GetVertexNum();
-		aGeometry.mlIndexNum = (int)(mvDrawIndices.size() / 3 * 3);
-		return aGeometry.mPositions.IsValid() && aGeometry.mTexCoords.IsValid() && aGeometry.mIndices.IsValid();
+		aGeometry.mlMaxIndexNum = (int)(mvDrawIndices.size() / 3 * 3);
+		// Particle systems only use the first part.
+		const int lUsed = mDrawType == eVertexBufferDrawType_Quad ? mlElementNum / 4 * 6 : mlElementNum;
+		aGeometry.mlIndexNum = mlElementNum < 0 ? aGeometry.mlMaxIndexNum : std::min(lUsed / 3 * 3, aGeometry.mlMaxIndexNum);
+		return aGeometry.mlIndexNum > 0 && aGeometry.mPositions.IsValid() && aGeometry.mTexCoords.IsValid() && aGeometry.mIndices.IsValid();
 	}
 
 	//-----------------------------------------------------------------------
@@ -195,6 +201,30 @@ namespace hpl {
 
 		mpGraphics->GetCommandList()->writeBuffer(aArray.mSlice.mpBuffer, apData, alSize, aArray.mSlice.mlOffset);
 		mpGraphics->OnUpload(alSize);
+	}
+
+	//-----------------------------------------------------------------------
+
+	const cGeometrySlice& cVertexBufferNVRHI::UpdateLastPositions()
+	{
+		const unsigned int lFrame = mpGraphics->GetFrame();
+		if(mLastPositions.mlFrame == lFrame) return mLastPositions.mSlice;
+
+		// Without the copy for the shadow volumes
+		const float *pPositions = GetArray(eVertexFlag_Position);
+		const size_t lFloats = (size_t)GetVertexNum() * kvVertexElements[cMath::Log2ToInt(eVertexFlag_Position)];
+		const size_t lSize = lFloats * sizeof(float);
+
+		mLastPositions.mSlice = cGeometrySlice();
+		const bool bHasLast = mLastPositions.mlFrame + 1 == lFrame && mvLastPositions.size() == lFloats;
+		if(!bHasLast || memcmp(mvLastPositions.data(), pPositions, lSize) != 0)
+		{
+			if(bHasLast && lSize > 0)
+				memcpy(mpGraphics->GetGeometryHeap()->AllocTransient(lSize, mLastPositions.mSlice), mvLastPositions.data(), lSize);
+			mvLastPositions.assign(pPositions, pPositions + lFloats);
+		}
+		mLastPositions.mlFrame = lFrame;
+		return mLastPositions.mSlice;
 	}
 
 	//-----------------------------------------------------------------------

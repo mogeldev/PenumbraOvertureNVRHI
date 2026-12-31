@@ -39,6 +39,9 @@ namespace hpl {
 	class cSubMeshEntity;
 	class iMaterial;
 
+	/** Also in RayScene.glsl */
+	const int klRayTracingChangedLights = 8;
+
 	//---------------------------------------------------
 
 	/** The triangles of a vertex buffer in the form that rays need */
@@ -46,7 +49,7 @@ namespace hpl {
 	{
 		nvrhi::rt::AccelStructHandle mpAccelStruct;
 		int mlVertexNum = 0;
-		int mlIndexNum = 0;
+		int mlMaxIndexNum = 0;
 		/** The positions or indices changed since the last build. */
 		bool mbOutdated = true;
 		cVector3f mvCenter, mvHalfSize;
@@ -61,13 +64,19 @@ namespace hpl {
 	struct cRayGeometryNVRHI
 	{
 		cGeometrySlice mPositions;
+		/** From the last frame, not valid if the shape has not changed */
+		cGeometrySlice mLastPositions;
 		cGeometrySlice mNormals;
 		cGeometrySlice mTexCoords;
 		/** Not valid if the mesh has no tangents */
 		cGeometrySlice mTangents;
 		cGeometrySlice mIndices;
+		/** Not valid if the vertices have no colors */
+		cGeometrySlice mColors;
 		int mlVertexNum = 0;
 		int mlIndexNum = 0;
+		/** There can be up to this many later. */
+		int mlMaxIndexNum = 0;
 	};
 
 	//---------------------------------------------------
@@ -120,9 +129,10 @@ namespace hpl {
 		 * \param apPictures The pictures that the shader reads
 		 * \param abKeepAlpha Some materials use the alpha channel of the real picture later.
 		 * \param abBlend The alpha of the shader says how much of its color there is.
+		 * \param apPart Only these pixels, NULL for all
 		 */
 		bool Draw(const cRayPassContextNVRHI &aContext, nvrhi::IFramebuffer *apTarget, nvrhi::IBindingSet *apPictures,
-					bool abKeepAlpha=false, bool abBlend=false);
+					bool abKeepAlpha=false, bool abBlend=false, const nvrhi::Rect *apPart=nullptr);
 
 	private:
 		cShaderStageNVRHI mStage;
@@ -266,6 +276,7 @@ namespace hpl {
 
 		void SetDlss(eDlssMode aMode, int alModel);
 		bool DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
+		void OnTransparentDrawn(iRenderable *apObject, cCamera3D *apCamera);
 		void BeginWorld(bool abNeedsDepth, bool abNeedsSize);
 		void EndWorld();
 
@@ -285,7 +296,19 @@ namespace hpl {
 			eRayInstanceFlag_SpecularMap = 8,
 			eRayInstanceFlag_Metal = 16,
 			// The second byte is the roughness.
-			eRayInstanceFlag_RoughnessShift = 8
+			eRayInstanceFlag_RoughnessShift = 8,
+			// 3 bits, one of eRayBlend
+			eRayInstanceFlag_BlendShift = 16
+		};
+
+		/** How transparent objects change the picture */
+		enum eRayBlend
+		{
+			eRayBlend_None = 0,
+			eRayBlend_Add = 1,
+			eRayBlend_Alpha = 2,
+			eRayBlend_Mul = 3,
+			eRayBlend_MulX2 = 4
 		};
 
 		/** What rays can look for */
@@ -294,7 +317,9 @@ namespace hpl {
 			eRayMask_Visible = 1,
 			eRayMask_StaticShadow = 2,
 			eRayMask_DynamicShadow = 4,
-			eRayMask_Water = 8
+			eRayMask_Water = 8,
+			/** Can be seen in reflections */
+			eRayMask_Transparent = 16
 		};
 
 		enum eRayLightFlag
@@ -321,8 +346,12 @@ namespace hpl {
 			float mvAmbient[4];
 			// The first rows of the matrix in the last picture
 			float mvLastTransform[12];
+			/** 0 if the shape has not changed since the last picture */
+			uint64_t mlLastPositions;
+			/** 0 if the vertices have no colors */
+			uint64_t mlColors;
 		};
-		static_assert(sizeof(cRayInstance) == 128, "Must match RayScene.glsl");
+		static_assert(sizeof(cRayInstance) == 144, "Must match RayScene.glsl");
 
 		struct cRayMaterial
 		{
@@ -373,6 +402,17 @@ namespace hpl {
 			float mvLook[4];
 			float mvJitter[4];
 			float mvMirror[4];
+			float mvChangedLights[klRayTracingChangedLights][4];
+			float mvLightChanges[klRayTracingChangedLights][4];
+			float mvFog[4];
+		};
+
+		/** What is needed to see if a light got brighter or darker */
+		struct cLastLight
+		{
+			cVector3f mvPosition;
+			float mfRange;
+			float mfBrightness;
 		};
 
 		/** Grows with the data */
@@ -401,13 +441,21 @@ namespace hpl {
 		cRayPassContextNVRHI GetContext(nvrhi::IDescriptorTable *apTextures);
 		/** Writes the constants and makes everything readable that shaders find through addresses and arrays. */
 		void PrepareShaders();
-		void DrawWater();
+		/** \param apPart The pixels that the water can cover, NULL for all */
+		void DrawWater(uint32_t alInstance, const nvrhi::Rect *apPart);
 		void DrawDlss();
 		void CollectObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
+		/** Particles, billboards and beams */
+		void CollectSprites(cWorld3D *apWorld, cCamera3D *apCamera);
+		void AddSprite(iRenderable *apSprite, cCamera3D *apCamera);
+		/** Fills in where shaders find the vertices. */
+		static void SetAddresses(cRayInstance &aInstance, const cRayGeometryNVRHI &aGeometry);
 		void CollectLightData(cWorld3D *apWorld);
+		/** Finds the lights that got brighter or darker since the last picture. */
+		void FindChangedLights();
 		uint32_t SelectLights(cSubMeshEntity *apSub, const cRayMeshNVRHI &aMesh, const cMatrixf *apMatrix);
 		const cRayMaterial& GetMaterial(iMaterial *apMaterial);
-		bool UpdateMesh(cRayMeshNVRHI &aMesh, const cRayGeometryNVRHI &aGeometry);
+		bool UpdateMesh(cRayMeshNVRHI &aMesh, const cRayGeometryNVRHI &aGeometry, bool abTransparent);
 		bool AllocMemory(cRayMeshNVRHI &aMesh);
 		bool BuildScene();
 		bool Upload(cDataBuffer &aBuffer, const void *apData, size_t alSize);
@@ -444,7 +492,9 @@ namespace hpl {
 		unsigned int mlLastDlssFrame;
 		/** DrawLitObjects has drawn the current world. */
 		bool mbDrawn;
-		bool mbHasWater;
+		/** The number of the instance for every water surface */
+		std::unordered_map<const iRenderable*, uint32_t> m_mapWater;
+		bool mbHasTransparent = false;
 
 		cTextureArrayNVRHI mTextures;
 		// The backend keeps them until the end.
@@ -462,6 +512,9 @@ namespace hpl {
 		std::vector<nvrhi::rt::InstanceDesc> mvSceneInstances;
 		std::vector<cRayInstance> mvInstances;
 		std::vector<cRayLight> mvLights;
+		std::unordered_map<const iLight3D*, cLastLight> m_mapLastLights;
+		/** The light and how much its brightness changed, the biggest changes come first. */
+		std::vector<std::pair<cLastLight, float>> mvChangedLights;
 		std::vector<unsigned int> mvSectorBits;
 		std::vector<uint32_t> mvLightLists;
 		std::unordered_map<iMaterial*, cRayMaterial> m_mapMaterials;

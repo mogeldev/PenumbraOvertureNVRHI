@@ -25,6 +25,10 @@ struct Instance
 	vec4 ambient;
 	// Rows of the matrix from the object to the world in the last picture
 	vec4 lastTransform[3];
+	// Positions in the last picture, 0 if the shape has not changed
+	uvec2 lastPositions;
+	// Colors of the vertices, 0 if there are none
+	uvec2 colors;
 };
 
 // Must match eRayInstanceFlag.
@@ -35,10 +39,19 @@ const uint INSTANCE_SPECULAR_MAP = 8;
 const uint INSTANCE_METAL = 16;
 // The roughness is in the second byte.
 const uint INSTANCE_ROUGHNESS_SHIFT = 8;
+// How transparent objects change the picture, one of BLEND_...
+const uint INSTANCE_BLEND_SHIFT = 16;
+
+// Must match eRayBlend.
+const uint BLEND_ADD = 1;
+const uint BLEND_ALPHA = 2;
+const uint BLEND_MUL = 3;
+const uint BLEND_MUL_X2 = 4;
 
 // Must match eRayMask.
 const uint MASK_VISIBLE = 1;
 const uint MASK_WATER = 8;
+const uint MASK_TRANSPARENT = 16;
 
 // Must match cRayConstants.
 struct Camera
@@ -56,7 +69,7 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	Camera camera;
 	// near plane, far plane, width and height of the picture
 	vec4 view;
-	// z: mask of the shadow casters
+	// x: number of changed lights, y: instance of the water that is drawn, z: mask of the shadow casters
 	uvec4 counts;
 	// Of the last picture, only valid if effects.w is set
 	Camera lastCamera;
@@ -64,13 +77,21 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	uvec4 effects;
 	// width and height of the picture with the indirect light, distance of the pixels for the filter
 	uvec4 indirectSize;
-	// 1 for the modern light, part of the new exposure in the next one
+	// 1 for the modern light, part of the new exposure in the next one, start and end of the fog
 	vec4 look;
 	// How far everything is moved in pixels, 1 if there is a last smooth picture,
 	// size of the pixels for the filter of the textures or 0 if pictures are not put together
 	vec4 jitter;
-	// 1 for reflections, 1 if there are reflections of the last picture, time in seconds
+	// 1 for reflections, 1 if there are reflections of the last picture, time in seconds,
+	// 1 if they show transparent objects
 	vec4 mirror;
+	// Position and range of the lights that got brighter or darker since the last picture.
+	// The size must match klRayTracingChangedLights.
+	vec4 changedLights[8];
+	// x: how much their linear brightness changed
+	vec4 lightChanges[8];
+	// Color of the fog with display values, 1 if there is fog
+	vec4 fog;
 };
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
