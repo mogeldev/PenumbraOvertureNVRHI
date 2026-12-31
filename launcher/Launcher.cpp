@@ -190,6 +190,7 @@ struct cOption
 	float mfMin, mfMax;
 	tChoices mvChoices;
 	bool (*mpEnabled)();
+	const char *mpCost; // Change of the frame rate, see DrawCostNote
 };
 
 static bool UseVulkan() { return SDL_strcasecmp(Get("Graphics", "RenderBackend", "OpenGL").c_str(), "vulkan") == 0; }
@@ -239,29 +240,29 @@ static std::vector<cOption> gvOptions = {
 	{eTab_Graphics, "Refractions", "Graphics", "Refractions", eOption_Bool, "false", "Off in the original game."},
 
 	{eTab_RayTracing, "Ray tracing", "Graphics", "RayTracing", eOption_Bool, "false",
-		"Needs the Vulkan renderer and a graphics card with hardware ray tracing. Without one the game uses its normal light.", 0, 0, {}, UseVulkan},
-	{eTab_RayTracing, "Soft shadows", "Graphics", "SoftShadows", eOption_Bool, "true", "", 0, 0, {}, UseRayTracing},
-	{eTab_RayTracing, "Indirect light", "Graphics", "IndirectLight", eOption_Bool, "true", "Light that walls and floors throw back.", 0, 0, {}, UseRayTracing},
+		"Needs the Vulkan renderer and a graphics card with hardware ray tracing. Without one the game uses its normal light.", 0, 0, {}, UseVulkan, "-93% with everything on"},
+	{eTab_RayTracing, "Soft shadows", "Graphics", "SoftShadows", eOption_Bool, "true", "", 0, 0, {}, UseRayTracing, "-4%"},
+	{eTab_RayTracing, "Indirect light", "Graphics", "IndirectLight", eOption_Bool, "true", "Light that walls and floors throw back. Always on with Modern light.", 0, 0, {}, UseRayTracing, "-15%"},
 	{eTab_RayTracing, "Modern light", "Graphics", "ModernLight", eOption_Bool, "true",
-		"Brighter lamps, darker corners and automatic exposure. Turn it off for the light of the original game.", 0, 0, {}, UseRayTracing},
+		"Brighter lamps, darker corners and automatic exposure. Turn it off for the light of the original game.", 0, 0, {}, UseRayTracing, "-2%"},
 	{eTab_RayTracing, "Fence shadows", "Graphics", "FenceShadows", eOption_Bool, "true",
-		"Shadows of fences, gratings and chains. Needs Modern light. Turn it off for a higher frame rate near them.", 0, 0, {},
-		[] { return UseRayTracing() && GetBool("Graphics", "ModernLight", true); }},
-	{eTab_RayTracing, "Reflections", "Graphics", "Reflections", eOption_Bool, "true", "On metal, wet rock, glass and water.", 0, 0, {}, UseRayTracing},
+		"Shadows of fences, gratings and chains. Needs Modern light. Only costs frame rate near them.", 0, 0, {},
+		[] { return UseRayTracing() && GetBool("Graphics", "ModernLight", true); }, "0 to -25%"},
+	{eTab_RayTracing, "Reflections", "Graphics", "Reflections", eOption_Bool, "true", "On metal, wet rock, glass and water.", 0, 0, {}, UseRayTracing, "-11%"},
 	{eTab_RayTracing, "Particles in reflections", "Graphics", "ReflectionEffects", eOption_Bool, "true",
-		"Reflections also show particles and transparent objects. Turn it off for a higher frame rate.", 0, 0, {},
-		[] { return UseRayTracing() && GetBool("Graphics", "Reflections", true); }},
-	{eTab_RayTracing, "Smooth edges", "Graphics", "AntiAliasing", eOption_Bool, "true", "DLSS takes its place if it is on.", 0, 0, {}, UseRayTracing},
+		"Reflections also show particles and transparent objects. Part of the cost of Reflections.", 0, 0, {},
+		[] { return UseRayTracing() && GetBool("Graphics", "Reflections", true); }, "-5%"},
+	{eTab_RayTracing, "Smooth edges", "Graphics", "AntiAliasing", eOption_Bool, "true", "DLSS takes its place if it is on.", 0, 0, {}, UseRayTracing, "-13%"},
 	{eTab_RayTracing, "DLSS", "Graphics", "DLSS", eOption_Choice, "Performance",
 		"Draws fewer pixels and lets a neural network do the rest. Needs a GeForce RTX and the file nvngx_dlss.dll next to the game.", 0, 0,
-		{{"Off", "Off"}, {"DLAA (all pixels)", "DLAA"}, {"Quality", "Quality"}, {"Balanced", "Balanced"},
-		 {"Performance", "Performance"}, {"Ultra performance", "UltraPerformance"}}, UseRayTracing},
+		{{"Off", "Off"}, {"DLAA, all pixels (-50%)", "DLAA"}, {"Quality (0%)", "Quality"}, {"Balanced (+20%)", "Balanced"},
+		 {"Performance (+50%)", "Performance"}, {"Ultra performance (+135%)", "UltraPerformance"}}, UseRayTracing},
 	{eTab_RayTracing, "DLSS model", "Graphics", "DLSSModel", eOption_Choice, "Auto",
 		"Super Resolution only. NVIDIA uses 4.5 for Performance and Ultra performance, and 4 for the others. Ray Reconstruction chooses its own model.", 0, 0,
 		{{"Like NVIDIA", "Auto"}, {"DLSS 4", "4"}, {"DLSS 4.5", "4.5"}}, UseDlss},
 	{eTab_RayTracing, "Ray Reconstruction", "Graphics", "RayReconstruction", eOption_Bool, "false",
 		"Denoises reflections before tone mapping. Needs Modern light and the RR model from the driver or nvngx_dlssd.dll.", 0, 0, {},
-		[] { return UseDlss() && GetBool("Graphics", "ModernLight", true); }},
+		[] { return UseDlss() && GetBool("Graphics", "ModernLight", true); }, "-45%"},
 
 	{eTab_Sound, "Volume", "Sound", "Volume", eOption_Float, "1.000000", "", 0.0f, 1.0f},
 	{eTab_Sound, "Sound device", "Sound", "DeviceName", eOption_Choice, "NULL", ""}, // Filled in main
@@ -435,6 +436,11 @@ static void DrawOption(const cOption &aOption)
 	}
 	}
 
+	if(aOption.mpCost)
+	{
+		ImGui::SameLine();
+		ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "%s", aOption.mpCost);
+	}
 	if(aOption.mpHelp[0])
 	{
 		ImGui::SameLine();
@@ -453,6 +459,15 @@ static void DrawOptions(eTab aTab)
 	for(const cOption &option : gvOptions)
 		if(option.mTab == aTab) DrawOption(option);
 	ImGui::EndTable();
+}
+
+static void DrawCostNote()
+{
+	// Averages of two levels with DLSS model 4.5, each setting alone was turned off or changed.
+	ImGui::PushTextWrapPos(0.0f);
+	ImGui::TextDisabled("Percentages: rough change of the frame rate, measured with a GeForce RTX 2080 Ti at 2560 x 1440 and DLSS Quality. "
+		"The ones of DLSS are compared to Off with smooth edges. They depend on the level and the graphics card.");
+	ImGui::PopTextWrapPos();
 }
 
 static void DrawResolution()
@@ -772,6 +787,7 @@ static bool DrawWindow(SDL_Texture *apBackground, bool abClose)
 				if(i == eTab_Display) DrawResolution();
 				if(i == eTab_RayTracing && !UseVulkan()) ImGui::TextDisabled("Choose the Vulkan renderer on the tab Graphics first.");
 				DrawOptions((eTab)i);
+				if(i == eTab_RayTracing) DrawCostNote();
 			});
 		}
 		Tab("Debug", DrawDebug);
