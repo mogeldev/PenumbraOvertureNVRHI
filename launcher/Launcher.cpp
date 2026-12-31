@@ -47,6 +47,7 @@ static bool gbChanged = false;
 static std::string gsStatus;
 static std::string gsGameDir; // With a slash at the end, empty for the working directory
 static std::vector<std::string> gvLevels;
+static std::string gsDebugLevel; // Only for the next launch, never written to settings.cfg
 
 static bool FileExists(const std::string &asPath)
 {
@@ -610,6 +611,7 @@ static void HandleWaiting(const SDL_Event &aEvent)
 
 static void SetDefaults()
 {
+	gsDebugLevel.clear();
 	// The default file of the game first, then the defaults in its code.
 	TiXmlDocument *pNow = gpDoc;
 	gpDoc = new TiXmlDocument;
@@ -636,7 +638,7 @@ static void SetDefaults()
 }
 
 // True if the launcher can close.
-static bool StartGame(const std::string &asLevel = "")
+static bool StartGame(const std::string &asLevel)
 {
 	if(!asLevel.empty() && !FileExists(gsGameDir + "maps/" + asLevel))
 	{
@@ -670,31 +672,29 @@ static bool StartGame(const std::string &asLevel = "")
 	return false;
 }
 
-static bool DrawDebug()
+static void DrawDebug()
 {
 	ImGui::SeparatorText("Spawn in a level");
 	if(gvLevels.empty())
 	{
 		ImGui::TextDisabled("No levels found. Check the maps folder in the game data.");
-		return false;
+		return;
 	}
 
-	static size_t lLevel = 0;
+	const char *pNormal = "Normal startup";
 	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 25);
-	if(ImGui::BeginCombo("##level", gvLevels[lLevel].c_str(), ImGuiComboFlags_HeightLarge))
+	if(ImGui::BeginCombo("Level", gsDebugLevel.empty() ? pNormal : gsDebugLevel.c_str(), ImGuiComboFlags_HeightLarge))
 	{
-		for(size_t i = 0; i < gvLevels.size(); ++i)
+		if(ImGui::Selectable(pNormal, gsDebugLevel.empty())) gsDebugLevel.clear();
+		for(const std::string &sLevel : gvLevels)
 		{
-			if(ImGui::Selectable(gvLevels[i].c_str(), i == lLevel)) lLevel = i;
-			if(i == lLevel) ImGui::SetItemDefaultFocus();
+			if(ImGui::Selectable(sLevel.c_str(), sLevel == gsDebugLevel)) gsDebugLevel = sLevel;
+			if(sLevel == gsDebugLevel) ImGui::SetItemDefaultFocus();
 		}
 		ImGui::EndCombo();
 	}
-	ImGui::SameLine();
-	const bool bSpawn = ImGui::Button("Spawn", ImVec2(ImGui::GetFontSize() * 6, 0));
-	ImGui::TextWrapped("Spawn saves your settings and skips the menus for this launch only. Play starts the game normally.");
+	ImGui::TextWrapped("Choose a level, then click Spawn at the bottom right to skip the menus once. Choose Normal startup to switch back to Play.");
 	ImGui::TextWrapped("Debug saves are separate. You start without items or story progress from earlier levels.");
-	return bSpawn && Save() && StartGame(gvLevels[lLevel]);
 }
 
 static void SetStyle(float afScale)
@@ -765,7 +765,7 @@ static bool DrawWindow(SDL_Texture *apBackground, bool abClose)
 				DrawOptions((eTab)i);
 			});
 		}
-		Tab("Debug", [&] { if(DrawDebug()) bRun = false; });
+		Tab("Debug", DrawDebug);
 		ImGui::EndTabBar();
 	}
 
@@ -775,7 +775,9 @@ static bool DrawWindow(SDL_Texture *apBackground, bool abClose)
 	ImGui::SameLine();
 	ImGui::BeginGroup();
 	ImGui::PushTextWrapPos(vSize.x - fWidth * 2.5f);
-	if(!gsStatus.empty()) ImGui::TextUnformatted(gsStatus.c_str());
+	if(!gsDebugLevel.empty() && (gsStatus.empty() || gsStatus == "Saved."))
+		ImGui::Text("Debug: %s", gsDebugLevel.c_str());
+	else if(!gsStatus.empty()) ImGui::TextUnformatted(gsStatus.c_str());
 	else if(!FileExists(gsGameDir + "resources.cfg"))
 		ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "The game data is missing. Put the launcher into the folder of the game.");
 	else if(gbChanged) ImGui::TextDisabled("Changes are not saved yet.");
@@ -786,7 +788,7 @@ static bool DrawWindow(SDL_Texture *apBackground, bool abClose)
 	if(ImGui::Button("Save", ImVec2(fWidth, fHeight))) Save();
 	ImGui::SameLine();
 	ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_ButtonHovered]);
-	if(ImGui::Button("Play", ImVec2(fWidth, fHeight)) && Save() && StartGame()) bRun = false;
+	if(ImGui::Button(gsDebugLevel.empty() ? "Play" : "Spawn", ImVec2(fWidth, fHeight)) && Save() && StartGame(gsDebugLevel)) bRun = false;
 	ImGui::PopStyleColor();
 
 	if(abClose)

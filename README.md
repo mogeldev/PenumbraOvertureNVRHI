@@ -54,7 +54,7 @@ This repository has no textures, models, levels or sounds of the game. You need 
 
 `PenumbraLauncher.exe` shows all settings and starts the game. On Linux, start the AppImage with `--launcher`. Close the game before you change settings, because it writes its own when it ends.
 
-For level testing, open **Debug**, choose a `.dae` file from the game's `maps` folder and click **Spawn**. This skips the menus once and places you at the level's first start point. **Play** and **New Game** keep their usual settings. Debug sessions use `debug/save/` next to `settings.cfg` and start without earlier inventory or story progress, so some puzzles may be impossible to finish.
+For level testing, open **Debug** and choose a `.dae` file from the game's `maps` folder. **Play** changes to **Spawn**. Click it to skip the menus once and enter the level at its first start point. Choose **Normal startup** to switch back to **Play**. Debug sessions use `debug/save/` next to `settings.cfg` and start without earlier inventory or story progress, so some puzzles may be impossible to finish.
 
 The launcher and the game use the same `settings.cfg`, which you can also edit by hand:
 
