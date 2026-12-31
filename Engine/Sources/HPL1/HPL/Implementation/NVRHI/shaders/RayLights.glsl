@@ -81,7 +81,7 @@ float LightReach(vec3 lightPosition, float range, vec3 position)
  * How many of the last pictures still fit after lights got brighter or darker. If the only
  * lamp goes out it is 0, and slow changes have no limit that matters.
  */
-float PictureLimit(Instance i, vec3 position)
+float PictureLimit(vec3 position)
 {
 	if(counts.x == 0) return 1e6;
 	float change = 0.0, all = 0.0;
@@ -93,12 +93,9 @@ float PictureLimit(Instance i, vec3 position)
 		all += max(-amount, 0.0);
 	}
 	if(change <= 0.0) return 1e6;
-	uint count = lightLists[i.lightList];
-	for(uint n = 0; n < count; ++n)
-	{
-		Light light = lights[lightLists[i.lightList + 1 + n]];
-		all += dot(ToLinear(light.color), vec3(0.2126, 0.7152, 0.0722)) * LightReach(light.position, light.range, position);
-	}
+	// Not only the lights that shine on the object: the others reach it over other surfaces, like the changed ones.
+	for(uint n = 0; n < counts.w; ++n)
+		all += dot(ToLinear(lights[n].color), vec3(0.2126, 0.7152, 0.0722)) * LightReach(lights[n].position, lights[n].range, position);
 	return max(all, change) / change - 1.0;
 }
 

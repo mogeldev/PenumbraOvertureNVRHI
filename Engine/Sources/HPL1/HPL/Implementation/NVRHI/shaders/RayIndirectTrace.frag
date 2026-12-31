@@ -76,7 +76,7 @@ void main()
 	////////////////////////////////
 	// Light of the pictures before, at the place where the surface was
 	vec3 last;
-	float pictures = min(min(KnownLight(position, normal, last), MAX_PICTURES - 1.0), PictureLimit(i, position));
+	float pictures = min(min(KnownLight(position, normal, last), MAX_PICTURES - 1.0), PictureLimit(position));
 	if(pictures > 0.0) light = mix(last, light, 1.0 / (pictures + 1.0));
 	// One broken value would stay forever.
 	if(any(isnan(light)) || any(isinf(light))) light = vec3(0.0);

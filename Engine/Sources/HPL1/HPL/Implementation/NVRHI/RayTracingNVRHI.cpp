@@ -626,6 +626,7 @@ namespace hpl {
 		constants.mvFog[3] = apSettings->mbFogActive ? 1.0f : 0.0f;
 		constants.mvMirror[2] = (float)(GetApplicationTime() % 3600000) / 1000.0f;
 		constants.mvCounts[0] = (uint32_t)mvChangedLights.size();
+		constants.mvCounts[3] = (uint32_t)mvLights.size();
 		for(size_t i=0; i<mvChangedLights.size(); ++i)
 		{
 			const cLastLight &light = mvChangedLights[i].first;

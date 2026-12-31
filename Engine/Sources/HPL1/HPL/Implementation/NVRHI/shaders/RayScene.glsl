@@ -69,7 +69,8 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	Camera camera;
 	// near plane, far plane, width and height of the picture
 	vec4 view;
-	// x: number of changed lights, y: instance of the water that is drawn, z: mask of the shadow casters
+	// x: number of changed lights, y: instance of the water that is drawn, z: mask of the shadow casters,
+	// w: number of lights
 	uvec4 counts;
 	// Of the last picture, only valid if effects.w is set
 	Camera lastCamera;

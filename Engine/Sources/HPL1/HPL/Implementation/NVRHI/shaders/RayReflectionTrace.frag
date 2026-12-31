@@ -80,7 +80,7 @@ void main()
 	vec3 last;
 	float pictures = mirror.y == 0.0 ? 0.0 :
 			min(FindLight(indirectLight, indirectSurface, lastCamera, s.position, s.smoothNormal, last), MAX_PICTURES - 1.0);
-	pictures = min(pictures, PictureLimit(i, s.position));
+	pictures = min(pictures, PictureLimit(s.position));
 	if(pictures > 0.0)
 	{
 		// A rare ray that finds a lamp or a lit wall can be hundreds of times brighter
