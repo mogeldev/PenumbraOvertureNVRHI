@@ -1764,7 +1764,8 @@ void cPlayer::DrawInfo()
 		const cVector2f vScreen = mpGraphics->GetLowLevel()->GetScreenSize();
 		const cVector2l &vWorld = pStats->mvWorldSize;
 		const wchar_t *pRays = mpGraphics->GetLowLevel()->GetRayTracing() ? _W("Ray tracing, ") : _W("");
-		if(vWorld.x > 0)	pLine(_W("%lsDLSS from %d x %d to %.0f x %.0f"), pRays, vWorld.x, vWorld.y, vScreen.x, vScreen.y);
+		if(vWorld.x > 0)	pLine(_W("%lsDLSS%ls from %d x %d to %.0f x %.0f"), pRays,
+								pStats->mbRayReconstruction ? _W(" RR") : _W(""), vWorld.x, vWorld.y, vScreen.x, vScreen.y);
 		else				pLine(_W("%ls%.0f x %.0f"), pRays, vScreen.x, vScreen.y);
 	}
 	if(pShow(eInfoLine_Position))

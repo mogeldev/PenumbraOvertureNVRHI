@@ -476,6 +476,7 @@ bool cInit::Init(tString asCommandLine)
 		pRayTracing->SetModernLight(mpConfig->GetBool("Graphics","ModernLight",true));
 		pRayTracing->SetAntiAliasing(mpConfig->GetBool("Graphics","AntiAliasing",true));
 		pRayTracing->SetReflections(mpConfig->GetBool("Graphics","Reflections",true));
+		pRayTracing->SetRayReconstruction(mpConfig->GetBool("Graphics","RayReconstruction",false));
 
 		const char* const vDlssModes[] = {"Off","DLAA","Quality","Balanced","Performance","UltraPerformance"};
 		int lDlssMode = eDlssMode_Off;
@@ -935,6 +936,7 @@ void cInit::Exit()
 	mpConfig->SetBool("Graphics","Reflections",mpConfig->GetBool("Graphics","Reflections",true));
 	mpConfig->SetString("Graphics","DLSS",mpConfig->GetString("Graphics","DLSS","Performance"));
 	mpConfig->SetString("Graphics","DLSSModel",mpConfig->GetString("Graphics","DLSSModel","Auto"));
+	mpConfig->SetBool("Graphics","RayReconstruction",mpConfig->GetBool("Graphics","RayReconstruction",false));
 	mpConfig->SetInt("Graphics","FSAA",mlFSAA);
 	mpConfig->SetBool("Graphics","PostEffects",mbPostEffects);
 	mpConfig->SetInt("Graphics","ShaderQuality",iMaterial::GetQuality());

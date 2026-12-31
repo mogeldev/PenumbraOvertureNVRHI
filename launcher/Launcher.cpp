@@ -251,8 +251,11 @@ static std::vector<cOption> gvOptions = {
 		{{"Off", "Off"}, {"DLAA (all pixels)", "DLAA"}, {"Quality", "Quality"}, {"Balanced", "Balanced"},
 		 {"Performance", "Performance"}, {"Ultra performance", "UltraPerformance"}}, UseRayTracing},
 	{eTab_RayTracing, "DLSS model", "Graphics", "DLSSModel", eOption_Choice, "Auto",
-		"NVIDIA uses 4.5 for Performance and Ultra performance, and 4 for the others. 4.5 needs a lot of time on a GeForce RTX 20 or 30.", 0, 0,
+		"Super Resolution only. NVIDIA uses 4.5 for Performance and Ultra performance, and 4 for the others. Ray Reconstruction chooses its own model.", 0, 0,
 		{{"Like NVIDIA", "Auto"}, {"DLSS 4", "4"}, {"DLSS 4.5", "4.5"}}, UseDlss},
+	{eTab_RayTracing, "Ray Reconstruction", "Graphics", "RayReconstruction", eOption_Bool, "false",
+		"Denoises reflections before tone mapping. Needs Modern light and the RR model from the driver or nvngx_dlssd.dll.", 0, 0, {},
+		[] { return UseDlss() && GetBool("Graphics", "ModernLight", true); }},
 
 	{eTab_Sound, "Volume", "Sound", "Volume", eOption_Float, "1.000000", "", 0.0f, 1.0f},
 	{eTab_Sound, "Sound device", "Sound", "DeviceName", eOption_Choice, "NULL", ""}, // Filled in main

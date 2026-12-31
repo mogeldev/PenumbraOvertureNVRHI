@@ -41,9 +41,12 @@ Surface LoadSurface(Hit hit, Instance i, vec3 ray, vec3 rayRight, vec3 rayUp)
 	vec2 dx = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, camera.position.xyz, rayRight)) - texCoord;
 	vec2 dy = LoadTexCoord(i, tri, PlaneBarycentrics(a, ab, ac, camera.position.xyz, rayUp)) - texCoord;
 
-	if(jitter.w != 0.0) { dx *= jitter.w; dy *= jitter.w; }
+	// A sharp mip bias on a metal normal map moves the reflected ray between
+	// unrelated highlights as subpixel detail crosses the sampling grid.
+	float detail = jitter.w != 0.0 ? jitter.w : 1.0;
+	float glossDetail = (i.flags & INSTANCE_METAL) != 0 ? 1.0 : detail;
 
-	s.diffuse = textureGrad(TEXTURE(i.diffuseMap), texCoord, dx, dy).rgb;
+	s.diffuse = textureGrad(TEXTURE(i.diffuseMap), texCoord, dx * detail, dy * detail).rgb;
 
 	vec3 objectNormal = LoadVec3(i.normals, tri.x) * weights.x + LoadVec3(i.normals, tri.y) * weights.y +
 						LoadVec3(i.normals, tri.z) * weights.z;
@@ -56,14 +59,14 @@ Surface LoadSurface(Hit hit, Instance i, vec3 ray, vec3 rayRight, vec3 rayUp)
 							LoadVec4(i.tangents, tri.z) * weights.z;
 		vec3 tangent = mat3(hit.objectToWorld) * objectTangent.xyz;
 		vec3 binormal = mat3(hit.objectToWorld) * cross(objectNormal, objectTangent.xyz) * objectTangent.w;
-		vec4 bump = textureGrad(TEXTURE(i.normalMap), texCoord, dx, dy);
+		vec4 bump = textureGrad(TEXTURE(i.normalMap), texCoord, dx * glossDetail, dy * glossDetail);
 		bump.xyz = bump.xyz * 2.0 - 1.0;
 		// Without a map for it, the strength of the highlights is in the normal map.
 		s.specularColor = vec3(bump.w);
 		s.normal = normalize(tangent) * bump.x + normalize(binormal) * bump.y + s.normal * bump.z;
 	}
 	if((i.flags & INSTANCE_SPECULAR) == 0)			s.specularColor = vec3(0.0);
-	else if((i.flags & INSTANCE_SPECULAR_MAP) != 0)	s.specularColor = textureGrad(TEXTURE(i.specularMap), texCoord, dx, dy).rgb;
+	else if((i.flags & INSTANCE_SPECULAR_MAP) != 0)	s.specularColor = textureGrad(TEXTURE(i.specularMap), texCoord, dx * glossDetail, dy * glossDetail).rgb;
 	return s;
 }
 

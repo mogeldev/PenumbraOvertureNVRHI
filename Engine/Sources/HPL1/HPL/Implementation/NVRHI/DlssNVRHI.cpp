@@ -65,6 +65,8 @@ namespace hpl {
 		const int klNgxSuccess = 1;
 		const int klNgxFeatureNotFound = (int)0xBAD00004;
 		const int klNgxSuperSampling = 1;
+		const int klNgxRayReconstruction = 13;
+		const int klNgxHDR = 1;
 		const int klNgxVersion = 0x15;
 		// Motion vectors have the size of the small picture.
 		const int klNgxSmallMotion = 1 << 1;
@@ -196,42 +198,74 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool cDlssNVRHI::Prepare(nvrhi::ICommandList *apCommandList, const cVector2l &avScreenSize, eDlssMode aMode, int alModel)
+	bool cDlssNVRHI::Prepare(nvrhi::ICommandList *apCommandList, const cVector2l &avScreenSize, eDlssMode aMode, int alModel, bool abReconstruction)
 	{
-		if(mbFailed) return false;
-		if(mpFeature && mvScreenSize == avScreenSize && mMode == aMode && mlModel == alModel) return true;
+		if(mbFailed || !Load()) return false;
+		const bool bReconstruct = abReconstruction && !mbReconstructionFailed;
+		if(mpFeature && mvScreenSize == avScreenSize && mMode == aMode && mlModel == alModel && mbReconstruction == bReconstruct) return true;
 
 		mvScreenSize = avScreenSize;
 		mMode = aMode;
 		mlModel = alModel;
-		mbFailed = !Load() || !CreateFeature(apCommandList) || !CreatePictures(mpContext->GetDepthFormat());
+		mbReset = true;
+		mbReconstruction = bReconstruct;
+		if(mbReconstruction)
+		{
+			int lAvailable = 0;
+			mpParameters->Get("SuperSamplingDenoising.Available", &lAvailable);
+			if(lAvailable && CreateFeature(apCommandList)) return true;
+			Log("DLSS Ray Reconstruction unavailable; check nvngx_dlssd.dll and driver. Using Super Resolution.\n");
+			mbReconstructionFailed = true;
+			mbReconstruction = false;
+		}
+		mbFailed = !CreateFeature(apCommandList);
 		return !mbFailed;
 	}
 
 	//-----------------------------------------------------------------------
 
-	nvrhi::ITexture* cDlssNVRHI::Draw(nvrhi::ICommandList *apCommandList, const cVector2f &avJitter, bool abReset)
+	nvrhi::ITexture* cDlssNVRHI::Draw(nvrhi::ICommandList *apCommandList, const cVector2f &avJitter, bool abReset,
+									const cMatrixf *apView, const cMatrixf *apProjection)
 	{
-		nvrhi::ITexture *pColor = mpWorld->getDesc().colorAttachments[0].texture;
-		nvrhi::ITexture *pDepth = mpMotion->getDesc().colorAttachments[0].texture;
-		nvrhi::ITexture *pMotion = mpMotion->getDesc().colorAttachments[1].texture;
-		cNgxPicture color = GetNgxPicture(pColor, false), depth = GetNgxPicture(pDepth, false);
-		cNgxPicture motion = GetNgxPicture(pMotion, false), result = GetNgxPicture(mpResult, true);
-
-		mpParameters->Set("Color", (void*)&color);
-		mpParameters->Set("Depth", (void*)&depth);
-		mpParameters->Set("MotionVectors", (void*)&motion);
+		// All resource descriptions and matrices must outlive the NGX evaluate call.
+		const char *vNames[] = { "Color", "Depth", "MotionVectors", "GBuffer.Normals",
+								"DLSS.Input.DiffuseAlbedo", "DLSS.Input.SpecularAlbedo", "DLSSD.SpecularHitDistance" };
+		cNgxPicture vInputs[7], result = GetNgxPicture(mpResult, true);
+		for(int i=0; i<(mbReconstruction ? 7 : 3); ++i)
+		{
+			nvrhi::ITexture *pInput = mbReconstruction ? mpReconstruction->getDesc().colorAttachments[i].texture :
+				i == 0 ? mpWorld->getDesc().colorAttachments[0].texture : mpMotion->getDesc().colorAttachments[i-1].texture;
+			vInputs[i] = GetNgxPicture(pInput, false);
+			mpParameters->Set(vNames[i], (void*)&vInputs[i]);
+			apCommandList->setTextureState(pInput, nvrhi::AllSubresources, nvrhi::ResourceStates::ShaderResource);
+		}
+		cMatrixf view, projection;
+		if(mbReconstruction)
+		{
+			// NGX uses row vectors, depth 0..1 and a top-left origin. HPL uses
+			// column vectors, OpenGL depth and stores the bottom scanline first.
+			view = apView->GetTranspose();
+			projection = apProjection->GetTranspose();
+			for(int i=0; i<4; ++i)
+			{
+				projection.m[i][1] *= -1;
+				projection.m[i][2] = 0.5f * (projection.m[i][2] + projection.m[i][3]);
+			}
+			mpParameters->Set("WorldToViewMatrix", (void*)view.m);
+			mpParameters->Set("ViewToClipMatrix", (void*)projection.m);
+			mpParameters->Set("DLSS.Pre.Exposure", 1.0f);
+			mpParameters->Set("DLSS.Exposure.Scale", 1.0f);
+		}
 		mpParameters->Set("Output", (void*)&result);
 		mpParameters->Set("Jitter.Offset.X", avJitter.x);
 		mpParameters->Set("Jitter.Offset.Y", avJitter.y);
 		mpParameters->Set("MV.Scale.X", 1.0f);
 		mpParameters->Set("MV.Scale.Y", 1.0f);
-		mpParameters->Set("Reset", abReset ? 1 : 0);
+		mpParameters->Set("Reset", abReset || mbReset ? 1 : 0);
+		mbReset = false;
 		mpParameters->Set("DLSS.Render.Subrect.Dimensions.Width", (unsigned int)mvSize.x);
 		mpParameters->Set("DLSS.Render.Subrect.Dimensions.Height", (unsigned int)mvSize.y);
 
-		for(nvrhi::ITexture *pTexture : { pColor, pDepth, pMotion })
-			apCommandList->setTextureState(pTexture, nvrhi::AllSubresources, nvrhi::ResourceStates::ShaderResource);
 		apCommandList->setTextureState(mpResult, nvrhi::AllSubresources, nvrhi::ResourceStates::UnorderedAccess);
 		apCommandList->commitBarriers();
 		// Ends the current pass. Also needed afterwards, because the driver binds its own things.
@@ -240,6 +274,12 @@ namespace hpl {
 		apCommandList->clearState();
 		if(lResult == klNgxSuccess) return mpResult;
 
+		if(mbReconstruction)
+		{
+			Error("DLSS Ray Reconstruction failed with 0x%x, switching to Super Resolution\n", lResult);
+			mbReconstructionFailed = true;
+			return NULL;
+		}
 		Error("DLSS failed with 0x%x, the game runs without it\n", lResult);
 		mbFailed = true;
 		return NULL;
@@ -308,7 +348,7 @@ namespace hpl {
 		////////////////////////////////
 		// Size of the small picture
 		void *pGetSize = NULL;
-		mpParameters->Get("DLSSOptimalSettingsCallback", &pGetSize);
+		mpParameters->Get(mbReconstruction ? "DLSSDOptimalSettingsCallback" : "DLSSOptimalSettingsCallback", &pGetSize);
 		mpParameters->Set("Width", (unsigned int)mvScreenSize.x);
 		mpParameters->Set("Height", (unsigned int)mvScreenSize.y);
 		mpParameters->Set("PerfQualityValue", GetNgxQuality(mMode));
@@ -321,10 +361,13 @@ namespace hpl {
 		}
 		if(lWidth == 0 || lHeight == 0)
 		{
-			Error("DLSS does not support a picture with %d x %d pixels, the game runs without it\n", mvScreenSize.x, mvScreenSize.y);
+			Error("DLSS%s does not support a picture with %d x %d pixels\n", mbReconstruction ? " RR" : "", mvScreenSize.x, mvScreenSize.y);
 			return false;
 		}
 		mvSize = cVector2l((int)lWidth, (int)lHeight);
+		// Avoid releasing a newly recorded feature before submission if an
+		// allocation fails and we have to fall back to Super Resolution.
+		if(!CreatePictures(mpContext->GetDepthFormat())) return false;
 
 		////////////////////////////////
 		// The feature itself
@@ -334,14 +377,21 @@ namespace hpl {
 		mpParameters->Set("Height", lHeight);
 		mpParameters->Set("OutWidth", (unsigned int)mvScreenSize.x);
 		mpParameters->Set("OutHeight", (unsigned int)mvScreenSize.y);
-		mpParameters->Set("DLSS.Feature.Create.Flags", klNgxSmallMotion);
+		mpParameters->Set("DLSS.Feature.Create.Flags", klNgxSmallMotion | (mbReconstruction ? klNgxHDR : 0));
 		mpParameters->Set("DLSS.Enable.Output.Subrects", 0);
+		mpParameters->Set("DLSS.Denoise.Mode", mbReconstruction ? 1 : 0);
+		if(mbReconstruction)
+		{
+			mpParameters->Set("DLSS.Roughness.Mode", 1u); // Packed in normals.w
+			mpParameters->Set("DLSS.Use.HW.Depth", 1u);
+		}
+		// Ray Reconstruction has its own presets. Let NGX choose its model.
 		for(const char *pMode : { "DLAA", "Quality", "Balanced", "Performance", "UltraPerformance" })
-			mpParameters->Set((std::string("DLSS.Hint.Render.Preset.") + pMode).c_str(), (unsigned int)mlModel);
+			mpParameters->Set((std::string("DLSS.Hint.Render.Preset.") + pMode).c_str(), mbReconstruction ? 0u : (unsigned int)mlModel);
 
 		apCommandList->clearState();
 		const int lResult = gpNgxCreate(mpContext->GetVkDevice(), apCommandList->getNativeObject(nvrhi::ObjectTypes::VK_CommandBuffer),
-										klNgxSuperSampling, mpParameters, &mpFeature);
+										mbReconstruction ? klNgxRayReconstruction : klNgxSuperSampling, mpParameters, &mpFeature);
 		apCommandList->clearState();
 		if(lResult != klNgxSuccess || !mpFeature)
 		{
@@ -349,7 +399,8 @@ namespace hpl {
 			mpFeature = NULL;
 			return false;
 		}
-		Log("DLSS: %d x %d to %d x %d, model %d\n", mvSize.x, mvSize.y, mvScreenSize.x, mvScreenSize.y, mlModel);
+		if(mbReconstruction) Log("DLSS Ray Reconstruction: %d x %d to %d x %d\n", mvSize.x, mvSize.y, mvScreenSize.x, mvScreenSize.y);
+		else Log("DLSS: %d x %d to %d x %d, model %d\n", mvSize.x, mvSize.y, mvScreenSize.x, mvScreenSize.y, mlModel);
 		return true;
 	}
 
@@ -363,6 +414,35 @@ namespace hpl {
 		desc.height = mvSize.y;
 		desc.isRenderTarget = true;
 		desc.keepInitialState = true;
+		mpWorld = mpMotion = mpReconstruction = nullptr;
+
+		if(mbReconstruction)
+		{
+			using F = nvrhi::Format;
+			const F vFormats[] = { F::RGBA16_FLOAT, F::R32_FLOAT, F::RG16_FLOAT, F::RGBA16_FLOAT,
+									F::RGBA8_UNORM, F::RGBA8_UNORM, F::R16_FLOAT };
+			nvrhi::FramebufferDesc target;
+			nvrhi::TextureHandle vInputs[7];
+			desc.debugName = "DLSS RR input";
+			desc.initialState = nvrhi::ResourceStates::RenderTarget;
+			for(int i=0; i<7; ++i)
+			{
+				desc.format = vFormats[i];
+				vInputs[i] = pDevice->createTexture(desc);
+				if(!vInputs[i]) return false;
+				target.addColorAttachment(vInputs[i]);
+			}
+			mpReconstruction = pDevice->createFramebuffer(target);
+			desc.width = mvScreenSize.x;
+			desc.height = mvScreenSize.y;
+			desc.format = F::RGBA16_FLOAT;
+			desc.isRenderTarget = false;
+			desc.isUAV = true;
+			desc.initialState = nvrhi::ResourceStates::UnorderedAccess;
+			desc.debugName = "DLSS RR result";
+			mpResult = pDevice->createTexture(desc);
+			return mpResult && mpReconstruction;
+		}
 
 		// The same formats as for the screen, so that all pipelines fit.
 		desc.format = nvrhi::Format::RGBA8_UNORM;

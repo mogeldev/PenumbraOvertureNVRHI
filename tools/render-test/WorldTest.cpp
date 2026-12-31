@@ -432,11 +432,19 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 	const char *vVariants[] = {"very_low", "low", "medium", "high", "refraction"};
 	const int lVariants = 5;
 
+	const char *pMetal = asScenes == "world" && asBackend == "modern" ? SDL_getenv("PENUMBRA_TEST_METAL") : nullptr;
+	const std::string sMetal = pMetal ? pMetal : "";
+	if(pMetal && sMetal != "native" && sMetal != "dlss" && sMetal != "rr")
+	{
+		printf("PENUMBRA_TEST_METAL must be native, dlss or rr\n");
+		return 1;
+	}
 	for(int lVariant=0; lVariant<lVariants; ++lVariant)
 	{
 		// The engine keeps loaded materials, so every quality has its own files.
 		const std::string sPrefix = std::string("q") + (char)('0'+lVariant) + "_";
-		WriteMaterial(sPrefix + "floor", "BumpSpecular", TextureUnit("Diffuse","test_color") + TextureUnit("NMap","test_normal"));
+		WriteMaterial(sPrefix + "floor", "BumpSpecular", TextureUnit("Diffuse","test_color") + TextureUnit("NMap","test_normal"),
+			pMetal ? "PhysicsMaterial=\"Metal\"" : "");
 		WriteMaterial(sPrefix + "halo", "Additive", TextureUnit("Diffuse","test_glow","ClampToEdge"));
 		for(int i=0; i<8; ++i)
 		{
@@ -488,6 +496,11 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetModernLight(asBackend == "modern");
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetAntiAliasing(asBackend == "modern");
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetReflections(asBackend == "modern");
+		if(pMetal && sMetal != "native")
+		{
+			gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetRayReconstruction(sMetal == "rr");
+			gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetDlss(eDlssMode_Quality, 13);
+		}
 	}
 	cResources *pResources = gpGame->GetResources();
 	pResources->AddResourceDir(sCoreDir + "/programs");
@@ -519,6 +532,7 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 
 	for(int lVariant = asScenes == "lights" ? lVariants : 0; lVariant<lVariants; ++lVariant)
 	{
+		if(pMetal && lVariant != eMaterialQuality_High) continue;
 		iMaterial::SetQuality((eMaterialQuality)cMath::Min(lVariant, (int)eMaterialQuality_High));
 		pRenderer->SetRefractionUsed(lVariant == 4);
 		const std::string sPrefix = std::string("q") + (char)('0'+lVariant) + "_";
@@ -583,6 +597,19 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 		const std::string sWorld = std::string("world_") + vVariants[lVariant];
 		pEffects->SetActive(false);
 		RenderFrames(sOutput, sWorld);
+		if(pMetal)
+		{
+			const auto *pStats = pGraphics->GetLowLevel()->GetStats();
+			if((sMetal == "rr") != pStats->mbRayReconstruction || (sMetal != "native") != (pStats->mvWorldSize.x > 0))
+			{
+				printf("Requested metal test mode %s is unavailable\n", pMetal);
+				hplDelete(gpGame);
+				return 1;
+			}
+			// Let exposure and reflection history settle, then capture consecutive frames.
+			RenderFrames(sOutput, "warmup", 64);
+			for(int i=0; i<32; ++i) RenderFrames(sOutput, "metal_" + std::to_string(i), 1);
+		}
 
 		pRenderer->SetFogActive(true);
 		pRenderer->SetFogStart(4);

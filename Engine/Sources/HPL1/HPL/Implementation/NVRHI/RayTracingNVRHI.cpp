@@ -493,6 +493,11 @@ namespace hpl {
 			!mReflections.Init(pDevice, "RayReflectionTrace.frag", 1) || !mModernLight.Init(pDevice) || !mAntiAliasing.Init(pDevice) ||
 			!mMotionPass.Create(pDevice, "RayMotion.frag")) return false;
 
+		// The seven-output shader is optional, even on a ray tracing device.
+		mbReconstructionReady = mpGraphics->GetContext()->HasDlssExtensions() &&
+			mReconstructionPass.Create(pDevice, "RayReconstruction.frag") &&
+			mReconstructionResolvePass.Create(pDevice, "RayReconstructionResolve.frag");
+
 		nvrhi::BindingLayoutDesc desc;
 		desc.visibility = nvrhi::ShaderType::Pixel;
 		desc.bindings = {
@@ -555,6 +560,8 @@ namespace hpl {
 		const cMatrixf mtxCamera = cMath::MatrixInverse(pCamera->GetViewMatrix());
 		const cMatrixf &mtxProjection = pCamera->GetProjectionMatrix();
 		const cVector2f vScreenSize = mpGraphics->GetScreenSize();
+		const cVector2f vRaySize = mbReconstructing ?
+			cVector2f((float)mDlss.GetInputSize().x, (float)mDlss.GetInputSize().y) : vScreenSize;
 
 		cRayConstants &constants = mConstants;
 		constants = cRayConstants();
@@ -571,17 +578,22 @@ namespace hpl {
 		constants.mCamera.mvProjection[3] = mtxProjection.m[1][2];
 		constants.mvView[0] = pCamera->GetNearClipPlane();
 		constants.mvView[1] = pCamera->GetFarClipPlane();
-		constants.mvView[2] = vScreenSize.x;
-		constants.mvView[3] = vScreenSize.y;
+		constants.mvView[2] = vRaySize.x;
+		constants.mvView[3] = vRaySize.y;
 		constants.mvCounts[2] = apSettings->mShowShadows == eRendererShowShadows_All ? eRayMask_StaticShadow | eRayMask_DynamicShadow :
 								apSettings->mShowShadows == eRendererShowShadows_Static ? eRayMask_StaticShadow : 0;
 
 		const cRayPassContextNVRHI context = GetContext(pTextures);
 		const bool bIndirectLight = (GetIndirectLight() || GetModernLight()) &&
-									mIndirectLight.BeginFrame(context, vScreenSize, mpGraphics->GetFrame());
+									mIndirectLight.BeginFrame(context, vRaySize, mpGraphics->GetFrame());
 		const bool bModernLight = GetModernLight() && bIndirectLight &&
 									mModernLight.BeginFrame(context, vScreenSize, mpGraphics->GetFrame());
-		const bool bReflections = GetReflections() && mReflections.BeginFrame(context, vScreenSize, mpGraphics->GetFrame());
+		if(mbReconstructing && !bModernLight)
+		{
+			mbReconstructionReady = false;
+			return false;
+		}
+		const bool bReflections = GetReflections() && (mbReconstructing || mReflections.BeginFrame(context, vRaySize, mpGraphics->GetFrame()));
 		constants.mLastCamera = mLastCamera;
 		constants.mvEffects[0] = GetSoftShadows() ? 1 : 0;
 		constants.mvEffects[1] = bIndirectLight ? 1 : 0;
@@ -619,7 +631,7 @@ namespace hpl {
 			pIndirect = mIndirectLight.GetLight();
 			pIndirectSurfaces = mIndirectLight.GetSurfaces();
 		}
-		if(bReflections)
+		if(bReflections && !mbReconstructing)
 		{
 			mReflections.Trace(context, GetPictureSet(mReflections.GetLastLight(), mReflections.GetLastSurfaces(), pIndirect, pIndirectSurfaces));
 			filter(mReflections);
@@ -630,8 +642,29 @@ namespace hpl {
 		nvrhi::IBindingSet *pPictures = GetPictureSet(pIndirect, pIndirectSurfaces, pReflections, pReflectionSurfaces);
 		if(bModernLight)
 		{
-			if(!mModernLitPass.Draw(context, mModernLight.GetTarget(), pPictures) ||
-				!mModernLight.Finish(context, mpGraphics->GetFramebuffer())) return false;
+			if(mbReconstructing)
+			{
+				nvrhi::IFramebuffer *pGuides = mDlss.GetReconstructionTarget();
+				mbReconstructionReady = mReconstructionPass.Draw(context, pGuides, pPictures);
+				if(!mbReconstructionReady) return false;
+				const unsigned int lFrame = mpGraphics->GetFrame();
+				nvrhi::ITexture *pResult = mDlss.Draw(pCommandList, mvJitter, mlLastDlssFrame + 1 != lFrame,
+													  &pCamera->GetViewMatrix(), &mtxProjection);
+				mlLastDlssFrame = lFrame;
+				// On an evaluation failure display the original light for this frame.
+				nvrhi::ITexture *pLight = pGuides->getDesc().colorAttachments[0].texture;
+				constants.mvView[2] = vScreenSize.x;
+				constants.mvView[3] = vScreenSize.y;
+				PrepareShaders();
+				mbReconstructionReady = mReconstructionResolvePass.Draw(context, mModernLight.GetTarget(),
+						GetPictureSet(pResult ? pResult : pLight, pLight, NULL, NULL));
+				if(!mbReconstructionReady) return false;
+				// Fog, transparency and water use the normal, unjittered display camera.
+				constants.mvJitter[0] = constants.mvJitter[1] = 0;
+				pCommandList->writeBuffer(mpConstants, &constants, sizeof(constants));
+			}
+			else if(!mModernLitPass.Draw(context, mModernLight.GetTarget(), pPictures)) return false;
+			if(!mModernLight.Finish(context, mpGraphics->GetFramebuffer())) return false;
 		}
 		else if(!mLitPass.Draw(context, mpGraphics->GetFramebuffer(), pPictures, true)) return false;
 
@@ -676,7 +709,9 @@ namespace hpl {
 		eDlssMode mode = GetDlssMode();
 		if(abNeedsSize && mode != eDlssMode_Off) mode = eDlssMode_DLAA;
 		mbDlss = mode != eDlssMode_Off && !abNeedsDepth && !mpGraphics->IsMultisampled() &&
-				mDlss.Prepare(mpGraphics->GetCommandList(), cVector2l((int)vScreenSize.x, (int)vScreenSize.y), mode, GetDlssModel());
+				mDlss.Prepare(mpGraphics->GetCommandList(), cVector2l((int)vScreenSize.x, (int)vScreenSize.y), mode, GetDlssModel(),
+							GetRayReconstruction() && GetModernLight() && mbReconstructionReady);
+		mbReconstructing = mbDlss && mDlss.IsReconstructing();
 		mbAntiAliasing = GetAntiAliasing() && !abNeedsDepth && !mbDlss;
 
 		mvJitter = cVector2f(0,0);
@@ -690,13 +725,14 @@ namespace hpl {
 			mvJitter = cVector2f(GetHalton(lIndex, 2) - 0.5f, GetHalton(lIndex, 3) - 0.5f);
 		}
 		mbDrawn = false;
-		mpGraphics->SetJitter(mvJitter);
+		mpGraphics->SetJitter(mbReconstructing ? cVector2f(0,0) : mvJitter);
+		mpGraphics->GetStats()->mbRayReconstruction = mbReconstructing;
 		mpGraphics->GetStats()->mvWorldSize = cVector2l(0,0);
 		if(mbDlss)
 		{
-			mpGraphics->SetWorldTarget(mDlss.GetWorldTarget());
-			const cVector2f vSize = mpGraphics->GetScreenSize();
-			mpGraphics->GetStats()->mvWorldSize = cVector2l((int)vSize.x, (int)vSize.y);
+			// RR upscales just the HDR lighting. Depth and the later passes stay at screen size.
+			if(!mbReconstructing) mpGraphics->SetWorldTarget(mDlss.GetWorldTarget());
+			mpGraphics->GetStats()->mvWorldSize = mDlss.GetInputSize();
 		}
 	}
 
@@ -706,6 +742,7 @@ namespace hpl {
 	{
 		mpGraphics->SetJitter(cVector2f(0,0));
 		if(mbDrawn && mbHasWater && mConstants.mvMirror[0] != 0) DrawWater();
+		if(mbReconstructing) return;
 		if(mbDlss)
 		{
 			mpGraphics->SetWorldTarget(NULL);

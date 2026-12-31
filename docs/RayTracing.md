@@ -16,6 +16,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, `VK_KHR_accelerat
 | Reflections, on by default | `Reflections="false"` turns them off | |
 | Smooth edges, on by default | `AntiAliasing="false"` turns them off | |
 | DLSS, on by default if its file is there | `DLSS="Off"` turns it off | |
+| Ray Reconstruction, off by default, needs DLSS and Modern light | `RayReconstruction="true"` turns it on | |
 | Write all lights to `hpl.log` | | `PENUMBRA_LIGHT_TRACE=1` |
 
 The log says `Ray tracing: on` or the reason why it is not possible. The list of lights works with every backend. It is written when a level starts and when lights are added or removed.
@@ -92,7 +93,7 @@ This look is not meant to be the one of the original game. It only changes solid
 
 ## Reflections
 
-**Solid objects:** `RayReflectionTrace.frag` sends one ray per pixel, in a picture with half the size, and mixes it with up to 16 pictures before. Only materials with highlights reflect something.
+**Solid objects:** `RayReflectionTrace.frag` traces at half width and height and accumulates up to 16 frames. Each pixel samples a different part of the reflection lobe each frame using a low-discrepancy sequence. Metal gets a second sample on the opposite side and uses the pixel footprint for normal and specular maps to reduce shimmer. Only materials with highlights reflect something.
 
 - The game has no values for this, so they come from what is there. `GetRoughness` in `RayTracingNVRHI.cpp` looks at the name of the physics material: glass and ice are the smoothest, then wet rock and flesh, then metal, then wood. Snow, paper and dirt do not reflect.
 - The map for the highlights says how much a surface reflects. Metal gives the reflection its own color.
@@ -120,9 +121,17 @@ With DLSS the world is drawn into a smaller picture, and a neural network of NVI
 - `cDlssNVRHI` talks to the NVIDIA driver directly. It declares the few functions it needs, so there is nothing of the DLSS SDK in this project, neither for building nor in a release. The model is in `nvngx_dlss.dll`, which the player puts next to the game.
 - `cLowLevelGraphicsNVRHI::SetWorldTarget` changes where everything is drawn, between `BeginWorld` and `EndWorld`. The screen seems to be smaller for the renderer in this time.
 - `RayMotion.frag` writes the depth and the way of every pixel since the last picture. It uses the same ray as the smooth edges.
-- DLSS gets the picture after the tone mapping, because fog and transparent objects are drawn on top of that.
+- Regular DLSS gets the picture after tone mapping, including fog and transparent objects.
 - Refractions copy parts of the screen while the world is drawn, so with `Refractions="true"` there is only `DLAA`. Depth of field and motion blur need the depth of the world afterwards. While they are active there is neither DLSS nor smooth edges.
 - DLSS needs one sample per pixel. The game leaves out `FSAA` if DLSS is on and its file is there.
+
+### Ray Reconstruction
+
+With `RayReconstruction="true"` and `ModernLight="true"`, the game asks NGX for Ray Reconstruction. The driver can supply the model, or you can put `nvngx_dlssd.dll` alongside the usual `nvngx_dlss.dll`. The Super Resolution model setting applies only when using regular DLSS.
+
+`RayReconstruction.frag` traces one unfiltered reflection per reflective pixel at the DLSS input resolution. It writes HDR color, depth, motion, world-space normal, roughness, diffuse and specular albedo and reflection hit distance from the same camera sample. Indirect light still uses the engine's own filter. NGX reconstructs the lighting at display resolution before exposure and tone mapping. `RayReconstructionResolve.frag` restores the mask for surfaces drawn by the normal renderer.
+
+Raster depth, fog, transparent objects and water stay at display resolution and outside reconstruction. The debug renderer line shows `DLSS RR` while active. Check `hpl.log` for fallback to Super Resolution.
 
 ## How it works
 
@@ -153,6 +162,8 @@ PenumbraRenderTest compare vk rays
 ```
 
 `effects` instead of `raytracing` turns on both effects, `modern` also the modern light, the reflections and the smooth edges. There is nothing to compare these pictures with, they are for looking at.
+
+For a shimmer test, set `PENUMBRA_TEST_METAL` to `native`, `dlss` or `rr` and run `PenumbraRenderTest world modern core <output-directory>`. The test uses a metal floor and captures 32 consecutive frames after warm-up. The last two modes request DLSS Quality and require the corresponding models. The test fails if the requested mode fell back. Compare the same area of the floor across frames with a stationary camera.
 
 `world raytracing` draws the bigger scene. There the highlights on the floor are different: the normal shaders calculate their direction per vertex, and the floor has only four of them. The rays do it per pixel. With shader quality `Low` and `Medium` the rays still use the full quality.
 

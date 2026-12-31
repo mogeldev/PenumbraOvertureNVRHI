@@ -51,13 +51,16 @@ namespace hpl {
 		 * \param alModel see iRayTracing::SetDlssModel
 		 * eturn false if DLSS is not possible
 		 */
-		bool Prepare(nvrhi::ICommandList *apCommandList, const cVector2l &avScreenSize, eDlssMode aMode, int alModel);
+		bool Prepare(nvrhi::ICommandList *apCommandList, const cVector2l &avScreenSize, eDlssMode aMode, int alModel, bool abReconstruction);
+		bool IsReconstructing() const { return mbReconstruction; }
+		const cVector2l& GetInputSize() const { return mvSize; }
 
 		/** Where the world has to be drawn, smaller than the screen */
 		nvrhi::IFramebuffer* GetWorldTarget(){ return mpWorld; }
 		/** Depth from 0 to 1, and the way of every pixel to its last place in pixels */
 		nvrhi::IFramebuffer* GetMotionTarget(){ return mpMotion; }
-		int GetWidth() const { return mvSize.x; }
+		/** HDR lighting, depth, motion and material guides, in RayReconstruction.frag order. */
+		nvrhi::IFramebuffer* GetReconstructionTarget(){ return mpReconstruction; }
 		/** Part of the width of the screen */
 		float GetScale() const { return (float)mvSize.x / (float)mvScreenSize.x; }
 
@@ -66,7 +69,8 @@ namespace hpl {
 		 * \param abReset The picture has nothing to do with the last one.
 		 * eturn The finished picture, NULL if something went wrong
 		 */
-		nvrhi::ITexture* Draw(nvrhi::ICommandList *apCommandList, const cVector2f &avJitter, bool abReset);
+		nvrhi::ITexture* Draw(nvrhi::ICommandList *apCommandList, const cVector2f &avJitter, bool abReset,
+							const cMatrixf *apView = nullptr, const cMatrixf *apProjection = nullptr);
 
 	private:
 		bool CreateFeature(nvrhi::ICommandList *apCommandList);
@@ -78,6 +82,9 @@ namespace hpl {
 		bool mbLoaded;
 		bool mbInitialized;
 		bool mbFailed;
+		bool mbReconstruction = false;
+		bool mbReconstructionFailed = false;
+		bool mbReset = true;
 		iNgxParameters *mpParameters;
 		void *mpFeature;
 
@@ -88,6 +95,7 @@ namespace hpl {
 
 		nvrhi::FramebufferHandle mpWorld;
 		nvrhi::FramebufferHandle mpMotion;
+		nvrhi::FramebufferHandle mpReconstruction;
 		nvrhi::TextureHandle mpResult;
 	};
 

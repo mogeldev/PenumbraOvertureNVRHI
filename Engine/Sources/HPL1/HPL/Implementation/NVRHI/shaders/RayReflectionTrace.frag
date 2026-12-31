@@ -22,6 +22,7 @@ float KnownLight(vec3 position, vec3 normal, out vec3 light)
 }
 
 #include "RayBounce.glsl"
+#include "RayReflection.glsl"
 
 vec3 PixelRay(vec2 pixel)
 {
@@ -41,23 +42,11 @@ void main()
 	if((i.flags & INSTANCE_LIT) == 0 || roughness >= 1.0) return;
 	Surface s = LoadSurface(hit, i, ray, PixelRay(gl_FragCoord.xy + vec2(1,0)), PixelRay(gl_FragCoord.xy + vec2(0,1)));
 
-	uvec2 pixel = uvec2(gl_FragCoord.xy);
-	seed = (pixel.x * 1973u + pixel.y * 9277u + effects.z * 26699u) | 1u;
-	Random();
-
-	////////////////////////////////
-	// Small mirrors in the surface that point in different directions
-	vec3 u = normalize(cross(s.normal, abs(s.normal.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0)));
-	vec3 v = cross(normalize(s.normal), u);
-	float a = roughness * roughness, r = Random(), angle = Random() * 6.2831853;
-	float up = sqrt((1.0 - r) / (1.0 + (a * a - 1.0) * r)), side = sqrt(max(1.0 - up * up, 0.0));
-	vec3 small = (u * cos(angle) + v * sin(angle)) * side + normalize(s.normal) * up;
-	vec3 direction = reflect(normalize(ray), small);
-	float under = dot(direction, s.faceNormal);
-	if(under < 0.0) direction -= s.faceNormal * (2.0 * under);
-
 	float dist;
-	vec3 light = BouncedLight(s.position + s.faceNormal * 0.002, direction, true, dist);
+	vec2 samplePoint = ReflectionSample();
+	vec3 light = TraceReflection(s, roughness, samplePoint, dist);
+	if((i.flags & INSTANCE_METAL) != 0)
+		light = 0.5 * (light + TraceReflection(s, roughness, fract(samplePoint + 0.5), dist));
 
 	vec3 last;
 	float pictures = mirror.y == 0.0 ? 0.0 :

@@ -239,6 +239,7 @@ namespace hpl {
 		float mfVideoMemoryLimit;
 		/** The size of the world before DLSS, 0 without DLSS */
 		cVector2l mvWorldSize;
+		bool mbRayReconstruction = false;
 		/** The backend and the graphics card */
 		tString msDevice;
 	};

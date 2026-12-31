@@ -14,5 +14,5 @@ void main()
 	float depth;
 	FindMotion(gl_FragCoord.xy, outMotion, depth);
 	// Like in a depth buffer, 0 at the near plane and 1 at the far plane
-	outDepth = clamp(view.y / (view.y - view.x) * (1.0 - view.x / depth), 0.0, 1.0);
+	outDepth = HardwareDepth(depth);
 }

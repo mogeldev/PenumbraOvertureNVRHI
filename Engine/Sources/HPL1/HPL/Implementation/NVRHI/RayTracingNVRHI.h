@@ -431,11 +431,15 @@ namespace hpl {
 		cAntiAliasingNVRHI mAntiAliasing;
 		cDlssNVRHI mDlss;
 		cRayPassNVRHI mMotionPass;
+		cRayPassNVRHI mReconstructionPass;
+		cRayPassNVRHI mReconstructionResolvePass;
+		bool mbReconstructionReady = false;
 		cRayCamera mLastCamera;
 		cRayConstants mConstants;
 		cVector2f mvJitter;
 		// What happens with the current world
 		bool mbDlss;
+		bool mbReconstructing = false;
 		bool mbAntiAliasing;
 		unsigned int mlLastDlssFrame;
 		/** DrawLitObjects has drawn the current world. */

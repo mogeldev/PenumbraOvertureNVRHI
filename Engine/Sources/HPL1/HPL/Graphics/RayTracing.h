@@ -77,6 +77,8 @@ namespace hpl {
 		virtual void SetDlss(eDlssMode aMode, int alModel){ mDlssMode = aMode; mlDlssModel = alModel;}
 		eDlssMode GetDlssMode() const { return mDlssMode;}
 		int GetDlssModel() const { return mlDlssModel;}
+		void SetRayReconstruction(bool abX){ mbRayReconstruction = abX; }
+		bool GetRayReconstruction() const { return mbRayReconstruction; }
 
 		/**
 		 * Has to be called before anything of the world is drawn, also before the screen is cleared.
@@ -103,6 +105,7 @@ namespace hpl {
 		bool mbModernLight;
 		bool mbAntiAliasing;
 		bool mbReflections;
+		bool mbRayReconstruction = false;
 		eDlssMode mDlssMode;
 		int mlDlssModel;
 	};
