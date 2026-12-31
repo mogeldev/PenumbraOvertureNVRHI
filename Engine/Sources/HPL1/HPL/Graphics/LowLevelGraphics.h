@@ -27,6 +27,8 @@
 #include "Graphics/GPUProgram.h"
 #include "Graphics/VertexBuffer.h"
 
+#include <cstdio>
+
 namespace hpl {
 
 	enum eBlendFunc
@@ -328,6 +330,19 @@ namespace hpl {
 		// and then a save as in the Bitmap.
 		virtual void SaveScreenToBMP(const tString& asFile)=0;
 
+		/**
+		 * Saves the next finished pictures as asPrefix_00.bmp, asPrefix_01.bmp and so on,
+		 * to compare them for flicker. Does nothing while a capture is running.
+		 */
+		void StartBurstCapture(const tString& asPrefix, int alFrames)
+		{
+			if(IsBurstCapturing()) return;
+			msBurstPrefix = asPrefix;
+			mlBurstFrames = alFrames;
+			mlBurstDone = 0;
+		}
+		bool IsBurstCapturing() const { return mlBurstDone < mlBurstFrames; }
+
 		/////////// MATRIX METHODS //////////////////////////
 
 		virtual void PushMatrix(eMatrix aMtxType)=0;
@@ -490,7 +505,17 @@ namespace hpl {
 		cRenderStats* GetStats(){ return &mStats; }
 
 	protected:
+		tString GetBurstFile(int alIndex) const
+		{
+			char vSuffix[16];
+			snprintf(vSuffix, sizeof(vSuffix), "_%02d.bmp", alIndex);
+			return msBurstPrefix + vSuffix;
+		}
+
 		cRenderStats mStats;
+		tString msBurstPrefix;
+		int mlBurstFrames = 0;
+		int mlBurstDone = 0;
 	};
 };
 #endif // HPL_LOWLEVELGRAPHICS_H

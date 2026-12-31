@@ -478,27 +478,34 @@ namespace hpl {
 		if(!pStaging) return;
 		mpCommandList->copyTexture(pStaging, nvrhi::TextureSlice(), pPicture, nvrhi::TextureSlice());
 		Submit();
+		SaveStagingToBMP(pStaging, desc, asFile);
+	}
 
+	//-----------------------------------------------------------------------
+
+	void cLowLevelGraphicsNVRHI::SaveStagingToBMP(nvrhi::IStagingTexture *apStaging, const nvrhi::TextureDesc &aDesc, const tString& asFile)
+	{
+		// Waits until the GPU is done with the copy.
 		size_t lPitch = 0;
-		const unsigned char *pSrc = (const unsigned char*)GetDevice()->mapStagingTexture(pStaging, nvrhi::TextureSlice(),
+		const unsigned char *pSrc = (const unsigned char*)GetDevice()->mapStagingTexture(apStaging, nvrhi::TextureSlice(),
 																nvrhi::CpuAccessMode::Read, &lPitch);
 		if(pSrc == NULL) return;
 
 		cSDLBitmap2D *pBmp = hplNew( cSDLBitmap2D, (mpPixelFormat) );
-		pBmp->Create(cVector2l(desc.width, desc.height), 32);
+		pBmp->Create(cVector2l(aDesc.width, aDesc.height), 32);
 		SDL_Surface *pSurface = pBmp->GetSurface();
 		SDL_LockSurface(pSurface);
-		for(unsigned int y=0; y<desc.height; ++y)
+		for(unsigned int y=0; y<aDesc.height; ++y)
 		{
-			unsigned char *pDest = (unsigned char*)pSurface->pixels + (size_t)pSurface->pitch * (desc.height-1-y);
-			memcpy(pDest, pSrc + lPitch*y, (size_t)desc.width*4);
-			for(unsigned int x=0; x<desc.width; ++x) pDest[x*4+3] = 255;
+			unsigned char *pDest = (unsigned char*)pSurface->pixels + (size_t)pSurface->pitch * (aDesc.height-1-y);
+			memcpy(pDest, pSrc + lPitch*y, (size_t)aDesc.width*4);
+			for(unsigned int x=0; x<aDesc.width; ++x) pDest[x*4+3] = 255;
 		}
 		SDL_UnlockSurface(pSurface);
 		SDL_SaveBMP(pSurface, asFile.c_str());
 		hplDelete(pBmp);
 
-		GetDevice()->unmapStagingTexture(pStaging);
+		GetDevice()->unmapStagingTexture(apStaging);
 	}
 
 	//-----------------------------------------------------------------------
@@ -1020,6 +1027,19 @@ namespace hpl {
 
 	void cLowLevelGraphicsNVRHI::SwapBuffers()
 	{
+		// Only copies on the GPU during a burst, so that the frames keep their timing.
+		if(IsBurstCapturing())
+		{
+			nvrhi::ITexture *pPicture = GetFinishedPicture();
+			nvrhi::StagingTextureHandle pStaging = GetDevice()->createStagingTexture(pPicture->getDesc(), nvrhi::CpuAccessMode::Read);
+			if(pStaging)
+			{
+				mpCommandList->copyTexture(pStaging, nvrhi::TextureSlice(), pPicture, nvrhi::TextureSlice());
+				mvBurstPictures.emplace_back(mlBurstDone, pStaging);
+			}
+			++mlBurstDone;
+		}
+
 		// Nothing can be shown while the window is minimized, but the frame ends anyway.
 		nvrhi::IFramebuffer *pWindow = mContext.BeginPresent();
 		if(pWindow && CreatePresentPipeline(pWindow))
@@ -1054,6 +1074,14 @@ namespace hpl {
 		if(pWindow) mContext.EndPresent(lSubmission);
 		mpGeometryHeap->EndFrame(lSubmission);
 		if(mpRayTracing) mpRayTracing->EndFrame(lSubmission);
+
+		if(!mvBurstPictures.empty() && !IsBurstCapturing())
+		{
+			for(auto &picture : mvBurstPictures)
+				SaveStagingToBMP(picture.second, picture.second->getDesc(), GetBurstFile(picture.first));
+			Log("Burst capture: saved %d pictures as %s_*.bmp\n", (int)mvBurstPictures.size(), msBurstPrefix.c_str());
+			mvBurstPictures.clear();
+		}
 
 		mStats.mfWaitTime += mContext.TakeWaitTime();
 		if(mStats.mbActive && mlFrame % 32 == 0) mContext.GetVideoMemory(mStats.mfVideoMemory, mStats.mfVideoMemoryLimit);

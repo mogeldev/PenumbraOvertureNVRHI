@@ -333,6 +333,11 @@ namespace hpl {
 		void OnDrawableResized();
 
 	private:
+		void SaveStagingToBMP(nvrhi::IStagingTexture *apStaging, const nvrhi::TextureDesc &aDesc, const tString& asFile);
+
+		/** Copies of the finished pictures of a burst capture, read after its last one */
+		std::vector<std::pair<int, nvrhi::StagingTextureHandle>> mvBurstPictures;
+
 		enum eConstantBuffer
 		{
 			eConstantBuffer_VertexUniforms,

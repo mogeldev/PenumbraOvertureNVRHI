@@ -91,6 +91,8 @@ static cButtonHandlerAction gvDefaultActions[] = {
 {"LoadGame","Keyboard",eKey_F5,false},
 //{"LockInput","Keyboard",eKey_k,false},
 {"Screenshot","Keyboard",eKey_F12,false},
+// Several frames in a row, to see flicker
+{"BurstScreenshot","Keyboard",eKey_F9,false},
 
 //{"Hit","Keyboard",eKey_h,false},
 //{"Log","Keyboard",eKey_l,false},

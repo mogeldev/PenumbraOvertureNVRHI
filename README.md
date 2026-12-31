@@ -89,6 +89,8 @@ The most important entries:
 
 `F3` switches in the game between the chosen lines and all of them.
 
+`F12` saves a screenshot. `F9` saves 16 frames in a row as `burst000_00.bmp` to `burst000_15.bmp`, to see flicker and shimmer. Both go to the folder of the game, and both keys can be changed in `settings.cfg` (`Screenshot` and `BurstScreenshot` under `Keys`). A burst at 2560 x 1440 takes about 240 MB.
+
 ### Vulkan
 
 Needs a GPU with Vulkan 1.3, otherwise the game uses OpenGL. The log shows which renderer is used.

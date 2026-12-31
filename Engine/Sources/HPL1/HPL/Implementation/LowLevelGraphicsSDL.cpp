@@ -1043,6 +1043,11 @@ static void ShutdownDisplayGammaPass()
 		// render targets, and keep neutral gamma (1.0) bit-for-bit untouched.
 		if (mpRenderTarget == NULL && mvScreenSize.x > 0 && mvScreenSize.y > 0)
 			ApplyDisplayGamma(mfGammaCorrection, (int)mvScreenSize.x, (int)mvScreenSize.y);
+		if(IsBurstCapturing())
+		{
+			SaveScreenToBMP(GetBurstFile(mlBurstDone++));
+			if(!IsBurstCapturing()) Log("Burst capture: saved %d pictures as %s_*.bmp\n", mlBurstDone, msBurstPrefix.c_str());
+		}
 		glFlush();
 		const Uint64 lStart = SDL_GetTicksNS();
 		SDL_GL_SwapWindow(mpWindow);

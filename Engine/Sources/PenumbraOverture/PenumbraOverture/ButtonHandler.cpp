@@ -205,6 +205,18 @@ void cButtonHandler::Update(float afTimeStep)
 
 		mpInit->mpGame->GetGraphics()->GetLowLevel()->SaveScreenToBMP(sFileName);
 	}
+	if(mpInput->BecameTriggerd("BurstScreenshot") && !mpLowLevelGraphics->IsBurstCapturing())
+	{
+		char vName[32];
+		int lCount = 0;
+		do snprintf(vName, sizeof(vName), "burst%03d", lCount++);
+		while(FileExists(cString::To16Char(tString(vName) + "_00.bmp")));
+
+		// Frames are saved after the last one is drawn, which can take a moment.
+		const int lFrames = 16;
+		Log("Burst capture: %d pictures as %s_*.bmp\n", lFrames, vName);
+		mpLowLevelGraphics->StartBurstCapture(vName, lFrames);
+	}
 	if(mpInput->BecameTriggerd("LockInput"))
 	{
 #ifndef WIN32
