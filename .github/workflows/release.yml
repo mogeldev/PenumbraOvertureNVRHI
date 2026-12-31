@@ -12,6 +12,8 @@ permissions:
 jobs:
   build:
     uses: ./.github/workflows/build.yml
+    with:
+      bundle_dlss: true
 
   publish-release:
     name: Publish GitHub Release

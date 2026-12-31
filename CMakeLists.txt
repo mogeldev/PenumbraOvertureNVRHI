@@ -538,6 +538,12 @@ if(PENUMBRA_BUILD_LAUNCHER)
         "${PENUMBRA_HPL_ROOT}" "${PENUMBRA_GAME_ROOT}" "${PENUMBRA_OPENAL_INCLUDE_DIR}")
     target_link_libraries(PenumbraLauncher PRIVATE PenumbraImGui
         ${PENUMBRA_SDL_TARGET} ${PENUMBRA_SDL_IMAGE_TARGET} OpenAL::OpenAL)
+    if(WIN32)
+        # The first setup, which copies the original game.
+        target_sources(PenumbraLauncher PRIVATE launcher/Setup.cpp launcher/Setup.h)
+        set_target_properties(PenumbraLauncher PROPERTIES CXX_STANDARD 17)
+        target_link_libraries(PenumbraLauncher PRIVATE shell32 ole32 uuid advapi32 user32)
+    endif()
     # Next to the game, which it starts.
     set_target_properties(PenumbraLauncher PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
@@ -599,6 +605,36 @@ add_custom_command(TARGET PenumbraOverture POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${_penumbra_licenses}" "${PENUMBRA_RESOURCES_OUTPUT_DIR}/THIRD-PARTY-LICENSES.txt"
     COMMENT "Copying THIRD-PARTY-LICENSES.txt for PenumbraOverture")
+
+# Players may not have the runtime of Visual C++, then not even the launcher starts.
+if(MSVC)
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+    include(InstallRequiredSystemLibraries)
+    if(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+        add_custom_command(TARGET PenumbraOverture POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} "${PENUMBRA_RESOURCES_OUTPUT_DIR}"
+            COMMENT "Copying the Visual C++ runtime for PenumbraOverture")
+    endif()
+endif()
+
+# The files of NVIDIA have a license of their own, so they are never in this repository.
+option(PENUMBRA_BUNDLE_DLSS "Download the DLSS files of NVIDIA and put them next to the game" OFF)
+if(PENUMBRA_BUNDLE_DLSS AND WIN32)
+    set(_dlss_url "https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.16")
+    set(_dlss_dir "${CMAKE_BINARY_DIR}/dlss")
+    file(DOWNLOAD "${_dlss_url}/lib/Windows_x86_64/rel/nvngx_dlss.dll" "${_dlss_dir}/nvngx_dlss.dll"
+        EXPECTED_HASH SHA256=d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e)
+    file(DOWNLOAD "${_dlss_url}/lib/Windows_x86_64/rel/nvngx_dlssd.dll" "${_dlss_dir}/nvngx_dlssd.dll"
+        EXPECTED_HASH SHA256=b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee)
+    file(DOWNLOAD "${_dlss_url}/LICENSE.txt" "${_dlss_dir}/NVIDIA-DLSS-LICENSE.txt"
+        EXPECTED_HASH SHA256=d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0)
+    add_custom_command(TARGET PenumbraOverture POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${_dlss_dir}/nvngx_dlss.dll" "${_dlss_dir}/nvngx_dlssd.dll" "${_dlss_dir}/NVIDIA-DLSS-LICENSE.txt"
+            "${PENUMBRA_RESOURCES_OUTPUT_DIR}"
+        COMMENT "Copying the DLSS files for PenumbraOverture")
+endif()
 
 # Stage the game's runtime data when present.
 if(PENUMBRA_COPY_GAME_DATA)

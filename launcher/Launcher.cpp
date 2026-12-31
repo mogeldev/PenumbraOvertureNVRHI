@@ -36,6 +36,10 @@
 #include "Implementation/KeySDL.h"
 #include "Implementation/TinyXML/tinyxml.h"
 #include "DefaultActions.h"
+#ifdef _WIN32
+#include "Setup.h"
+#include <mutex>
+#endif
 
 typedef std::vector<std::pair<std::string, std::string>> tChoices; // Text, value
 
@@ -47,6 +51,7 @@ static TiXmlDocument *gpDoc = new TiXmlDocument;
 static bool gbChanged = false;
 static std::string gsStatus;
 static std::string gsGameDir; // With a slash at the end, empty for the working directory
+static std::string gsProgramDir; // The game is here, also with a slash
 static std::vector<std::string> gvLevels;
 static std::string gsDebugLevel; // Only for the next launch, never written to settings.cfg
 
@@ -176,7 +181,7 @@ static bool Save()
 // OPTIONS
 //////////////////////////////////////////////////////////////////////////
 
-enum eTab { eTab_Display, eTab_Graphics, eTab_RayTracing, eTab_Sound, eTab_Game, eTab_Controls, eTab_Advanced };
+enum eTab { eTab_Display, eTab_Graphics, eTab_RayTracing, eTab_Dlss, eTab_Sound, eTab_Game, eTab_Controls, eTab_Advanced };
 enum eOption { eOption_Bool, eOption_Int, eOption_Float, eOption_Choice, eOption_Text };
 
 struct cOption
@@ -264,14 +269,14 @@ static std::vector<cOption> gvOptions = {
 		"Reflections also show particles and transparent objects. Part of the cost of Reflections.", 0, 0, {},
 		[] { return UseRayTracing() && GetBool("Graphics", "Reflections", true); }, "-5%"},
 	{eTab_RayTracing, "Smooth edges", "Graphics", "AntiAliasing", eOption_Bool, "true", "DLSS takes its place if it is on.", 0, 0, {}, UseRayTracing, "-13%"},
-	{eTab_RayTracing, "DLSS", "Graphics", "DLSS", eOption_Choice, "Performance",
+	{eTab_Dlss, "DLSS", "Graphics", "DLSS", eOption_Choice, "Performance",
 		"Draws fewer pixels and lets a neural network do the rest. Needs a GeForce RTX and the file nvngx_dlss.dll next to the game.", 0, 0,
 		{{"Off", "Off"}, {"DLAA, all pixels (-50%)", "DLAA"}, {"Quality (0%)", "Quality"}, {"Balanced (+20%)", "Balanced"},
 		 {"Performance (+50%)", "Performance"}, {"Ultra performance (+135%)", "UltraPerformance"}}, UseRayTracing},
-	{eTab_RayTracing, "DLSS model", "Graphics", "DLSSModel", eOption_Choice, "Auto",
+	{eTab_Dlss, "DLSS model", "Graphics", "DLSSModel", eOption_Choice, "Auto",
 		"Super Resolution only. NVIDIA uses 4.5 for Performance and Ultra performance, and 4 for the others. Ray Reconstruction chooses its own model.", 0, 0,
 		{{"Like NVIDIA", "Auto"}, {"DLSS 4", "4"}, {"DLSS 4.5", "4.5"}}, UseDlss},
-	{eTab_RayTracing, "Ray Reconstruction", "Graphics", "RayReconstruction", eOption_Bool, "false",
+	{eTab_Dlss, "Ray Reconstruction", "Graphics", "RayReconstruction", eOption_Bool, "false",
 		"Denoises reflections before tone mapping. Needs Modern light and the RR model from the driver or nvngx_dlssd.dll.", 0, 0, {},
 		[] { return UseDlss() && GetBool("Graphics", "ModernLight", true); }, "-45%"},
 
@@ -322,7 +327,7 @@ static std::vector<cOption> gvOptions = {
 static const struct { const char *mpName, *mpText; } gvHeadings[] = {
 	{"ShowFPS", "Information in the game"},
 	{"ShaderQuality", "Quality"}, {"PostEffects", "Effects"},
-	{"SoftShadows", "Light and shadows"}, {"Reflections", "Reflections"}, {"AntiAliasing", "Edges and resolution"},
+	{"SoftShadows", "Light and shadows"}, {"Reflections", "Reflections"}, {"AntiAliasing", "Edges"},
 	{"MouseSensitivity", "Mouse and keyboard"}, {"GamepadSensitivity", "Gamepad"},
 	{"Accuracy", "Physics"}, {"MaxSoundChannels", "Sound"}, {"ShowPreMenu", "Start of the game"}, {"ShowHealth", "Tests and logs"},
 };
@@ -335,7 +340,10 @@ static cOption &FindOption(const char *apName)
 
 static void FillChoices()
 {
+	// Again after the setup, when the files of the game are there.
 	tChoices &vDevices = FindOption("DeviceName").mvChoices;
+	vDevices.clear();
+	gvLevels.clear();
 	vDevices.push_back({"Default", "NULL"});
 	if(alcIsExtensionPresent(nullptr, "ALC_ENUMERATE_ALL_EXT"))
 	{
@@ -345,6 +353,7 @@ static void FillChoices()
 	}
 
 	tChoices &vLanguages = FindOption("LanguageFile").mvChoices;
+	vLanguages.clear();
 	char **ppFiles = SDL_GlobDirectory((gsGameDir + "config").c_str(), "*.lang", SDL_GLOB_CASEINSENSITIVE, nullptr);
 	for(int i = 0; ppFiles && ppFiles[i]; ++i)
 	{
@@ -576,6 +585,49 @@ static void DrawResolution()
 	}
 }
 
+struct cRayLevel
+{
+	const char *mpName;
+	tChoices mvValues; // Name in the section Graphics, value
+};
+
+// Only effects. DLSS is a choice of its own, and the ambient light is a matter of taste.
+static const std::vector<cRayLevel> gvRayLevels = {
+	{"Low", {{"IndirectLight", "true"}, {"ModernLight", "true"}, {"HdrBloom", "true"}, {"SoftShadows", "false"}, {"LightBeams", "false"},
+		{"Reflections", "false"}, {"FenceShadows", "false"}, {"ReflectionEffects", "false"}}},
+	{"Medium", {{"IndirectLight", "true"}, {"ModernLight", "true"}, {"HdrBloom", "true"}, {"SoftShadows", "true"}, {"LightBeams", "true"},
+		{"Reflections", "true"}, {"FenceShadows", "false"}, {"ReflectionEffects", "false"}}},
+	{"High", {{"IndirectLight", "true"}, {"ModernLight", "true"}, {"HdrBloom", "true"}, {"SoftShadows", "true"}, {"LightBeams", "true"},
+		{"Reflections", "true"}, {"FenceShadows", "true"}, {"ReflectionEffects", "true"}}},
+};
+
+static bool IsRayLevel(const cRayLevel &aLevel)
+{
+	for(const auto &value : aLevel.mvValues)
+		if(GetBool("Graphics", value.first.c_str(), true) != (value.second == "true")) return false;
+	return true;
+}
+
+static void SetRayLevel(const cRayLevel &aLevel)
+{
+	for(const auto &value : aLevel.mvValues) Set("Graphics", value.first, value.second);
+}
+
+static void DrawRayLevel()
+{
+	ImGui::BeginDisabled(!UseRayTracing());
+	BeginRow("Quality", "Chooses the effects below. DLSS has its own page.");
+	const char *pNow = "Custom";
+	for(const cRayLevel &level : gvRayLevels) if(IsRayLevel(level)) pNow = level.mpName;
+	if(ImGui::BeginCombo("##quality", pNow))
+	{
+		for(const cRayLevel &level : gvRayLevels)
+			if(ImGui::Selectable(level.mpName, pNow == level.mpName)) SetRayLevel(level);
+		ImGui::EndCombo();
+	}
+	ImGui::EndDisabled();
+}
+
 static void DrawOptions(eTab aTab)
 {
 	bool bCosts = false;
@@ -601,6 +653,7 @@ static void DrawOptions(eTab aTab)
 		if(!bOpen && !BeginRows("options", bCosts)) return;
 		bOpen = true;
 		DrawOption(option);
+		if(strcmp(option.mpName, "RayTracing") == 0) DrawRayLevel();
 	}
 	if(bOpen) ImGui::EndTable();
 }
@@ -609,7 +662,7 @@ static void DrawCostNote()
 {
 	// Averages of two levels with DLSS model 4.5, each setting alone was turned off or changed.
 	ImGui::Spacing();
-	Note("Percentages: rough change of the frame rate, measured with a GeForce RTX 2080 Ti at 2560 x 1440 and DLSS Quality. "
+	Note("Percentages: rough change of the frame rate, measured with a GeForce RTX 2080 Ti at 2560 x 1440 and DLSS Quality with model 4.5. "
 		"The ones of DLSS are compared to Off with smooth edges. They depend on the level and the graphics card.");
 }
 
@@ -779,9 +832,8 @@ static bool StartGame(const std::string &asLevel)
 		return false;
 	}
 	const char *pDebug = asLevel.empty() ? nullptr : "--debug-map";
-	const char *pBase = SDL_GetBasePath();
 #ifdef _WIN32
-	const std::string sGame = std::string(pBase ? pBase : "") + "PenumbraOverture.exe";
+	const std::string sGame = gsProgramDir + "PenumbraOverture.exe";
 	const char *vArgs[] = {sGame.c_str(), pDebug, asLevel.c_str(), nullptr};
 	SDL_PropertiesID props = SDL_CreateProperties();
 	SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)vArgs);
@@ -797,7 +849,7 @@ static bool StartGame(const std::string &asLevel)
 	gsStatus = "Could not start " + sGame + ": " + SDL_GetError();
 #else
 	// Take the place of the launcher. An AppImage goes away when its first process ends.
-	const std::string sGame = std::string(pBase ? pBase : "") + "PenumbraOverture";
+	const std::string sGame = gsProgramDir + "PenumbraOverture";
 	if(gsGameDir.empty() || chdir(gsGameDir.c_str()) == 0)
 		execl(sGame.c_str(), sGame.c_str(), pDebug, asLevel.c_str(), (char *)nullptr);
 	gsStatus = "Could not start " + sGame + ": " + strerror(errno);
@@ -857,7 +909,7 @@ static void SetStyle(float afScale)
 	for(ImGuiCol color : {ImGuiCol_Button, ImGuiCol_FrameBg, ImGuiCol_Tab, ImGuiCol_Header}) style.Colors[color] = dark;
 	for(ImGuiCol color : {ImGuiCol_ButtonHovered, ImGuiCol_FrameBgHovered, ImGuiCol_TabHovered, ImGuiCol_HeaderHovered, ImGuiCol_TabSelected, ImGuiCol_TitleBgActive})
 		style.Colors[color] = accent;
-	for(ImGuiCol color : {ImGuiCol_ButtonActive, ImGuiCol_FrameBgActive, ImGuiCol_HeaderActive, ImGuiCol_CheckMark, ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive, ImGuiCol_TabSelectedOverline})
+	for(ImGuiCol color : {ImGuiCol_ButtonActive, ImGuiCol_FrameBgActive, ImGuiCol_HeaderActive, ImGuiCol_CheckMark, ImGuiCol_PlotHistogram, ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive, ImGuiCol_TabSelectedOverline})
 		style.Colors[color] = bright;
 	style.ScaleAllSizes(afScale);
 	style.FontScaleDpi = afScale;
@@ -876,7 +928,7 @@ static std::string GetSummary()
 	return sText;
 }
 
-static const char *gvPages[] = {"Display", "Graphics", "Ray tracing", "Sound", "Game", "Controls", "Keys", "Gamepad", "Advanced", "Debug"};
+static const char *gvPages[] = {"Display", "Graphics", "Ray tracing", "DLSS", "Sound", "Game", "Controls", "Keys", "Gamepad", "Advanced", "Debug"};
 static int glPage = 0;
 
 static void DrawPage(const std::string &asPage)
@@ -889,8 +941,9 @@ static void DrawPage(const std::string &asPage)
 	{
 		// The first pages have the same order as the tabs of the options.
 		if(glPage == eTab_RayTracing && !UseVulkan()) Note("Choose the Vulkan renderer on the page Graphics first.");
+		if(glPage == eTab_Dlss && !UseRayTracing()) Note("Turn on ray tracing on the page Ray tracing first.");
 		DrawOptions((eTab)glPage);
-		if(glPage == eTab_RayTracing) DrawCostNote();
+		if(glPage == eTab_RayTracing || glPage == eTab_Dlss) DrawCostNote();
 	}
 }
 
@@ -912,27 +965,374 @@ static void DrawPageList()
 	ImGui::PopStyleVar(2);
 }
 
-// Draws the whole window. Returns false when the launcher should close.
-static bool DrawWindow(SDL_Texture *apBackground, bool abClose)
+// Starts a window that fills everything, with the title of the game.
+static void BeginMainWindow(const char *apName)
 {
 	const ImVec2 vSize = ImGui::GetIO().DisplaySize;
-	if(apBackground)
-	{
-		// Fill the window and keep the shape of the picture.
-		const float fScale = std::max(vSize.x / apBackground->w, vSize.y / apBackground->h);
-		ImDrawList *pList = ImGui::GetBackgroundDrawList();
-		pList->AddImage((ImTextureID)(intptr_t)apBackground, ImVec2(0, 0), ImVec2(apBackground->w * fScale, apBackground->h * fScale));
-		pList->AddRectFilled(ImVec2(0, 0), vSize, IM_COL32(8, 12, 15, 165));
-	}
-
-	bool bRun = true;
 	ImGui::SetNextWindowPos(ImVec2(0, 0));
 	ImGui::SetNextWindowSize(vSize);
-	ImGui::Begin("Launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+	ImGui::Begin(apName, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
 
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.8f);
 	ImGui::TextUnformatted("Penumbra: Overture");
 	ImGui::PopFont();
+}
+
+//////////////////////////////////////////////////////////////////////////
+// SETUP
+//////////////////////////////////////////////////////////////////////////
+
+#ifdef _WIN32
+
+struct cPreset
+{
+	const char *mpName, *mpHelp;
+	tChoices mvValues; // Name in the section Graphics, value
+	int mlRayLevel; // In gvRayLevels, -1 without ray tracing
+};
+
+static const std::vector<cPreset> gvPresets = {
+	{"Original", "Looks like the original game. For every graphics card.",
+		{{"RenderBackend", "OpenGL"}, {"RayTracing", "false"}, {"TextureAnisotropy", "1.000000"}, {"FSAA", "0"}}, -1},
+	{"Modern", "The light of the original game with sharper textures and smooth edges. Needs Vulkan 1.3.",
+		{{"RenderBackend", "Vulkan"}, {"RayTracing", "false"}, {"TextureAnisotropy", "16.000000"}, {"FSAA", "4"}}, -1},
+	{"Ray tracing low", "New light that walls and floors throw back.",
+		{{"RenderBackend", "Vulkan"}, {"RayTracing", "true"}, {"TextureAnisotropy", "16.000000"}, {"FSAA", "0"}}, 0},
+	{"Ray tracing medium", "Adds soft shadows, light beams and reflections.",
+		{{"RenderBackend", "Vulkan"}, {"RayTracing", "true"}, {"TextureAnisotropy", "16.000000"}, {"FSAA", "0"}}, 1},
+	{"Ray tracing high", "Adds shadows of fences and particles in reflections.",
+		{{"RenderBackend", "Vulkan"}, {"RayTracing", "true"}, {"TextureAnisotropy", "16.000000"}, {"FSAA", "0"}}, 2},
+};
+
+struct cSetup
+{
+	bool mbActive = false;
+	bool mbFinished = false; // Only the last page is left
+	std::string msSource, msTarget, msSourceError, msTargetError;
+	std::string msData; // Empty if there is no game in msSource
+	bool mbHasSettings = false, mbLink = true;
+	eRtxCard mCard = eRtxCard_None;
+	int mlPreset = -1; // -1 keeps the settings, also the ones of DLSS
+	std::string msDlss = "Off";
+	bool mbRayReconstruction = false;
+	std::string msError;
+	cInstall mInstall;
+};
+static cSetup gSetup;
+
+// The dialogs answer in another thread.
+static std::mutex gDialogMutex;
+static std::string gsPicked;
+static int glPickedField = -1;
+
+static void SDLCALL OnFolderPicked(void *apField, const char *const *apFiles, int)
+{
+	if(!apFiles || !apFiles[0]) return;
+	std::lock_guard<std::mutex> lock(gDialogMutex);
+	gsPicked = apFiles[0];
+	glPickedField = (int)(intptr_t)apField;
+}
+
+static void CheckSetup()
+{
+	gSetup.msData = FindGameData(gSetup.msSource, gSetup.msSourceError);
+	gSetup.msTargetError = CheckTarget(gSetup.msTarget, gSetup.msData, gsProgramDir);
+	gSetup.msError.clear();
+}
+
+static void StartSetup()
+{
+	gSetup.mbActive = true;
+	gSetup.msSource = FindSteamGame();
+	gSetup.msTarget = GetDefaultTarget();
+	// Only this version of the game has this entry, the settings of the original one are no reason to keep them.
+	gSetup.mbHasSettings = !Get("Graphics", "RenderBackend", "").empty();
+	gSetup.mCard = FindRtxCard();
+	gSetup.mlPreset = gSetup.mbHasSettings ? -1 : gSetup.mCard != eRtxCard_None ? 3 : 1;
+	if(gSetup.mCard != eRtxCard_None)
+	{
+		// 4K has so many pixels that fewer of them are enough.
+		const SDL_DisplayMode *pMode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+		const float fPixels = pMode ? pMode->w * pMode->h * pMode->pixel_density * pMode->pixel_density : 0.0f;
+		gSetup.msDlss = fPixels > 6000000.0f ? "Performance" : "Quality";
+	}
+	CheckSetup();
+}
+
+// The presets without ray tracing keep the choice for later, the game does not use it then.
+static bool CanUseDlss() { return gSetup.mlPreset >= 0 && gvPresets[gSetup.mlPreset].mlRayLevel >= 0 && gSetup.mCard != eRtxCard_None; }
+static bool CanUseRayReconstruction() { return CanUseDlss() && gSetup.msDlss != "Off"; }
+
+static void FinishSetup()
+{
+	const bool bSame = IsSameFolder(gSetup.msTarget, gsProgramDir);
+	gsGameDir = gsProgramDir = gSetup.msTarget + "\\";
+	FillChoices();
+	Load();
+	if(gSetup.mlPreset >= 0)
+	{
+		// These are the same for all presets.
+		for(const auto &value : tChoices{{"ShaderQuality", "3"}, {"TextureSizeLevel", "0"}, {"TextureFilter", "1"}, {"PostEffects", "true"}, {"Bloom", "true"},
+			{"MotionBlur", "false"}, {"Refractions", "false"}, {"IndirectLight", "true"}, {"ModernLight", "true"}, {"AmbientLight", "Off"}, {"HdrBloom", "true"},
+			{"AntiAliasing", "true"}})
+			Set("Graphics", value.first, value.second);
+		const cPreset &preset = gvPresets[gSetup.mlPreset];
+		for(const auto &value : preset.mvValues) Set("Graphics", value.first, value.second);
+		if(preset.mlRayLevel >= 0) SetRayLevel(gvRayLevels[preset.mlRayLevel]);
+		Set("Graphics", "DLSS", gSetup.msDlss);
+		Set("Graphics", "DLSSModel", gSetup.mCard == eRtxCard_Old ? "4" : "Auto");
+		Set("Graphics", "RayReconstruction", CanUseRayReconstruction() && gSetup.mbRayReconstruction ? "true" : "false");
+	}
+	if(!gSetup.mbHasSettings) SetDesktopSize();
+	const bool bSaved = Save();
+	const std::string sLinkError = gSetup.mbLink ? CreateLink(GetDesktopLink(), gsProgramDir + "PenumbraLauncher.exe") : "";
+	if(!bSame)
+	{
+		// There is a launcher in the new folder now, this one has nothing left to do.
+		gSetup.msError = bSaved ? sLinkError : gsStatus;
+		if(!sLinkError.empty()) gSetup.mbLink = false;
+		gSetup.mbFinished = true;
+		return;
+	}
+	if(bSaved) gsStatus = sLinkError.empty() ? "Installed." : "Installed. " + sLinkError;
+	gSetup.mbActive = false;
+}
+
+// The last page of the setup. Returns false when the launcher should close.
+static bool DrawSetupEnd(bool abClose)
+{
+	const ImGuiStyle &style = ImGui::GetStyle();
+	const ImVec2 vSize = ImGui::GetIO().DisplaySize;
+	const float fHeight = ImGui::GetFrameHeight() * 1.3f, fWidth = ImGui::GetFontSize() * 7.5f;
+	BeginMainWindow("Setup");
+	ImGui::TextDisabled("Initial setup");
+
+	if(ImGui::BeginChild("end", ImVec2(0, vSize.y - ImGui::GetCursorPosY() - fHeight - style.WindowPadding.y * 2), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened))
+	{
+		const auto Gap = [] { ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.6f)); };
+		ImGui::PushFont(nullptr, style.FontSizeBase * 1.4f);
+		ImGui::TextColored(gHeadingColor, "The game is installed");
+		ImGui::PopFont();
+		Gap();
+		ImGui::PushTextWrapPos(0.0f);
+		ImGui::TextUnformatted(gSetup.mbLink ? "To play, use the new shortcut on your desktop, or start PenumbraLauncher.exe in this folder:" :
+			"To play, start PenumbraLauncher.exe in this folder:");
+		ImGui::TextColored(gHeadingColor, "%s", gSetup.msTarget.c_str());
+		Gap();
+		ImGui::TextUnformatted("You do not need this launcher any more. You can delete it, the other files from the zip and the zip itself.");
+		if(!gSetup.msError.empty())
+		{
+			Gap();
+			ImGui::TextColored(gNoteColor, "%s", gSetup.msError.c_str());
+		}
+		ImGui::PopTextWrapPos();
+	}
+	ImGui::EndChild();
+
+	ImGui::SetCursorPos(ImVec2(vSize.x - fWidth - style.WindowPadding.x, vSize.y - fHeight - style.WindowPadding.y));
+	ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonHovered]);
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.Colors[ImGuiCol_ButtonActive]);
+	const bool bClose = ImGui::Button("Close", ImVec2(fWidth, fHeight));
+	ImGui::PopStyleColor(2);
+	ImGui::End();
+	return !abClose && !bClose;
+}
+
+// The name and a smaller text in the second column. An error takes the place of the text.
+static void SetupText(const char *apName, const char *apHelp, const std::string &asError)
+{
+	ImGui::TableNextColumn();
+	ImGui::TextUnformatted(apName);
+	PushSmallFont();
+	ImGui::PushStyleColor(ImGuiCol_Text, asError.empty() ? ImGui::GetStyle().Colors[ImGuiCol_TextDisabled] : gNoteColor);
+	ImGui::PushTextWrapPos(0.0f);
+	ImGui::TextUnformatted(asError.empty() ? apHelp : asError.c_str());
+	ImGui::PopTextWrapPos();
+	ImGui::PopStyleColor();
+	ImGui::PopFont();
+}
+
+static void SetupFolder(int alField, std::string &asFolder, SDL_Window *apWindow)
+{
+	ImGui::TableNextRow();
+	ImGui::TableNextColumn();
+	ImGui::PushID(alField);
+	const float fButton = ImGui::GetFontSize() * 5.5f, fSpace = ImGui::GetStyle().ItemInnerSpacing.x;
+	ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - fButton - fSpace);
+	if(ImGui::InputText("##folder", &asFolder)) CheckSetup();
+	ImGui::SameLine(0, fSpace);
+	if(ImGui::Button("Browse", ImVec2(fButton, 0)))
+		SDL_ShowOpenFolderDialog(OnFolderPicked, (void *)(intptr_t)alField, apWindow, FolderExists(asFolder) ? asFolder.c_str() : nullptr, false);
+	ImGui::PopID();
+}
+
+// Draws the first setup. Returns false when the launcher should close.
+static bool DrawSetup(SDL_Window *apWindow, bool abClose)
+{
+	{
+		std::lock_guard<std::mutex> lock(gDialogMutex);
+		if(glPickedField >= 0 && !gSetup.mInstall.IsRunning())
+		{
+			if(glPickedField == 0) gSetup.msSource = gsPicked;
+			else gSetup.msTarget = GetTargetIn(gsPicked, gsProgramDir);
+			CheckSetup();
+		}
+		glPickedField = -1;
+	}
+
+	std::string sError;
+	if(gSetup.mInstall.TakeResult(sError))
+	{
+		if(sError.empty()) FinishSetup();
+		else gSetup.msError = sError;
+	}
+	if(gSetup.mbFinished) return DrawSetupEnd(abClose);
+
+	const bool bRunning = gSetup.mInstall.IsRunning();
+	const ImGuiStyle &style = ImGui::GetStyle();
+	const ImVec2 vSize = ImGui::GetIO().DisplaySize;
+	const float fHeight = ImGui::GetFrameHeight() * 1.3f, fWidth = ImGui::GetFontSize() * 7.5f;
+	BeginMainWindow("Setup");
+	ImGui::TextDisabled("Initial setup");
+
+	if(ImGui::BeginChild("fields", ImVec2(0, vSize.y - ImGui::GetCursorPosY() - fHeight - style.WindowPadding.y * 2), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened))
+	{
+		ImGui::BeginDisabled(bRunning);
+		ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(style.CellPadding.x * 2, style.CellPadding.x * 2.5f));
+		if(ImGui::BeginTable("setup", 2, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp))
+		{
+			ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, 1.15f);
+			ImGui::TableSetupColumn("Text", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+
+			SetupFolder(0, gSetup.msSource, apWindow);
+			SetupText("Original game", "The folder of Penumbra: Overture from Steam, GOG or a disc.", gSetup.msSourceError);
+
+			SetupFolder(1, gSetup.msTarget, apWindow);
+			SetupText("Install to", "The new game goes here and needs about 1 GB. The original game stays as it is, but both use the same saved games and settings.",
+				gSetup.msTargetError);
+
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			ImGui::SetNextItemWidth(-FLT_MIN);
+			const char *pKeep = "Keep my settings";
+			if(ImGui::BeginCombo("##preset", gSetup.mlPreset < 0 ? pKeep : gvPresets[gSetup.mlPreset].mpName, ImGuiComboFlags_HeightLarge))
+			{
+				if(gSetup.mbHasSettings && ImGui::Selectable(pKeep, gSetup.mlPreset < 0)) gSetup.mlPreset = -1;
+				for(int i = 0; i < (int)gvPresets.size(); ++i)
+					if(ImGui::Selectable(gvPresets[i].mpName, i == gSetup.mlPreset)) gSetup.mlPreset = i;
+				ImGui::EndCombo();
+			}
+			std::string sPreset = gSetup.mlPreset < 0 ? "From the version that you already have." : gvPresets[gSetup.mlPreset].mpHelp;
+			if(gSetup.mlPreset >= 0 && gvPresets[gSetup.mlPreset].mlRayLevel >= 0 && gSetup.mCard == eRtxCard_None)
+				sPreset += " No GeForce RTX found: without hardware ray tracing the game uses its normal light.";
+			SetupText("Graphics", (sPreset + " You can change everything later.").c_str(), "");
+
+			const bool bKeep = gSetup.mlPreset < 0;
+			const auto GetDlssText = [](const std::string &asValue)
+			{
+				// The costs in the list are for another model.
+				const std::string sText = GetChoiceText(FindOption("DLSS").mvChoices, asValue);
+				return sText.substr(0, sText.find(" ("));
+			};
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			ImGui::SetNextItemWidth(-FLT_MIN);
+			ImGui::BeginDisabled(!CanUseDlss());
+			if(ImGui::BeginCombo("##dlss", GetDlssText(bKeep ? Get("Graphics", "DLSS", "Performance") : gSetup.msDlss).c_str()))
+			{
+				for(const auto &choice : FindOption("DLSS").mvChoices)
+					if(ImGui::Selectable(GetDlssText(choice.second).c_str(), choice.second == gSetup.msDlss)) gSetup.msDlss = choice.second;
+				ImGui::EndCombo();
+			}
+			ImGui::EndDisabled();
+			SetupText("DLSS", bKeep ? "From your settings." : gSetup.mCard == eRtxCard_None ? "Needs a GeForce RTX." : !CanUseDlss() ? "Only with ray tracing." :
+				"Draws fewer pixels and lets a neural network do the rest. Quality is sharper, Performance is faster.", "");
+
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			bool bReconstruction = bKeep ? GetBool("Graphics", "RayReconstruction", false) : CanUseRayReconstruction() && gSetup.mbRayReconstruction;
+			ImGui::BeginDisabled(!CanUseRayReconstruction());
+			if(Switch("##reconstruction", &bReconstruction)) gSetup.mbRayReconstruction = bReconstruction;
+			ImGui::EndDisabled();
+			SetupText("Ray Reconstruction", bKeep ? "From your settings." : !CanUseRayReconstruction() ? "Only with DLSS." :
+				"Another neural network takes the noise out of reflections. Can cost more than half of the frame rate.", "");
+
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			Switch("##link", &gSetup.mbLink);
+			SetupText("Desktop shortcut", "Opens this launcher.", "");
+			ImGui::EndTable();
+		}
+		ImGui::PopStyleVar();
+		ImGui::EndDisabled();
+	}
+	ImGui::EndChild();
+
+	const float fBottom = vSize.y - fHeight - style.WindowPadding.y, fRight = vSize.x - fWidth - style.WindowPadding.x;
+	const float fEnd = fRight - style.ItemSpacing.x * 1.5f;
+	ImGui::SetCursorPosY(fBottom);
+	if(bRunning)
+	{
+		const float fProgress = gSetup.mInstall.GetProgress();
+		ImGui::ProgressBar(fProgress, ImVec2(fEnd - style.WindowPadding.x, fHeight), ("Copying the game: " + std::to_string((int)(fProgress * 100.0f)) + "%").c_str());
+	}
+	else if(!gSetup.msError.empty())
+	{
+		ImGui::SetCursorPosY(fBottom + (fHeight - ImGui::CalcTextSize(gSetup.msError.c_str(), nullptr, false, fEnd - style.WindowPadding.x).y) * 0.5f);
+		ImGui::PushTextWrapPos(fEnd);
+		ImGui::TextColored(gNoteColor, "%s", gSetup.msError.c_str());
+		ImGui::PopTextWrapPos();
+	}
+	ImGui::SetCursorPos(ImVec2(fRight, fBottom));
+	if(bRunning)
+	{
+		if(ImGui::Button("Cancel", ImVec2(fWidth, fHeight))) gSetup.mInstall.Cancel();
+	}
+	else
+	{
+		ImGui::BeginDisabled(gSetup.msData.empty() || !gSetup.msTargetError.empty());
+		ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonHovered]);
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.Colors[ImGuiCol_ButtonActive]);
+		if(ImGui::Button("Install", ImVec2(fWidth, fHeight)))
+		{
+			// The folders may have changed since the last check.
+			CheckSetup();
+			if(!gSetup.msData.empty() && gSetup.msTargetError.empty()) gSetup.mInstall.Start(gSetup.msData, gsProgramDir, gSetup.msTarget);
+		}
+		ImGui::PopStyleColor(2);
+		ImGui::EndDisabled();
+	}
+	ImGui::End();
+
+	if(abClose) gSetup.mInstall.Cancel();
+	return !abClose;
+}
+
+#endif // _WIN32
+
+//////////////////////////////////////////////////////////////////////////
+// MAIN
+//////////////////////////////////////////////////////////////////////////
+
+static void DrawBackground(SDL_Texture *apBackground)
+{
+	if(!apBackground) return;
+	// Fill the window and keep the shape of the picture.
+	const ImVec2 vSize = ImGui::GetIO().DisplaySize;
+	const float fScale = std::max(vSize.x / apBackground->w, vSize.y / apBackground->h);
+	ImDrawList *pList = ImGui::GetBackgroundDrawList();
+	pList->AddImage((ImTextureID)(intptr_t)apBackground, ImVec2(0, 0), ImVec2(apBackground->w * fScale, apBackground->h * fScale));
+	pList->AddRectFilled(ImVec2(0, 0), vSize, IM_COL32(8, 12, 15, 165));
+}
+
+// Draws the whole window. Returns false when the launcher should close.
+static bool DrawWindow(SDL_Texture *apBackground, bool abClose)
+{
+	const ImVec2 vSize = ImGui::GetIO().DisplaySize;
+	DrawBackground(apBackground);
+
+	bool bRun = true;
+	BeginMainWindow("Launcher");
 
 	const ImGuiStyle &style = ImGui::GetStyle();
 	const std::string sSummary = GetSummary();
@@ -1028,8 +1428,8 @@ int main(int, char **)
 		return 1;
 	}
 
-	if(!FileExists("resources.cfg"))
-		if(const char *pBase = SDL_GetBasePath()) gsGameDir = pBase;
+	if(const char *pBase = SDL_GetBasePath()) gsProgramDir = pBase;
+	if(!FileExists("resources.cfg")) gsGameDir = gsProgramDir;
 
 	const float fScale = std::max(SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()), 1.0f);
 	SDL_Window *pWindow = nullptr;
@@ -1044,7 +1444,8 @@ int main(int, char **)
 	SDL_SetRenderVSync(pRenderer, 1);
 
 	// The picture comes from the data of the game, the launcher works without it.
-	SDL_Texture *pBackground = IMG_LoadTexture(pRenderer, (gsGameDir + "graphics/menu/menu_background.jpg").c_str());
+	const auto LoadBackground = [&] { return IMG_LoadTexture(pRenderer, (gsGameDir + "graphics/menu/menu_background.jpg").c_str()); };
+	SDL_Texture *pBackground = LoadBackground();
 
 	ImGui::CreateContext();
 	ImGui::GetIO().IniFilename = nullptr;
@@ -1060,6 +1461,9 @@ int main(int, char **)
 
 	FillChoices();
 	Load();
+#ifdef _WIN32
+	if(!FileExists(gsGameDir + "resources.cfg")) StartSetup();
+#endif
 
 	bool bRun = true;
 	while(bRun)
@@ -1083,6 +1487,14 @@ int main(int, char **)
 		ImGui_ImplSDLRenderer3_NewFrame();
 		ImGui_ImplSDL3_NewFrame();
 		ImGui::NewFrame();
+#ifdef _WIN32
+		if(gSetup.mbActive)
+		{
+			bRun = DrawSetup(pWindow, bClose);
+			if(!gSetup.mbActive) pBackground = LoadBackground();
+		}
+		else
+#endif
 		bRun = DrawWindow(pBackground, bClose);
 		ImGui::Render();
 		SDL_SetRenderDrawColor(pRenderer, 14, 19, 23, 255);

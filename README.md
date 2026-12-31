@@ -28,7 +28,7 @@ This is a fork of [NakedPenumbra](https://github.com/atsb/NakedPenumbra) by atsb
 - **Vulkan 1.3 renderer**, built on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI), the rendering interface from NVIDIA
 - **Ray tracing** with soft shadows, indirect light, reflections and smooth edges, and a modern light with exposure, light beams, HDR bloom and shadows of fences
 - **DLSS** Super Resolution with the models of DLSS 4 and 4.5, and optional Ray Reconstruction
-- **Launcher** with all settings, key bindings and gamepad buttons. It also shows roughly how much frame rate the ray tracing effects cost
+- **Launcher** with a setup for the first start, all settings, key bindings and gamepad buttons. It also shows roughly how much frame rate the ray tracing effects cost
 
 macOS and Android are not supported.
 
@@ -47,7 +47,17 @@ macOS and Android are not supported.
 
 This repository has no textures, models, levels or sounds of the game. You need a legitimate copy (Steam, GOG or retail).
 
-- **Windows:** put the release or your build in a folder of its own. Copy `resources.cfg`, `materials.cfg` and the folders `billboards`, `config`, `core`, `fonts`, `graphics`, `lights`, `maps`, `models`, `music`, `particles`, `sounds` and `textures` of the game next to `PenumbraOverture.exe`. The game needs both `core` folders in one. If Windows asks about files with the same name, keep the ones that are already there. If Windows misses `VCRUNTIME140.dll` or `MSVCP140.dll`, install the [Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
+- **Windows:** unpack the whole zip of the release and start `PenumbraLauncher.exe`. The first time it shows a setup:
+  1. **Original game:** the folder of your copy. The one from Steam is found automatically.
+  2. **Install to:** a new folder for this version, about 1 GB. Your original game is only read, never changed. Both use the same saved games and settings.
+  3. **Graphics:** `Original`, `Modern` or `Ray tracing` low, medium or high. You can change everything later in the launcher.
+  4. **DLSS** and **Ray Reconstruction:** only with ray tracing and a GeForce RTX, see [DLSS](#dlss).
+  5. **Desktop shortcut:** opens the launcher of the new folder.
+
+  When it is done, the setup closes. Use the shortcut or `PenumbraLauncher.exe` in the new folder from then on. You can delete the zip and the unpacked files.
+
+  For a new version, run the setup of its zip again and choose the same folder.
+- **Windows, by hand:** put the release or your build in a folder of its own. Copy `resources.cfg`, `materials.cfg` and the folders `billboards`, `config`, `core`, `fonts`, `graphics`, `lights`, `maps`, `models`, `music`, `particles`, `sounds` and `textures` of the game next to `PenumbraOverture.exe`. The game needs both `core` folders in one. If Windows asks about files with the same name, keep the ones that are already there.
 - **Linux:** put the AppImage next to `resources.cfg`, or set `PENUMBRA_GAME_DATA_DIR` to the folder of the game data. The AppImage of a release needs glibc 2.39, for example Ubuntu 24.04 or newer.
 
 ## Settings
@@ -112,11 +122,11 @@ Needs a GPU with hardware ray tracing (`VK_KHR_ray_query`, `VK_KHR_acceleration_
 
 ### DLSS
 
-Needs Windows, a GeForce RTX with a current driver, ray tracing, and the file `nvngx_dlss.dll` next to `PenumbraOverture.exe`. The file belongs to NVIDIA and is not part of this project. You find it in the [DLSS SDK](https://github.com/NVIDIA/DLSS) under `lib/Windows_x86_64/rel`, with a license of its own. DLSS 4.5 needs version 310.5 or newer. Without the file the game uses `AntiAliasing`.
+Needs Windows, a GeForce RTX with a current driver, ray tracing, and the file `nvngx_dlss.dll` next to `PenumbraOverture.exe`. The Windows zip of a release has it, together with `nvngx_dlssd.dll` for Ray Reconstruction. Both files belong to NVIDIA and have a license of their own, `NVIDIA-DLSS-LICENSE.txt`, they are not under the GPL. For your own build, use `-DPENUMBRA_BUNDLE_DLSS=ON` or take them from the [DLSS SDK](https://github.com/NVIDIA/DLSS) under `lib/Windows_x86_64/rel`. DLSS 4.5 needs version 310.5 or newer. Without the file the game uses `AntiAliasing`.
 
 - `Performance` draws a quarter of the pixels and `Quality` a bit less than half of them. `DLAA` draws all of them and only smooths edges.
-- With `Auto`, DLSS chooses its model: 4.5 for `Performance` and `UltraPerformance`, 4 for the others.
-- **Ray Reconstruction** is optional. Turn it on on the launcher's **Ray tracing** page. `F3` shows `DLSS RR` when active. It uses its own model. If the driver doesn't supply it, put `nvngx_dlssd.dll` from the same SDK folder next to `nvngx_dlss.dll`. If unavailable, the game tries regular DLSS.
+- With `Auto`, DLSS chooses its model: 4.5 for `Performance` and `UltraPerformance`, 4 for the others. The setup always chooses 4 for a GeForce RTX 20 or 30.
+- **Ray Reconstruction** is optional. Turn it on on the launcher's **DLSS** page. `F3` shows `DLSS RR` when active. It uses its own model. If the driver doesn't supply it, put `nvngx_dlssd.dll` from the same SDK folder next to `nvngx_dlss.dll`. If unavailable, the game tries regular DLSS.
 - The model of 4.5 needs a lot of time on a GeForce RTX 20 or 30. On a GeForce RTX 2080 Ti in 2560 x 1440 it changes the frame rate by about -50% with `DLAA`, 0% with `Quality`, +20% with `Balanced`, +50% with `Performance` and +135% with `UltraPerformance`, compared to `AntiAliasing` without DLSS. With `Quality`, model 4 is faster there.
 - While motion blur or depth of field is active, there is neither DLSS nor `AntiAliasing`. With `Refractions="true"` there is only `DLAA`.
 
@@ -169,6 +179,7 @@ The license texts of the libraries are in `THIRD-PARTY-LICENSES.txt` next to the
 | `PENUMBRA_COPY_GAME_DATA` | `ON` | Copy the game data if it is there |
 | `PENUMBRA_COPY_CORE_ASSETS` | `ON` | Copy `core/` next to the executable |
 | `PENUMBRA_USE_SOURCE_NEWTON_PENUMBRA` | `ON` | Build the physics library `NewtonPenumbra` from source |
+| `PENUMBRA_BUNDLE_DLSS` | `OFF` | Download the DLSS files of NVIDIA and put them next to the game, only for Windows |
 | `PENUMBRA_AUTO_VCPKG` | `ON` | Download `vcpkg` if it is not found |
 
 ### Shaders
@@ -179,7 +190,7 @@ Both renderers use the GLSL shaders in `core/programs/`. For Vulkan, the build t
 
 Pushing a version tag like `v0.1.0` starts [`release.yml`](.github/workflows/release.yml). It builds both platforms and publishes a GitHub Release with these files:
 
-- `PenumbraOverture-windows-x64.zip`
+- `PenumbraOverture-windows-x64.zip`, with the DLSS files of NVIDIA
 - `PenumbraOverture-linux-x86_64.AppImage`
 - `SHA256SUMS.txt`
 
@@ -254,5 +265,6 @@ The original game was a 32-bit program with SDL 1.2, NVIDIA Cg, FLTK and a close
 
 - **Frictional Games** for the original game and its source code: [HPL1Engine](https://github.com/FrictionalGames/HPL1Engine), [OALWrapper](https://github.com/FrictionalGames/OALWrapper) and [PenumbraOverture](https://github.com/FrictionalGames/PenumbraOverture)
 - **atsb** for the project that this fork is based on
+- **NVIDIA** for DLSS. This project is not sponsored or endorsed by NVIDIA
 
 The code is under the [GPLv3](COPYING.txt), like the original releases. The game assets remain the property of Frictional Games.

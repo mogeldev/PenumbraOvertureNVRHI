@@ -7,6 +7,11 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      bundle_dlss:
+        description: Put the DLSS files of NVIDIA into the Windows build
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -88,7 +93,8 @@ jobs:
         run: |
           cmake -S . -B build ${{ matrix.cmake_args }} \
             -DVCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }} \
-            -DPENUMBRA_COPY_GAME_DATA=OFF
+            -DPENUMBRA_COPY_GAME_DATA=OFF \
+            -DPENUMBRA_BUNDLE_DLSS=${{ inputs.bundle_dlss && 'ON' || 'OFF' }}
 
       - name: Dump vcpkg diagnostics on failure
         if: failure()
