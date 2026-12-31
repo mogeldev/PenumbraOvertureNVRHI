@@ -1,6 +1,6 @@
 # Ray Tracing
 
-The Vulkan backend can light the solid objects with rays. On top of that there are soft shadows, indirect light, reflections, smooth edges and a modern look for the light. Without them the picture is meant to be the same as without rays, so that every difference is a mistake that can be found.
+The Vulkan backend can light the solid objects with rays. On top of that there are soft shadows, indirect light, reflections, smooth edges and a modern look for the light with light beams and HDR bloom. Without them the picture is meant to be the same as without rays, so that every difference is a mistake that can be found.
 
 ## Try it
 
@@ -79,7 +79,7 @@ With the modern light and `SetFenceShadows`, materials with holes cast shadows t
 
 ## Effects
 
-`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetLightBeams`, `SetHdrBloom`, `SetReflections`, `SetAntiAliasing` and `SetDlss` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
+`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetFenceShadows`, `SetLightBeams`, `SetHdrBloom`, `SetReflections`, `SetReflectionEffects`, `SetAntiAliasing`, `SetDlss` and `SetRayReconstruction` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
 
 **Soft shadows:** `LightVisibility` sends 4 rays to the edge of the lamp and 12 more if they do not agree. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
 
@@ -91,7 +91,7 @@ With the modern light and `SetFenceShadows`, materials with holes cast shadows t
 
 ## Modern light
 
-This look is not meant to be the one of the original game. It only changes solid objects, everything else is drawn on top like before.
+This look is not meant to be the one of the original game. It changes the light of solid objects, and everything else is drawn on top like before. [Light beams](#light-beams) and [HDR bloom](#hdr-bloom) come after that.
 
 - **No limit:** The colors of the game become linear values, and a lamp is `LAMP_STRENGTH` times as bright as its color. The light goes into a picture of its own with 16 bit floats. Highlights depend on the angle of the light too.
 - **No flat ambient light:** The ambient light of the level only arrives along rays that have up to 4 meters of room, so corners get dark. The indirect light bounces several times, as far as the surfaces were in the last picture. This is always on with the modern light. The game leaves the ambient light of the level out by default, then all light comes from lamps. `cRenderer3D::SetAmbientPart` decides how much of it is drawn. Saved games and enemies still use the full value.
@@ -105,7 +105,7 @@ Dust in the air sends a part of the light of the lamps to the camera, so their b
 
 1. `RayBeamsTrace.frag` works at half width and height. For every lamp it finds the part of the way that the lamp can reach, a sphere or the cone of a spotlight, and asks at 4 points if the lamp shines there. The points change with every picture and the result is mixed with up to 12 pictures. `WayLimit` lets fewer of them count when a lamp near the way gets brighter or darker.
 2. `RayBeamsFilter.frag` takes out the rest of the noise and applies the exposure.
-3. `RayBeams.frag` adds the light in `EndWorld`, before DLSS or the smooth edges and after everything else in the world.
+3. `RayBeams.frag` adds the light in `EndWorld`, before DLSS or the smooth edges and after everything else in the world. With Ray Reconstruction, DLSS is already done by then.
 
 - Only lamps with shadows have beams. The others are there to brighten a room, and their light would go through walls.
 - `kfDust` in `RayTracingNVRHI.cpp` is the amount of dust. Point lights and lamps close to the camera, like the flashlight, get 12% of it, or they would fill the picture with haze.
@@ -166,7 +166,7 @@ With `RayReconstruction="true"` and `ModernLight="true"`, the game asks NGX for 
 
 `RayReconstruction.frag` traces one unfiltered reflection per reflective pixel at the DLSS input resolution. It writes HDR color, depth, motion, world-space normal, roughness, diffuse and specular albedo and reflection hit distance from the same camera sample. Indirect light still uses the engine's own filter. NGX reconstructs the lighting at display resolution before exposure and tone mapping. `RayReconstructionResolve.frag` restores the mask for surfaces drawn by the normal renderer.
 
-Raster depth, fog, transparent objects and water stay at display resolution and outside reconstruction. The debug renderer line shows `DLSS RR` while active. Check `hpl.log` for fallback to Super Resolution.
+Raster depth, fog, transparent objects, water, light beams and bloom stay at display resolution and outside reconstruction. The debug renderer line shows `DLSS RR` while active. Check `hpl.log` for fallback to Super Resolution.
 
 ## How it works
 
@@ -181,12 +181,16 @@ Raster depth, fog, transparent objects and water stay at display resolution and 
 | `shaders/RayIndirect.glsl` | `ReadLight` and `FindLight`, the indirect light and the reflections for a pixel or a point |
 | `shaders/RayBounce.glsl` | `BouncedLight`, what a ray sees with all lights |
 | `shaders/RayTransparent.glsl` | `FindLayers`, the transparent things on the way of a ray |
+| `shaders/RayReflection.glsl` | `TraceReflection`, one ray of a reflection |
 | `shaders/RaySurface.glsl` | `LoadSurface`, everything about the surface that a ray has hit |
+| `shaders/RayLighting.glsl` | `ShadeSurface`, all light of a surface that the camera sees |
+| `shaders/RayMotion.glsl` | Where things were in the last picture |
+| `shaders/RayToneMapping.glsl` | `ToDisplay` and `FromDisplay`, between light and display values |
 | `shaders/RayBeamsTrace.frag` | The light in the air |
 | `shaders/RayBloom.glsl` | What the passes of the bloom have in common |
 | `shaders/RayLitObjects.frag` | Puts it together for every pixel |
 
-New effects should use the two `.glsl` files, then they have the same lights and shadows as the rest.
+New effects should use `RayScene.glsl` and `RayLights.glsl`, then they have the same lights and shadows as the rest.
 
 ## Test
 
@@ -199,7 +203,9 @@ PenumbraRenderTest lights raytracing core rays
 PenumbraRenderTest compare vk rays
 ```
 
-`effects` instead of `raytracing` turns on both effects, `modern` also the modern light, the reflections and the smooth edges. There is nothing to compare these pictures with, they are for looking at.
+`effects` instead of `raytracing` turns on soft shadows and indirect light, `modern` also everything else except DLSS. The bloom is only in the picture `world_high_bloom`. There is nothing to compare these pictures with, they are for looking at.
+
+Two environment variables change `modern`: `PENUMBRA_TEST_NO_BEAMS=1` leaves out the light beams, and `PENUMBRA_TEST_DLSS=1` turns on DLSS Quality.
 
 For a shimmer test, set `PENUMBRA_TEST_METAL` to `native`, `dlss` or `rr` and run `PenumbraRenderTest world modern core <output-directory>`. The test uses a metal floor and captures 32 consecutive frames after warm-up. The last two modes request DLSS Quality and require the corresponding models. The test fails if the requested mode fell back. Compare the same area of the floor across frames with a stationary camera.
 
@@ -212,6 +218,7 @@ For a shimmer test, set `PENUMBRA_TEST_METAL` to `native`, `dlss` or `rr` and ru
 - Materials without lights, for example `Flat` and `EnvironmentMapReflect`, are drawn by the normal renderer. They still cast shadows.
 - Large meshes such as a floor spanning several rooms can still have long light lists. At the start of the levels of the game the longest one has 11 lights, and the average is 2 or less.
 - Light beams are added over transparent objects too, as if those were as far away as the solid surface behind them. Reflections do not show the beams.
+- HDR bloom only sees what is in the picture, so the glow of a lamp goes away when the lamp leaves the screen. While depth of field or motion blur is active the edges are not smooth, then small lamps can flicker in it.
 - Reflections do not show halos or other reflections. Light on things that the camera does not see has no indirect light there, only a part of the ambient light.
 - Indirect light needs up to 20 pictures to follow things that move. After a lamp was switched it has more noise for a moment. Surfaces with an illumination map, the sky and transparent objects do not give any.
 - Fog, transparent objects, halos and illumination maps only follow the exposure of the modern light upwards.
