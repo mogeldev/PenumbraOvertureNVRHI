@@ -474,6 +474,7 @@ bool cInit::Init(tString asCommandLine)
 		pRayTracing->SetSoftShadows(mpConfig->GetBool("Graphics","SoftShadows",true));
 		pRayTracing->SetIndirectLight(mpConfig->GetBool("Graphics","IndirectLight",true));
 		pRayTracing->SetModernLight(mpConfig->GetBool("Graphics","ModernLight",true));
+		pRayTracing->SetFenceShadows(mpConfig->GetBool("Graphics","FenceShadows",true));
 		pRayTracing->SetAntiAliasing(mpConfig->GetBool("Graphics","AntiAliasing",true));
 		pRayTracing->SetReflections(mpConfig->GetBool("Graphics","Reflections",true));
 		pRayTracing->SetRayReconstruction(mpConfig->GetBool("Graphics","RayReconstruction",false));
@@ -932,6 +933,7 @@ void cInit::Exit()
 	mpConfig->SetBool("Graphics","SoftShadows",mpConfig->GetBool("Graphics","SoftShadows",true));
 	mpConfig->SetBool("Graphics","IndirectLight",mpConfig->GetBool("Graphics","IndirectLight",true));
 	mpConfig->SetBool("Graphics","ModernLight",mpConfig->GetBool("Graphics","ModernLight",true));
+	mpConfig->SetBool("Graphics","FenceShadows",mpConfig->GetBool("Graphics","FenceShadows",true));
 	mpConfig->SetBool("Graphics","AntiAliasing",mpConfig->GetBool("Graphics","AntiAliasing",true));
 	mpConfig->SetBool("Graphics","Reflections",mpConfig->GetBool("Graphics","Reflections",true));
 	mpConfig->SetString("Graphics","DLSS",mpConfig->GetString("Graphics","DLSS","Performance"));

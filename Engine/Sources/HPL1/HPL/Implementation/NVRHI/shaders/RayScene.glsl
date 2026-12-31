@@ -37,6 +37,7 @@ const uint INSTANCE_NORMAL_MAP = 2;
 const uint INSTANCE_SPECULAR = 4;
 const uint INSTANCE_SPECULAR_MAP = 8;
 const uint INSTANCE_METAL = 16;
+const uint INSTANCE_HOLE_SHADOW = 32;
 // The roughness is in the second byte.
 const uint INSTANCE_ROUGHNESS_SHIFT = 8;
 // How transparent objects change the picture, one of BLEND_...
@@ -52,6 +53,7 @@ const uint BLEND_MUL_X2 = 4;
 const uint MASK_VISIBLE = 1;
 const uint MASK_WATER = 8;
 const uint MASK_TRANSPARENT = 16;
+const uint MASK_HOLE_SHADOW = 32;
 
 // Must match cRayConstants.
 struct Camera
@@ -194,12 +196,34 @@ bool TraceVisible(vec3 origin, vec3 direction, float tMin, float tMax, out Hit h
 	return TraceObject(gl_RayFlagsCullBackFacingTrianglesEXT, MASK_VISIBLE, origin, direction, tMin, tMax, hit);
 }
 
-/** Is there a shadow caster between the two points? */
+/** Is there a shadow caster between the two points? Without the ones that have holes */
 bool TraceShadow(vec3 from, vec3 to)
 {
 	vec3 way = to - from;
 	rayQueryEXT query;
 	rayQueryInitializeEXT(query, scene, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, counts.z, from, 0.0, way, 1.0);
 	rayQueryProceedEXT(query);
+	return rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
+/** Like TraceShadow, but also with fences and other things with holes. This is slower. */
+bool TraceHoleShadow(vec3 from, vec3 to)
+{
+	vec3 way = to - from;
+	rayQueryEXT query;
+	rayQueryInitializeEXT(query, scene, gl_RayFlagsTerminateOnFirstHitEXT, counts.z | MASK_HOLE_SHADOW, from, 0.0, way, 1.0);
+	while(rayQueryProceedEXT(query))
+	{
+		if(rayQueryGetIntersectionTypeEXT(query, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
+		Instance i = instances[rayQueryGetIntersectionInstanceCustomIndexEXT(query, false)];
+		// Objects with a forced shadow have one without holes, like in the normal renderer.
+		if((i.flags & INSTANCE_HOLE_SHADOW) != 0)
+		{
+			vec2 uv = LoadTexCoord(i, LoadTriangle(i, rayQueryGetIntersectionPrimitiveIndexEXT(query, false)),
+									rayQueryGetIntersectionBarycentricsEXT(query, false));
+			if(textureLod(TEXTURE(i.diffuseMap), uv, 0.0).a < 0.6) continue;
+		}
+		rayQueryConfirmIntersectionEXT(query);
+	}
 	return rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionNoneEXT;
 }

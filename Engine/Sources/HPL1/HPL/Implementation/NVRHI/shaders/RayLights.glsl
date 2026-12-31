@@ -103,7 +103,7 @@ float PictureLimit(vec3 position)
 float LightVisibility(Light light, vec3 from, float noise)
 {
 	if((light.flags & LIGHT_SHADOWS) == 0) return 1.0;
-	if(effects.x == 0) return TraceShadow(from, light.position) ? 0.0 : 1.0;
+	if(effects.x == 0) return TraceHoleShadow(from, light.position) ? 0.0 : 1.0;
 
 	// Points on a disc that faces the surface. The ones at the edge come first,
 	// most pixels are not in a half shadow and the first ones show that.
@@ -124,7 +124,7 @@ float LightVisibility(Light light, vec3 from, float noise)
 		float radius = light.size * sqrt((float(count - i) - 0.5) / float(count));
 		vec3 target = light.position + (u * cos(angle) + v * sin(angle)) * radius;
 		vec3 middle = mix(from, target, turn);
-		if(!TraceShadow(from, middle) && !TraceShadow(middle, light.position)) ++open;
+		if(!TraceHoleShadow(from, middle) && !TraceHoleShadow(middle, light.position)) ++open;
 		if(i == first - 1 && (open == 0 || open == first)) return open == 0 ? 0.0 : 1.0;
 	}
 	return float(open) / float(count);

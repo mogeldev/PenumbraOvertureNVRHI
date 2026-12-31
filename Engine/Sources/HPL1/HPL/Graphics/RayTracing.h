@@ -63,6 +63,10 @@ namespace hpl {
 		void SetModernLight(bool abX){ mbModernLight = abX;}
 		bool GetModernLight() const { return mbModernLight;}
 
+		/** Fences and other things with holes cast shadows. Only with the modern light. */
+		void SetFenceShadows(bool abX){ mbFenceShadows = abX;}
+		bool GetFenceShadows() const { return mbFenceShadows;}
+
 		/** Smooths edges by putting several pictures together. Works for everything in the world. */
 		void SetAntiAliasing(bool abX){ mbAntiAliasing = abX;}
 		bool GetAntiAliasing() const { return mbAntiAliasing;}
@@ -111,6 +115,7 @@ namespace hpl {
 		bool mbSoftShadows;
 		bool mbIndirectLight;
 		bool mbModernLight;
+		bool mbFenceShadows = false;
 		bool mbAntiAliasing;
 		bool mbReflections;
 		bool mbRayReconstruction = false;

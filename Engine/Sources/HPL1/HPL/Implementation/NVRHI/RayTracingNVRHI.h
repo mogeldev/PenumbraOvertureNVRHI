@@ -295,6 +295,8 @@ namespace hpl {
 			eRayInstanceFlag_Specular = 4,
 			eRayInstanceFlag_SpecularMap = 8,
 			eRayInstanceFlag_Metal = 16,
+			// The shadow has the holes of the texture
+			eRayInstanceFlag_HoleShadow = 32,
 			// The second byte is the roughness.
 			eRayInstanceFlag_RoughnessShift = 8,
 			// 3 bits, one of eRayBlend
@@ -319,7 +321,9 @@ namespace hpl {
 			eRayMask_DynamicShadow = 4,
 			eRayMask_Water = 8,
 			/** Can be seen in reflections */
-			eRayMask_Transparent = 16
+			eRayMask_Transparent = 16,
+			/** Shadows with the holes of the texture, only for direct light */
+			eRayMask_HoleShadow = 32
 		};
 
 		enum eRayLightFlag
@@ -361,6 +365,8 @@ namespace hpl {
 			uint32_t mlSpecularMap = 0;
 			uint32_t mlIlluminationMap = 0xFFFFFFFF;
 			bool mbWater = false;
+			/** Fences, gratings and chains */
+			bool mbFence = false;
 		};
 
 		struct cRayLight

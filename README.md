@@ -72,6 +72,7 @@ The most important entries:
 | `SoftShadows` | `Graphics` | `true` | Soft shadows, only with ray tracing |
 | `IndirectLight` | `Graphics` | `true` | Indirect light, only with ray tracing |
 | `ModernLight` | `Graphics` | `true` | Brighter lamps, darker corners and exposure, only with ray tracing. `false` brings back the light of the original game |
+| `FenceShadows` | `Graphics` | `true` | Shadows of fences, gratings and chains, only with Modern light. `false` gives a higher frame rate near them |
 | `Reflections` | `Graphics` | `true` | Reflections on metal, wet rock, glass and water, only with ray tracing |
 | `AntiAliasing` | `Graphics` | `true` | Smooth edges, only with ray tracing |
 | `DLSS` | `Graphics` | `Performance` | `Off`, `DLAA`, `Quality`, `Balanced`, `Performance` or `UltraPerformance`, see [DLSS](#dlss) |

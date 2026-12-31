@@ -970,8 +970,15 @@ namespace hpl {
 				const bool bAlphaTest = pMaterial->HasAlpha();
 				unsigned int lMask = 0;
 				if(bMeshVisible && !bTransparent) lMask |= eRayMask_Visible;
+				// The modern light also has shadows of things with holes. The levels turn off the shadows
+				// of most fences, because the normal renderer can only draw them without the holes.
+				const bool bHoleShadow = GetModernLight() && GetFenceShadows() && !bForceShadow && bAlphaTest && !bTransparent &&
+										(pMesh->IsShadowCaster() || GetMaterial(pMaterial).mbFence);
 				if(bForceShadow || (pMesh->IsShadowCaster() && !bTransparent && !bAlphaTest))
 					lMask |= pMesh->IsStatic() ? eRayMask_StaticShadow : eRayMask_DynamicShadow;
+				if(bHoleShadow && (apSettings->mShowShadows == eRendererShowShadows_All ||
+					(apSettings->mShowShadows == eRendererShowShadows_Static && pMesh->IsStatic())))
+					lMask |= eRayMask_HoleShadow;
 				if(bMeshVisible && bTransparent && GetReflections() && GetMaterial(pMaterial).mbWater)
 					lMask |= eRayMask_Water;
 				// The shape does not move if there is no matrix.
@@ -1005,6 +1012,7 @@ namespace hpl {
 				instance.mlFlags = material.mlFlags;
 				if(!geometry.mNormals.IsValid()) instance.mlFlags &= 7u << eRayInstanceFlag_BlendShift;
 				if(!geometry.mTangents.IsValid()) instance.mlFlags &= ~eRayInstanceFlag_NormalMap;
+				if(bHoleShadow) instance.mlFlags |= eRayInstanceFlag_HoleShadow;
 				instance.mlDiffuseMap = material.mlDiffuseMap;
 				instance.mlNormalMap = material.mlNormalMap;
 				instance.mlSpecularMap = material.mlSpecularMap;
@@ -1180,10 +1188,11 @@ namespace hpl {
 			}
 			material.mlFlags = lBlend << eRayInstanceFlag_BlendShift;
 		}
+		const tString sPhysics = cString::ToLowerCase(apMaterial->GetPhysicsMaterial());
+		material.mbFence = HasWord(sPhysics, { "fence", "chain" });
 		if(!apMaterial->UsesLights()) return material;
 
 		material.mlFlags |= eRayInstanceFlag_Lit;
-		const tString sPhysics = cString::ToLowerCase(apMaterial->GetPhysicsMaterial());
 		float fRoughness = 1.0f;
 		if(apMaterial->VertexProgramUsesEye(eMaterialRenderType_Light, 0, NULL))
 		{

@@ -13,6 +13,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, `VK_KHR_accelerat
 | Soft shadows, on by default | `SoftShadows="false"` turns them off | |
 | Indirect light, on by default | `IndirectLight="false"` turns it off | |
 | Modern light, on by default | `ModernLight="false"` turns it off | |
+| Fence shadows, on by default, need Modern light | `FenceShadows="false"` turns them off | |
 | Reflections, on by default | `Reflections="false"` turns them off | |
 | Smooth edges, on by default | `AntiAliasing="false"` turns them off | |
 | DLSS, on by default if its file is there | `DLSS="Off"` turns it off | |
@@ -69,6 +70,8 @@ light = falloff * ( diffuse * color * projected.rgb * dot(N, L)
 ### Shadows
 
 A light only has shadows if `mbCastShadows` is set. Objects cast them under the same rules as in `iLight3D::AddShadowCaster`: visible, marked as shadow caster and with a material that has no holes and is not transparent. `SetForceShadow` overrides all of that, also for invisible objects. The shadow setting of the game decides if moving objects are included.
+
+With the modern light and `SetFenceShadows`, materials with holes cast shadows too, and `TraceHoleShadow` looks at the texture for them. Fences, gratings and chains do it even if the level turns their shadows off, `GetMaterial` finds them by their physics material. Only direct light has these shadows, indirect light and reflections leave them out because they are slow.
 
 ## Effects
 
