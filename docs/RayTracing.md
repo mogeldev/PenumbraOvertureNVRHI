@@ -108,7 +108,7 @@ Dust in the air sends a part of the light of the lamps to the camera, so their b
 3. `RayBeams.frag` adds the light in `EndWorld`, before DLSS or the smooth edges and after everything else in the world. With Ray Reconstruction, DLSS is already done by then.
 
 - Only lamps with shadows have beams. The others are there to brighten a room, and their light would go through walls.
-- `kfDust` in `RayTracingNVRHI.cpp` is the amount of dust. Point lights and lamps close to the camera, like the flashlight, get 12% of it, or they would fill the picture with haze.
+- `kfDust` in `RayTracingNVRHI.cpp` is the amount of dust. Point lights only get 12% of it, and lamps close to the camera, like the flashlight, 3%, or they would fill the picture with haze.
 - Many levels already have painted beams made of transparent objects. They stay, the new light is added to them.
 
 ## HDR bloom

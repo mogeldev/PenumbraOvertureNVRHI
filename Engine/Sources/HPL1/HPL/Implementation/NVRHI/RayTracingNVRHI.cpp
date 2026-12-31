@@ -50,7 +50,7 @@ namespace hpl {
 	static const float kfMaxSpriteDistance = 40.0f;
 
 	// Part of the light that the dust in one meter of air sends on.
-	static const float kfDust = 0.004f;
+	static const float kfDust = 0.0015f;
 
 	/** Of the upper left 3x3 part */
 	static float GetDeterminant(const cMatrixf &aM)

@@ -27,7 +27,7 @@ const float MAX_PICTURES = 12.0;
 // whole rooms with haze.
 const float POINT_PART = 0.12;
 // The same for lamps in the hands of the player, the camera looks along their whole beam.
-const float HAND_PART = 0.12;
+const float HAND_PART = 0.03;
 
 /** The part of the ray that a light can reach, in meters. \param direction normalized */
 bool FindPart(Light light, vec3 origin, vec3 direction, inout float start, inout float end)
