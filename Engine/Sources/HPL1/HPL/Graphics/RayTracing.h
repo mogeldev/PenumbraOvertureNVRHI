@@ -67,6 +67,10 @@ namespace hpl {
 		void SetFenceShadows(bool abX){ mbFenceShadows = abX;}
 		bool GetFenceShadows() const { return mbFenceShadows;}
 
+		/** Dust in the air makes the beams of lamps with shadows visible. Only with the modern light. */
+		void SetLightBeams(bool abX){ mbLightBeams = abX;}
+		bool GetLightBeams() const { return mbLightBeams;}
+
 		/** Smooths edges by putting several pictures together. Works for everything in the world. */
 		void SetAntiAliasing(bool abX){ mbAntiAliasing = abX;}
 		bool GetAntiAliasing() const { return mbAntiAliasing;}
@@ -120,6 +124,7 @@ namespace hpl {
 		bool mbIndirectLight;
 		bool mbModernLight;
 		bool mbFenceShadows = false;
+		bool mbLightBeams = false;
 		bool mbAntiAliasing;
 		bool mbReflections;
 		bool mbReflectionEffects = false;

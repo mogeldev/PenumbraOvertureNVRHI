@@ -231,6 +231,50 @@ namespace hpl {
 
 	//---------------------------------------------------
 
+	/**
+	 * The light that dust in the air sends to the camera, in pictures with half the size.
+	 * Every picture continues the last one, like the indirect light.
+	 */
+	class cLightBeamsNVRHI
+	{
+	public:
+		bool Init(nvrhi::IDevice *apDevice);
+
+		/** \return false if there are no pictures */
+		bool BeginFrame(const cRayPassContextNVRHI &aContext, int alWidth, int alHeight, unsigned int alFrame);
+		bool HasLast() const { return mbHasLast; }
+
+		bool Trace(const cRayPassContextNVRHI &aContext, nvrhi::IBindingSet *apPictures){ return mTracePass.Draw(aContext, mvTraced[mlCurrent], apPictures); }
+		bool Filter(const cRayPassContextNVRHI &aContext, nvrhi::IBindingSet *apPictures){ return mFilterPass.Draw(aContext, mpFiltered, apPictures); }
+		/** Adds the light to the picture of the world. */
+		bool Draw(const cRayPassContextNVRHI &aContext, nvrhi::IFramebuffer *apTarget, nvrhi::IBindingSet *apPictures){ return mDrawPass.Draw(aContext, apTarget, apPictures, true); }
+		/** A copy, because a pass can not read the picture that it draws into. */
+		nvrhi::ITexture* CopyPicture(const cRayPassContextNVRHI &aContext, nvrhi::ITexture *apPicture);
+
+		/** \param alPicture 0 is the light, 1 the depth */
+		nvrhi::ITexture* GetTraced(int alPicture) const { return mvTraced[mlCurrent]->getDesc().colorAttachments[alPicture].texture; }
+		nvrhi::ITexture* GetLastTraced(int alPicture) const { return mvTraced[1 - mlCurrent]->getDesc().colorAttachments[alPicture].texture; }
+		nvrhi::ITexture* GetLight() const { return mpFiltered->getDesc().colorAttachments[0].texture; }
+
+	private:
+		bool CreatePictures(const cRayPassContextNVRHI &aContext);
+
+		cRayPassNVRHI mTracePass;
+		cRayPassNVRHI mFilterPass;
+		cRayPassNVRHI mDrawPass;
+
+		nvrhi::FramebufferHandle mvTraced[2];
+		nvrhi::FramebufferHandle mpFiltered;
+		nvrhi::TextureHandle mpCopy;
+
+		int mlWidth = 0, mlHeight = 0;
+		int mlCurrent = 0;
+		unsigned int mlLastFrame = 0;
+		bool mbHasLast = false;
+	};
+
+	//---------------------------------------------------
+
 	/** Puts several pictures together, each of them drawn a part of a pixel further. */
 	class cAntiAliasingNVRHI
 	{
@@ -411,6 +455,7 @@ namespace hpl {
 			float mvChangedLights[klRayTracingChangedLights][4];
 			float mvLightChanges[klRayTracingChangedLights][4];
 			float mvFog[4];
+			float mvBeams[4];
 		};
 
 		/** What is needed to see if a light got brighter or darker */
@@ -450,6 +495,8 @@ namespace hpl {
 		/** \param apPart The pixels that the water can cover, NULL for all */
 		void DrawWater(uint32_t alInstance, const nvrhi::Rect *apPart);
 		void DrawDlss();
+		/** Adds the light in the air to everything that is drawn. */
+		void DrawBeams();
 		void CollectObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
 		/** Particles, billboards and beams */
 		void CollectSprites(cWorld3D *apWorld, cCamera3D *apCamera);
@@ -482,6 +529,7 @@ namespace hpl {
 		cIndirectLightNVRHI mIndirectLight;
 		cIndirectLightNVRHI mReflections;
 		cModernLightNVRHI mModernLight;
+		cLightBeamsNVRHI mLightBeams;
 		cAntiAliasingNVRHI mAntiAliasing;
 		cDlssNVRHI mDlss;
 		cRayPassNVRHI mMotionPass;
@@ -498,6 +546,8 @@ namespace hpl {
 		unsigned int mlLastDlssFrame;
 		/** DrawLitObjects has drawn the current world. */
 		bool mbDrawn;
+		/** There is light in the air for the current world. */
+		bool mbBeams = false;
 		/** The number of the instance for every water surface */
 		std::unordered_map<const iRenderable*, uint32_t> m_mapWater;
 		bool mbHasTransparent = false;

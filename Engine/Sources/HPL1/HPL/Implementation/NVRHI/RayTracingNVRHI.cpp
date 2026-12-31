@@ -49,6 +49,9 @@ namespace hpl {
 	// Particles further away than this are too small in reflections, in meters.
 	static const float kfMaxSpriteDistance = 40.0f;
 
+	// Part of the light that the dust in one meter of air sends on.
+	static const float kfDust = 0.004f;
+
 	/** Of the upper left 3x3 part */
 	static float GetDeterminant(const cMatrixf &aM)
 	{
@@ -391,6 +394,84 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
+	// LIGHT BEAMS
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	bool cLightBeamsNVRHI::Init(nvrhi::IDevice *apDevice)
+	{
+		return mTracePass.Create(apDevice, "RayBeamsTrace.frag") && mFilterPass.Create(apDevice, "RayBeamsFilter.frag") &&
+				mDrawPass.Create(apDevice, "RayBeams.frag");
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cLightBeamsNVRHI::CreatePictures(const cRayPassContextNVRHI &aContext)
+	{
+		nvrhi::IDevice *pDevice = aContext.mpDevice;
+		for(int i=0; i<2; ++i)
+		{
+			nvrhi::TextureHandle pLight = CreatePicture(pDevice, mlWidth, mlHeight, "Light beams");
+			nvrhi::TextureHandle pDepth = CreatePicture(pDevice, mlWidth, mlHeight, "Light beams depth");
+			if(!pLight || !pDepth) return false;
+			mvTraced[i] = pDevice->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(pLight).addColorAttachment(pDepth));
+			if(!mvTraced[i]) return false;
+		}
+		nvrhi::TextureHandle pFiltered = CreatePicture(pDevice, mlWidth, mlHeight, "Filtered light beams");
+		if(!pFiltered) return false;
+		mpFiltered = pDevice->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(pFiltered));
+		return mpFiltered != nullptr;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cLightBeamsNVRHI::BeginFrame(const cRayPassContextNVRHI &aContext, int alWidth, int alHeight, unsigned int alFrame)
+	{
+		mbHasLast = mlLastFrame + 1 == alFrame;
+		if(alWidth != mlWidth || alHeight != mlHeight)
+		{
+			mlWidth = alWidth;
+			mlHeight = alHeight;
+			mbHasLast = false;
+			if(!CreatePictures(aContext))
+			{
+				Error("Could not create the pictures for the light beams\n");
+				// Try again in the next frame.
+				mlWidth = mlHeight = 0;
+				return false;
+			}
+		}
+		mlLastFrame = alFrame;
+		mlCurrent = 1 - mlCurrent;
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	nvrhi::ITexture* cLightBeamsNVRHI::CopyPicture(const cRayPassContextNVRHI &aContext, nvrhi::ITexture *apPicture)
+	{
+		const nvrhi::TextureDesc &source = apPicture->getDesc();
+		if(!mpCopy || mpCopy->getDesc().width != source.width || mpCopy->getDesc().height != source.height ||
+			mpCopy->getDesc().format != source.format)
+		{
+			nvrhi::TextureDesc desc;
+			desc.width = source.width;
+			desc.height = source.height;
+			desc.format = source.format;
+			desc.initialState = nvrhi::ResourceStates::ShaderResource;
+			desc.keepInitialState = true;
+			desc.debugName = "Picture without light beams";
+			mpCopy = aContext.mpDevice->createTexture(desc);
+			if(!mpCopy) return NULL;
+		}
+		aContext.mpCommandList->copyTexture(mpCopy, nvrhi::TextureSlice(), apPicture, nvrhi::TextureSlice());
+		return mpCopy;
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
 	// ANTI ALIASING
 	//////////////////////////////////////////////////////////////////////////
 
@@ -497,7 +578,8 @@ namespace hpl {
 		if(!mVertexStage.Create(pDevice, "Present.vert", eGpuProgramType_Vertex) ||
 			!mLitPass.Create(pDevice, "RayLitObjects.frag") || !mModernLitPass.Create(pDevice, "RayLitObjects.frag") ||
 			!mWaterPass.Create(pDevice, "RayWater.frag") || !mIndirectLight.Init(pDevice, "RayIndirectTrace.frag", 3) ||
-			!mReflections.Init(pDevice, "RayReflectionTrace.frag", 1) || !mModernLight.Init(pDevice) || !mAntiAliasing.Init(pDevice) ||
+			!mReflections.Init(pDevice, "RayReflectionTrace.frag", 1) || !mModernLight.Init(pDevice) ||
+			!mLightBeams.Init(pDevice) || !mAntiAliasing.Init(pDevice) ||
 			!mMotionPass.Create(pDevice, "RayMotion.frag")) return false;
 
 		// The seven-output shader is optional, even on a ray tracing device.
@@ -692,6 +774,18 @@ namespace hpl {
 			if(!mModernLight.Finish(context, mpGraphics->GetFramebuffer())) return false;
 			// For everything that the normal renderer draws over it
 			mpGraphics->SetExposure(mModernLight.GetExposure());
+
+			// The size is the one of the indirect light, its surfaces save the rays for the depth.
+			if(GetLightBeams() && !mvLights.empty() &&
+				mLightBeams.BeginFrame(context, mIndirectLight.GetWidth(), mIndirectLight.GetHeight(), mpGraphics->GetFrame()))
+			{
+				constants.mvBeams[0] = kfDust;
+				constants.mvBeams[1] = mbReconstructing ? 0.0f : 1.0f;
+				constants.mvBeams[2] = mLightBeams.HasLast() ? 1.0f : 0.0f;
+				pCommandList->writeBuffer(mpConstants, &constants, sizeof(constants));
+				mbBeams = mLightBeams.Trace(context, GetPictureSet(mLightBeams.GetLastTraced(0), mLightBeams.GetLastTraced(1), pIndirectSurfaces, NULL)) &&
+						mLightBeams.Filter(context, GetPictureSet(mLightBeams.GetTraced(0), mLightBeams.GetTraced(1), mModernLight.GetExposure(), NULL));
+			}
 		}
 		else if(!mLitPass.Draw(context, mpGraphics->GetFramebuffer(), pPictures, true)) return false;
 
@@ -751,7 +845,7 @@ namespace hpl {
 			const int lIndex = (int)(mpGraphics->GetFrame() % lPoints) + 1;
 			mvJitter = cVector2f(GetHalton(lIndex, 2) - 0.5f, GetHalton(lIndex, 3) - 0.5f);
 		}
-		mbDrawn = false;
+		mbDrawn = mbBeams = false;
 		mpGraphics->SetJitter(mbReconstructing ? cVector2f(0,0) : mvJitter);
 		mpGraphics->GetStats()->mbRayReconstruction = mbReconstructing;
 		mpGraphics->GetStats()->mvWorldSize = cVector2l(0,0);
@@ -793,6 +887,7 @@ namespace hpl {
 	{
 		mpGraphics->SetJitter(cVector2f(0,0));
 		mpGraphics->SetExposure(NULL);
+		if(mbDrawn && mbBeams) DrawBeams();
 		if(mbReconstructing) return;
 		if(mbDlss)
 		{
@@ -866,7 +961,7 @@ namespace hpl {
 		for(nvrhi::ITexture *&pPicture : vPictures) if(pPicture == NULL) pPicture = mpGraphics->GetBlackTexture();
 
 		// The sets keep their pictures alive. After a change of the size there would be more and more.
-		if(m_mapPictureSets.size() > 16) m_mapPictureSets.clear();
+		if(m_mapPictureSets.size() > 32) m_mapPictureSets.clear();
 		nvrhi::BindingSetHandle &pSet = m_mapPictureSets[vPictures];
 		if(!pSet) pSet = CreatePictureSet(mpGraphics->GetDevice(), mpPictureLayout, vPictures);
 		return pSet;
@@ -908,6 +1003,20 @@ namespace hpl {
 		mWaterPass.Draw(GetContext(pTextures), mpGraphics->GetFramebuffer(), GetPictureSet(
 			bIndirectLight ? mIndirectLight.GetLight() : NULL, bIndirectLight ? mIndirectLight.GetSurfaces() : NULL,
 			mConstants.mvLook[0] != 0 ? mModernLight.GetExposure() : NULL, NULL), true, true, apPart);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::DrawBeams()
+	{
+		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
+		if(!pTextures) return;
+		const cRayPassContextNVRHI context = GetContext(pTextures);
+		nvrhi::ITexture *pPicture = mLightBeams.CopyPicture(context, mpGraphics->GetFinishedPicture());
+		if(!pPicture) return;
+		PrepareShaders();
+		mLightBeams.Draw(context, mpGraphics->GetFramebuffer(), GetPictureSet(mLightBeams.GetLight(), pPicture,
+						mModernLight.GetTarget()->getDesc().colorAttachments[0].texture, NULL));
 	}
 
 	//-----------------------------------------------------------------------

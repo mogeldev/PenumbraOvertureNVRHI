@@ -17,5 +17,6 @@ void main()
 	vec3 reflection = vec3(0.0);
 	if(mirror.x != 0.0 && GetRoughness(i) < 1.0)
 		reflection = ReflectedPart(s, i) * ReadLight(otherLight, otherSurface, (gl_FragCoord.xy - jitter.xy) / view.zw, s.position, s.smoothNormal);
-	outColor = vec4(ShadeSurface(s, i, reflection), 1.0);
+	// The normal picture keeps its own alpha, and RayBeams.frag needs the depth.
+	outColor = vec4(ShadeSurface(s, i, reflection), hit.dist);
 }

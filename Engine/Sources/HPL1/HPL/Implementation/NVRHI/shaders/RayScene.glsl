@@ -95,6 +95,9 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	vec4 lightChanges[8];
 	// Color of the fog with display values, 1 if there is fog
 	vec4 fog;
+	// Light in the air: part that the dust in one meter sends on, 1 if the alpha channel of the modern
+	// light is the depth, 1 if there is a last picture
+	vec4 beams;
 };
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
@@ -116,6 +119,14 @@ vec3 CameraRay(Camera c, vec2 uv)
 {
 	vec2 p = (uv * 2.0 - 1.0 + c.projection.zw) / c.projection.xy;
 	return c.right.xyz * p.x + c.up.xyz * p.y - c.back.xyz;
+}
+
+/** Part of the light that gets through the fog, for a way that starts at this depth */
+float FogPart(float depth, float dist)
+{
+	float range = max(look.w - look.z, 0.001);
+	float start = clamp((look.w - depth) / range, 0.0, 1.0), end = clamp((look.w - depth - dist) / range, 0.0, 1.0);
+	return start > 0.0 ? end / start : 0.0;
 }
 
 //-----------------------------------------------------------------------

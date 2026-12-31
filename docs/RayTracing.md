@@ -14,6 +14,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, `VK_KHR_accelerat
 | Indirect light, on by default | `IndirectLight="false"` turns it off | |
 | Modern light, on by default | `ModernLight="false"` turns it off | |
 | Fence shadows, on by default, need Modern light | `FenceShadows="false"` turns them off | |
+| Light beams, on by default, need Modern light | `LightBeams="false"` turns them off | |
 | Reflections, on by default | `Reflections="false"` turns them off | |
 | Particles and transparent objects in reflections, on by default | `ReflectionEffects="false"` turns them off | |
 | Smooth edges, on by default | `AntiAliasing="false"` turns them off | |
@@ -76,7 +77,7 @@ With the modern light and `SetFenceShadows`, materials with holes cast shadows t
 
 ## Effects
 
-`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetReflections`, `SetAntiAliasing` and `SetDlss` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
+`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetLightBeams`, `SetReflections`, `SetAntiAliasing` and `SetDlss` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
 
 **Soft shadows:** `LightVisibility` sends 4 rays to the edge of the lamp and 12 more if they do not agree. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
 
@@ -95,6 +96,18 @@ This look is not meant to be the one of the original game. It only changes solid
 - **Exposure:** `RayExposure.frag` measures the picture and changes the exposure over about a second. It only follows a part of the way, so dark rooms stay dark.
 - **Back to the screen:** `RayToneMapping.frag` lets bright colors fade to white and writes display values into the picture of the normal renderer.
 - **Everything drawn over it:** Fog, particles, halos, transparent objects and illumination maps get brighter with the exposure, see `hplFinishFragment` in `FragmentCommon.glsl`. They never get darker than in the game, or the sky would be darker than bright snow. Materials that multiply the picture and refractions already have the exposure.
+
+## Light beams
+
+Dust in the air sends a part of the light of the lamps to the camera, so their beams can be seen. This needs the modern light.
+
+1. `RayBeamsTrace.frag` works at half width and height. For every lamp it finds the part of the way that the lamp can reach, a sphere or the cone of a spotlight, and asks at 4 points if the lamp shines there. The points change with every picture and the result is mixed with up to 12 pictures. `WayLimit` lets fewer of them count when a lamp near the way gets brighter or darker.
+2. `RayBeamsFilter.frag` takes out the rest of the noise and applies the exposure.
+3. `RayBeams.frag` adds the light in `EndWorld`, before DLSS or the smooth edges and after everything else in the world.
+
+- Only lamps with shadows have beams. The others are there to brighten a room, and their light would go through walls.
+- `kfDust` in `RayTracingNVRHI.cpp` is the amount of dust. Point lights and lamps close to the camera, like the flashlight, get 12% of it, or they would fill the picture with haze.
+- Many levels already have painted beams made of transparent objects. They stay, the new light is added to them.
 
 ## Reflections
 
@@ -155,6 +168,7 @@ Raster depth, fog, transparent objects and water stay at display resolution and 
 | `shaders/RayBounce.glsl` | `BouncedLight`, what a ray sees with all lights |
 | `shaders/RayTransparent.glsl` | `FindLayers`, the transparent things on the way of a ray |
 | `shaders/RaySurface.glsl` | `LoadSurface`, everything about the surface that a ray has hit |
+| `shaders/RayBeamsTrace.frag` | The light in the air |
 | `shaders/RayLitObjects.frag` | Puts it together for every pixel |
 
 New effects should use the two `.glsl` files, then they have the same lights and shadows as the rest.
@@ -182,6 +196,7 @@ For a shimmer test, set `PENUMBRA_TEST_METAL` to `native`, `dlss` or `rr` and ru
 - Particles and fog have no place in the last picture of their own, only the limit for colors keeps them clean. With DLSS they can leave light trails. A ray per pixel that looks for particles was tried, it took 3.4 ms in snow and made no visible difference.
 - Materials without lights, for example `Flat` and `EnvironmentMapReflect`, are drawn by the normal renderer. They still cast shadows.
 - Large meshes such as a floor spanning several rooms can still have long light lists. At the start of the levels of the game the longest one has 11 lights, and the average is 2 or less.
+- Light beams are added over transparent objects too, as if those were as far away as the solid surface behind them. Reflections do not show the beams.
 - Reflections do not show halos or other reflections. Light on things that the camera does not see has no indirect light there, only a part of the ambient light.
 - Indirect light needs up to 20 pictures to follow things that move. After a lamp was switched it has more noise for a moment. Surfaces with an illumination map, the sky and transparent objects do not give any.
 - Fog, transparent objects, halos and illumination maps only follow the exposure of the modern light upwards.

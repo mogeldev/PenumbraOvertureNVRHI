@@ -78,14 +78,6 @@ vec3 DisplayToLight(vec3 color)
 	return c / (1.0 - c) / 0.8;
 }
 
-/** Part of the light that gets through the fog, for a way that starts at this depth */
-float FogPart(float depth, float dist)
-{
-	float range = max(look.w - look.z, 0.001);
-	float start = clamp((look.w - depth) / range, 0.0, 1.0), end = clamp((look.w - depth - dist) / range, 0.0, 1.0);
-	return start > 0.0 ? end / start : 0.0;
-}
-
 /** Like SolidLight. With sharp also what is in front of the surface: fog, particles and transparent objects */
 vec3 BouncedLight(vec3 origin, vec3 direction, bool sharp, out float dist)
 {
