@@ -75,6 +75,10 @@ namespace hpl {
 		void SetReflections(bool abX){ mbReflections = abX;}
 		bool GetReflections() const { return mbReflections;}
 
+		/** Reflections also show particles and transparent objects. */
+		void SetReflectionEffects(bool abX){ mbReflectionEffects = abX;}
+		bool GetReflectionEffects() const { return mbReflectionEffects;}
+
 		/**
 		 * Draws the world with fewer pixels and lets a neural network make the picture out of
 		 * several of them. Takes the place of the anti aliasing if it is possible.
@@ -118,6 +122,7 @@ namespace hpl {
 		bool mbFenceShadows = false;
 		bool mbAntiAliasing;
 		bool mbReflections;
+		bool mbReflectionEffects = false;
 		bool mbRayReconstruction = false;
 		eDlssMode mDlssMode;
 		int mlDlssModel;

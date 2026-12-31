@@ -477,6 +477,7 @@ bool cInit::Init(tString asCommandLine)
 		pRayTracing->SetFenceShadows(mpConfig->GetBool("Graphics","FenceShadows",true));
 		pRayTracing->SetAntiAliasing(mpConfig->GetBool("Graphics","AntiAliasing",true));
 		pRayTracing->SetReflections(mpConfig->GetBool("Graphics","Reflections",true));
+		pRayTracing->SetReflectionEffects(mpConfig->GetBool("Graphics","ReflectionEffects",true));
 		pRayTracing->SetRayReconstruction(mpConfig->GetBool("Graphics","RayReconstruction",false));
 
 		const char* const vDlssModes[] = {"Off","DLAA","Quality","Balanced","Performance","UltraPerformance"};
@@ -936,6 +937,7 @@ void cInit::Exit()
 	mpConfig->SetBool("Graphics","FenceShadows",mpConfig->GetBool("Graphics","FenceShadows",true));
 	mpConfig->SetBool("Graphics","AntiAliasing",mpConfig->GetBool("Graphics","AntiAliasing",true));
 	mpConfig->SetBool("Graphics","Reflections",mpConfig->GetBool("Graphics","Reflections",true));
+	mpConfig->SetBool("Graphics","ReflectionEffects",mpConfig->GetBool("Graphics","ReflectionEffects",true));
 	mpConfig->SetString("Graphics","DLSS",mpConfig->GetString("Graphics","DLSS","Performance"));
 	mpConfig->SetString("Graphics","DLSSModel",mpConfig->GetString("Graphics","DLSSModel","Auto"));
 	mpConfig->SetBool("Graphics","RayReconstruction",mpConfig->GetBool("Graphics","RayReconstruction",false));

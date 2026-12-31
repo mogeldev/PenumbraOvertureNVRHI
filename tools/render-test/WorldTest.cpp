@@ -573,6 +573,7 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetFenceShadows(asBackend == "modern");
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetAntiAliasing(asBackend == "modern");
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetReflections(asBackend == "modern");
+		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetReflectionEffects(asBackend == "modern");
 		if(pMetal && sMetal != "native")
 		{
 			gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetRayReconstruction(sMetal == "rr");

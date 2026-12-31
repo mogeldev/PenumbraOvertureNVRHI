@@ -949,6 +949,7 @@ namespace hpl {
 		m_mapMaterials.clear();
 		m_mapWater.clear();
 		mbHasTransparent = false;
+		const bool bReflectEffects = GetReflections() && GetReflectionEffects();
 
 		cMeshEntityIterator meshIt = apWorld->GetMeshEntityIterator();
 		while(meshIt.HasNext())
@@ -985,7 +986,7 @@ namespace hpl {
 				cMatrixf *pMatrix = pSub->GetModelMatrix(NULL);
 				auto lastIt = pMatrix ? m_mapLastTransforms.find(pSub) : m_mapLastTransforms.end();
 				const bool bHasLast = lastIt != m_mapLastTransforms.end();
-				if(bMeshVisible && bTransparent && GetReflections()) lMask |= eRayMask_Transparent;
+				if(bMeshVisible && bTransparent && bReflectEffects) lMask |= eRayMask_Transparent;
 				if(pMatrix) m_mapTransforms[pSub] = *pMatrix;
 				if(lMask == 0) continue;
 
@@ -1054,7 +1055,7 @@ namespace hpl {
 				mvSceneInstances.push_back(desc);
 			}
 		}
-		if(GetReflections()) CollectSprites(apWorld, apSettings->mpCamera);
+		if(bReflectEffects) CollectSprites(apWorld, apSettings->mpCamera);
 	}
 
 	//-----------------------------------------------------------------------

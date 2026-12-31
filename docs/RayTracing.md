@@ -15,6 +15,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, `VK_KHR_accelerat
 | Modern light, on by default | `ModernLight="false"` turns it off | |
 | Fence shadows, on by default, need Modern light | `FenceShadows="false"` turns them off | |
 | Reflections, on by default | `Reflections="false"` turns them off | |
+| Particles and transparent objects in reflections, on by default | `ReflectionEffects="false"` turns them off | |
 | Smooth edges, on by default | `AntiAliasing="false"` turns them off | |
 | DLSS, on by default if its file is there | `DLSS="Off"` turns it off | |
 | Ray Reconstruction, off by default, needs DLSS and Modern light | `RayReconstruction="true"` turns it on | |
@@ -104,7 +105,7 @@ This look is not meant to be the one of the original game. It only changes solid
 - The game has no values for this, so they come from what is there. `GetRoughness` in `RayTracingNVRHI.cpp` looks at the name of the physics material: glass and ice are the smoothest, then wet rock and flesh, then metal, then wood. Snow, paper and dirt do not reflect.
 - The map for the highlights says how much a surface reflects. Metal gives the reflection its own color.
 - Things with an illumination map glow in reflections.
-- `RayTransparent.glsl` adds fog and the nearest 4 transparent objects, particles, billboards and beams on the way of the ray. Particles face the camera there too, and the ones more than 40 meters away are left out.
+- `RayTransparent.glsl` adds fog and the nearest 4 transparent objects, particles, billboards and beams on the way of the ray. Particles face the camera there too, and the ones more than 40 meters away are left out. `SetReflectionEffects` turns all of them off except the fog, which needs no ray of its own.
 
 **Water:** The normal renderer still draws it. `RayWater.frag` blends sharp reflections with small waves over it. Water is every transparent material with `water` in its name, apart from splashes, drops and signs, and only where the surface is flat. The reflections of each surface are drawn right after the surface itself, so things in front of the water stay in front.
 

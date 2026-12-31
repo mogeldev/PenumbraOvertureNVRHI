@@ -74,6 +74,7 @@ The most important entries:
 | `ModernLight` | `Graphics` | `true` | Brighter lamps, darker corners and exposure, only with ray tracing. `false` brings back the light of the original game |
 | `FenceShadows` | `Graphics` | `true` | Shadows of fences, gratings and chains, only with Modern light. `false` gives a higher frame rate near them |
 | `Reflections` | `Graphics` | `true` | Reflections on metal, wet rock, glass and water, only with ray tracing |
+| `ReflectionEffects` | `Graphics` | `true` | Particles and transparent objects in reflections. `false` gives a higher frame rate |
 | `AntiAliasing` | `Graphics` | `true` | Smooth edges, only with ray tracing |
 | `DLSS` | `Graphics` | `Performance` | `Off`, `DLAA`, `Quality`, `Balanced`, `Performance` or `UltraPerformance`, see [DLSS](#dlss) |
 | `DLSSModel` | `Graphics` | `Auto` | `4`, `4.5` or `Auto` for the choice of NVIDIA |
