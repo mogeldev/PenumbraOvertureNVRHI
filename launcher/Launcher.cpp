@@ -46,6 +46,7 @@ static TiXmlDocument *gpDoc = new TiXmlDocument;
 static bool gbChanged = false;
 static std::string gsStatus;
 static std::string gsGameDir; // With a slash at the end, empty for the working directory
+static std::vector<std::string> gvLevels;
 
 static bool FileExists(const std::string &asPath)
 {
@@ -320,6 +321,13 @@ static void FillChoices()
 		vLanguages.push_back({sFile.substr(0, sFile.size() - 5), sFile});
 	}
 	SDL_free(ppFiles);
+
+	const std::string sMaps = gsGameDir + "maps/";
+	ppFiles = SDL_GlobDirectory(sMaps.c_str(), "*.dae", SDL_GLOB_CASEINSENSITIVE, nullptr);
+	for(int i = 0; ppFiles && ppFiles[i]; ++i)
+		if(FileExists(sMaps + ppFiles[i])) gvLevels.emplace_back(ppFiles[i]);
+	SDL_free(ppFiles);
+	std::sort(gvLevels.begin(), gvLevels.end());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -628,12 +636,18 @@ static void SetDefaults()
 }
 
 // True if the launcher can close.
-static bool StartGame()
+static bool StartGame(const std::string &asLevel = "")
 {
+	if(!asLevel.empty() && !FileExists(gsGameDir + "maps/" + asLevel))
+	{
+		gsStatus = "Level missing: " + asLevel;
+		return false;
+	}
+	const char *pDebug = asLevel.empty() ? nullptr : "--debug-map";
 	const char *pBase = SDL_GetBasePath();
 #ifdef _WIN32
 	const std::string sGame = std::string(pBase ? pBase : "") + "PenumbraOverture.exe";
-	const char *vArgs[] = {sGame.c_str(), nullptr};
+	const char *vArgs[] = {sGame.c_str(), pDebug, asLevel.c_str(), nullptr};
 	SDL_PropertiesID props = SDL_CreateProperties();
 	SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)vArgs);
 	if(!gsGameDir.empty())
@@ -650,10 +664,37 @@ static bool StartGame()
 	// Take the place of the launcher. An AppImage goes away when its first process ends.
 	const std::string sGame = std::string(pBase ? pBase : "") + "PenumbraOverture";
 	if(gsGameDir.empty() || chdir(gsGameDir.c_str()) == 0)
-		execl(sGame.c_str(), sGame.c_str(), (char *)nullptr);
+		execl(sGame.c_str(), sGame.c_str(), pDebug, asLevel.c_str(), (char *)nullptr);
 	gsStatus = "Could not start " + sGame + ": " + strerror(errno);
 #endif
 	return false;
+}
+
+static bool DrawDebug()
+{
+	ImGui::SeparatorText("Spawn in a level");
+	if(gvLevels.empty())
+	{
+		ImGui::TextDisabled("No levels found. Check the maps folder in the game data.");
+		return false;
+	}
+
+	static size_t lLevel = 0;
+	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 25);
+	if(ImGui::BeginCombo("##level", gvLevels[lLevel].c_str(), ImGuiComboFlags_HeightLarge))
+	{
+		for(size_t i = 0; i < gvLevels.size(); ++i)
+		{
+			if(ImGui::Selectable(gvLevels[i].c_str(), i == lLevel)) lLevel = i;
+			if(i == lLevel) ImGui::SetItemDefaultFocus();
+		}
+		ImGui::EndCombo();
+	}
+	ImGui::SameLine();
+	const bool bSpawn = ImGui::Button("Spawn", ImVec2(ImGui::GetFontSize() * 6, 0));
+	ImGui::TextWrapped("Spawn saves your settings and skips the menus for this launch only. Play starts the game normally.");
+	ImGui::TextWrapped("Debug saves are separate. You start without items or story progress from earlier levels.");
+	return bSpawn && Save() && StartGame(gvLevels[lLevel]);
 }
 
 static void SetStyle(float afScale)
@@ -724,6 +765,7 @@ static bool DrawWindow(SDL_Texture *apBackground, bool abClose)
 				DrawOptions((eTab)i);
 			});
 		}
+		Tab("Debug", [&] { if(DrawDebug()) bRun = false; });
 		ImGui::EndTabBar();
 	}
 

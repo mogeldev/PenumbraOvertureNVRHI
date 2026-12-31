@@ -362,7 +362,7 @@ void cPlayer::SetStartPos(const tString& asName)
 	cWorld3D *pWorld = mpInit->mpGame->GetScene()->GetWorld3D();
 	if(pWorld)
 	{
-		cStartPosEntity *pStart = pWorld->GetStartPosEntity(asName);
+		cStartPosEntity *pStart = asName.empty() ? pWorld->GetFirstStartPosEntity() : pWorld->GetStartPosEntity(asName);
 		if(pStart==NULL)
 		{
 			Warning("Couldn't find start position '%s'\n",asName.c_str());

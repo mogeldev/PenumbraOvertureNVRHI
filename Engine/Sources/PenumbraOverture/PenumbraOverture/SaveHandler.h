@@ -359,7 +359,7 @@ public:
 class cSaveHandler : public iUpdateable
 {
 public:
-	cSaveHandler(cInit *apInit);
+	cSaveHandler(cInit *apInit, const tWString &asSaveDir);
 	~cSaveHandler();
 
 	void SaveData(const tString &asName);

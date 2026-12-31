@@ -262,14 +262,15 @@ bool cInit::Init(tString asCommandLine)
 
 	// PERSONAL DIR /////////////////////
 	tWString sPersonalDir = GetSystemSpecialPath(eSystemPath_Personal);
-	if(	cString::GetLastCharW(sPersonalDir) != _W("/") && 
+	if(!sPersonalDir.empty() && cString::GetLastCharW(sPersonalDir) != _W("/") &&
 		cString::GetLastCharW(sPersonalDir) != _W("\\"))
 	{
 		sPersonalDir += _W("/");
 	}
 
 	// CREATE NEEDED DIRS /////////////////////
-	gsUserSettingsPath = sPersonalDir + PERSONAL_RELATIVEROOT PERSONAL_RELATIVEGAME _W("settings.cfg");
+	const tWString sUserDir = sPersonalDir + PERSONAL_RELATIVEROOT PERSONAL_RELATIVEGAME;
+	gsUserSettingsPath = sUserDir + _W("settings.cfg");
 	#ifndef WIN32
 	// On Linux move the OLD Episode 1 folder to Penumbra/Overture and symlink to the old path
 	if (FolderExists(sPersonalDir + PERSONAL_RELATIVEROOT _W("Penumbra Overture/Episode1"))
@@ -615,6 +616,25 @@ bool cInit::Init(tString asCommandLine)
 		
 	}
 	
+	// The launcher passes one map for this session. Keep the configured New Game
+	// map and menu settings intact, including when settings are saved on exit.
+	tString sDebugMap;
+	const tString sPrefix = "--debug-map ";
+	if(asCommandLine.compare(0, sPrefix.size(), sPrefix) == 0)
+	{
+		sDebugMap = asCommandLine.substr(sPrefix.size());
+		// WinMain receives the raw command line, including quotes around filenames.
+		if(sDebugMap.size() >= 2 && sDebugMap.front() == '"' && sDebugMap.back() == '"')
+			sDebugMap = sDebugMap.substr(1, sDebugMap.size() - 2);
+		if(sDebugMap.find_first_of("/\\:") != tString::npos ||
+			cString::ToLowerCase(cString::GetFileExt(sDebugMap)) != "dae" ||
+			!FileExists(cString::To16Char("maps/" + sDebugMap)))
+		{
+			Warning("Ignoring invalid debug map '%s'\n", sDebugMap.c_str());
+			sDebugMap.clear();
+		}
+	}
+
 	// BASE GAME INIT /////////////////////
 	mpMusicHandler = hplNew( cGameMusicHandler,(this) );
 	mpPlayerHands = hplNew( cPlayerHands,(this) );
@@ -624,7 +644,9 @@ bool cInit::Init(tString asCommandLine)
 	mpRadioHandler = hplNew( cRadioHandler,(this) );
 	mpInventory = hplNew( cInventory,(this) );
 	mpFadeHandler = hplNew( cFadeHandler,(this) );
-	mpSaveHandler = hplNew( cSaveHandler,(this) );
+	tWString sSaveDir = sPersonalDir.empty() ? _W("") : sUserDir;
+	if(!sDebugMap.empty()) sSaveDir += _W("debug/");
+	mpSaveHandler = hplNew( cSaveHandler,(this, sSaveDir) );
 	mpTriggerHandler = hplNew( cTriggerHandler,(this) );
 	mpAttackHandler = hplNew( cAttackHandler,(this) );
 	mpNotebook = hplNew( cNotebook,(this) );
@@ -715,7 +737,12 @@ bool cInit::Init(tString asCommandLine)
 	//mpGame->SetRenderOnce(true);
 	//mpGame->GetGraphics()->GetRenderer3D()->SetDebugFlags(eRendererDebugFlag_LogRendering);
 	
-	if(mbShowPreMenu)
+	if(!sDebugMap.empty())
+	{
+		Log("Debug spawn: %s (separate saves)\n", sDebugMap.c_str());
+		if(!mpMapHandler->Load(sDebugMap, "")) mpMainMenu->SetActive(true);
+	}
+	else if(mbShowPreMenu)
 	{
 		mpPreMenu->SetActive(true);
 	}
