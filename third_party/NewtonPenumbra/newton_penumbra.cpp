@@ -2226,14 +2226,20 @@ static bool collidePrimitiveSingleTriangle(const CollisionImpl* primitive, const
         // epaNorm points from primitive toward triangle; flip to triangle -> primitive.
         const Vec3 triToPrim = normalized(epaNorm * -1.0f);
         const dFloat alignTriN = dot(triToPrim, triN);
-        // Ignore edge-on or back-facing separations; the adjacent face in the
+        // For a long thin box that is deep in a wall, the shortest way out can be through the
+        // back. Its center is still in front, so it has to go back there. Characters are no
+        // boxes, they would be pushed up or aside by this.
+        const bool throughBack = primitive->type == ShapeType::Box &&
+                                 alignTriN < static_cast<dFloat>(-0.707);
+        // Ignore other edge-on or back-facing separations; the adjacent face in the
         // mesh provides the proper lateral contact.
-        if (alignTriN <= static_cast<dFloat>(1.0e-3))
+        if (!throughBack && alignTriN <= static_cast<dFloat>(1.0e-3))
             return false;
 
         const bool useFaceClip =
-            alignTriN > static_cast<dFloat>(0.707) &&
-            planeDepth <= epaPen * static_cast<dFloat>(1.15) + static_cast<dFloat>(2.0e-3);
+            throughBack ||
+            (alignTriN > static_cast<dFloat>(0.707) &&
+             planeDepth <= epaPen * static_cast<dFloat>(1.15) + static_cast<dFloat>(2.0e-3));
         if (useFaceClip) {
             // Clip the primitive's opposing support feature against the triangle's
             // three edge planes to emit clean face-interior contacts along triN.
@@ -2262,7 +2268,7 @@ static bool collidePrimitiveSingleTriangle(const CollisionImpl* primitive, const
                 return true;
         }
 
-        if (epaPen > 0) {
+        if (epaPen > 0 && !throughBack) {
             CollisionResult hit;
             hit.point = closestPointTriangle(epaPoint, a, b, c);
             hit.normal = treeIsA ? triToPrim : triToPrim * -1.0f;
