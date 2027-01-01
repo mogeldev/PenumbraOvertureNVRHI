@@ -152,6 +152,7 @@ namespace hpl {
 		cCamera3D* GetCamera(){ return mpCamera;}
 
 		bool Add(iRenderable* apObject);
+		bool UpdateGraphics(iRenderable* apObject);
 		void Clear();
 
 		void AddOcclusionQuery(cOcclusionQueryObject *apObject);

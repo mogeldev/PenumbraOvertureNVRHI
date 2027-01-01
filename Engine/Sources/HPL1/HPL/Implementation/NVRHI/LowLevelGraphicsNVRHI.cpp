@@ -1046,8 +1046,9 @@ namespace hpl {
 
 		// Nothing can be shown while the window is minimized, but the frame ends anyway.
 		nvrhi::IFramebuffer *pWindow = mContext.BeginPresent();
-		if(pWindow && CreatePresentPipeline(pWindow))
+		if(pWindow)
 		{
+			if(!CreatePresentPipeline(pWindow)) FatalError("Could not create the Vulkan presentation pipeline\n");
 			nvrhi::ITexture *pPicture = GetFinishedPicture();
 			if(!mpPresentBindings)
 			{
@@ -1058,6 +1059,7 @@ namespace hpl {
 					nvrhi::BindingSetItem::ConstantBuffer(0, mpPresentConstants)
 				};
 				mpPresentBindings = GetDevice()->createBindingSet(desc, mpPresentLayout);
+				if(!mpPresentBindings) FatalError("Could not create the Vulkan presentation bindings\n");
 			}
 
 			const float vGamma[4] = { mfGammaCorrection, 0, 0, 0 };

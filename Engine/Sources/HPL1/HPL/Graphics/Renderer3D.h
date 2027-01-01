@@ -84,6 +84,7 @@ namespace hpl {
 		//Setting that changes
 		iLight3D* mpLight;
 		cCamera3D* mpCamera;
+		cRenderList* mpRenderList;
 		cFrustum* mpFrustum;
 
 		cSector *mpSector;

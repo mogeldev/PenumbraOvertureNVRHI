@@ -106,6 +106,7 @@ namespace hpl {
 		nvrhi::Format GetDepthFormat() const { return mDepthFormat; }
 		/** Ray queries, buffer addresses and big arrays of textures can be used. */
 		bool HasRayTracing() const { return mbRayTracing; }
+		bool SupportsRayPass(uint32_t alColorAttachments) const;
 		/** What the NVIDIA driver needs for DLSS, only with ray tracing */
 		bool HasDlssExtensions() const { return mbDlssExtensions; }
 		int GetMaxSamples(int alWanted) const;
@@ -164,6 +165,7 @@ namespace hpl {
 		VkPhysicalDevice mPhysicalDevice;
 		VkPhysicalDeviceProperties mProperties;
 		uint32_t mlQueueFamily;
+		bool mbQueueSupportsCompute = false;
 		VkDevice mVkDevice;
 		VkQueue mQueue;
 

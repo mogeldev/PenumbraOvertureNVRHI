@@ -356,6 +356,15 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	bool cRenderList::UpdateGraphics(iRenderable* apObject)
+	{
+		if(mlRenderCount == apObject->GetRenderCount()) return false;
+		apObject->SetRenderCount(mlRenderCount);
+		apObject->UpdateGraphics(mpCamera, mfFrameTime, this);
+		apObject->SetGlobalRenderCount(mlGlobalRenderCount);
+		return true;
+	}
+
 	bool cRenderList::Add(iRenderable* apObject)
 	{
 		if(apObject->IsVisible()==false) return false;
@@ -373,15 +382,7 @@ namespace hpl {
 			}
 		}
 
-		//Check if the object as already been added.
-		if(mlRenderCount == apObject->GetRenderCount()) return false;
-		apObject->SetRenderCount(mlRenderCount);
-
-		//Update the graphics of object.
-		apObject->UpdateGraphics(cRenderList::GetCamera(),mfFrameTime,this);
-
-		//Set that the object is to be rendered.
-		apObject->SetGlobalRenderCount(mlGlobalRenderCount);
+		if(!UpdateGraphics(apObject)) return false;
 
 		switch(apObject->GetRenderType())
 		{
