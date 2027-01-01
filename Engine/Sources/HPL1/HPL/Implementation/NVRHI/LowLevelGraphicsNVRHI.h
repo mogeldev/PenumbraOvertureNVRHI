@@ -461,6 +461,8 @@ namespace hpl {
 		bool CreatePresentPipeline(nvrhi::IFramebuffer *apFramebuffer);
 		/** Makes the bright parts of the finished world brighter than white. */
 		bool ExpandPicture();
+		/** Makes everything again that depends on the format of the picture, if it is not the old one any more. */
+		void UpdateColorFormat(nvrhi::Format aOldFormat);
 		void SetHdrBrightness(float afPaperWhite, float afPeak);
 		/** Takes the brightness from the system. It changes with the screen and with the settings of the system. */
 		void UpdateSystemBrightness();

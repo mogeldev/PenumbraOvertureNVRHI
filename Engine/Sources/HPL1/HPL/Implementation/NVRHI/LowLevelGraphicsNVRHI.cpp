@@ -414,14 +414,19 @@ namespace hpl {
 			Warning("The graphics card has no pictures with 16 bits per color, so there is no HDR\n");
 			return;
 		}
-		if(mContext.GetColorFormat() == oldFormat) return;
+		UpdateColorFormat(oldFormat);
+	}
+
+	void cLowLevelGraphicsNVRHI::UpdateColorFormat(nvrhi::Format aOldFormat)
+	{
+		if(mContext.GetColorFormat() == aOldFormat) return;
 
 		Submit();
 		mContext.WaitIdle();
 		// They only fit to the old format.
 		m_mapPipelines.clear();
 		mpLastPipeline = NULL;
-		if(!CreateRenderTargets()) FatalError("Could not create render targets for HDR\n");
+		if(!CreateRenderTargets()) FatalError("Could not create render targets with another format\n");
 	}
 
 	//-----------------------------------------------------------------------
@@ -455,6 +460,10 @@ namespace hpl {
 	{
 		mbSceneOpen = true;
 		mfWhiteValue = 1.0f;
+		// The modern light has dark places where the steps of 8 bits are easy to see.
+		const nvrhi::Format oldFormat = mContext.GetColorFormat();
+		if(oldFormat == nvrhi::Format::RGBA8_UNORM && mpRayTracing && mpRayTracing->GetModernLight() && mContext.SetDeepColor())
+			UpdateColorFormat(oldFormat);
 	}
 
 	void cLowLevelGraphicsNVRHI::EndScene()
@@ -1133,8 +1142,12 @@ namespace hpl {
 				if(!mpPresentBindings) FatalError("Could not create the Vulkan presentation bindings\n");
 			}
 
-			const float vGamma[4] = { mfGammaCorrection, 1.0f / mfWhiteValue, mContext.IsHdrActive() ? mfPaperWhite : 0.0f, mfPeak };
-			mpCommandList->writeBuffer(mpPresentConstants, vGamma, sizeof(vGamma));
+			// The steps of 10 bits are so fine that the pattern would be easier to see than they are.
+			const float fStep = mContext.GetColorFormat() == nvrhi::Format::RGBA8_UNORM ||
+								pWindow->getFramebufferInfo().colorFormats[0] == nvrhi::Format::R10G10B10A2_UNORM ? 0.0f : 1.0f / 255.0f;
+			const float vState[8] = { mfGammaCorrection, 1.0f / mfWhiteValue, mContext.IsHdrActive() ? mfPaperWhite : 0.0f, mfPeak,
+										fStep, (float)(mlFrame % 64), 0, 0 };
+			mpCommandList->writeBuffer(mpPresentConstants, vState, sizeof(vState));
 
 			nvrhi::GraphicsState state;
 			state.pipeline = mpPresentPipeline;
@@ -1523,7 +1536,7 @@ namespace hpl {
 		presentDesc.bindings = { nvrhi::BindingLayoutItem::Texture_SRV(0), nvrhi::BindingLayoutItem::Sampler(0),
 								nvrhi::BindingLayoutItem::VolatileConstantBuffer(0) };
 		mpPresentLayout = pDevice->createBindingLayout(presentDesc);
-		mpPresentConstants = pDevice->createBuffer(nvrhi::utils::CreateVolatileConstantBufferDesc(16, "Present constants", 16));
+		mpPresentConstants = pDevice->createBuffer(nvrhi::utils::CreateVolatileConstantBufferDesc(32, "Present constants", 16));
 		mpPresentSampler = pDevice->createSampler(nvrhi::SamplerDesc().setAllFilters(false));
 
 		return mpBindingLayout && mpNullVertices && mpBlackTexture && mpBlackCube && mpBlackVolume && mpDefaultSampler &&

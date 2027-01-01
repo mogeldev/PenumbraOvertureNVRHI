@@ -151,7 +151,7 @@ Bright things like lamps spread light around them. This needs the modern light a
 
 - It runs at the end of `EndWorld`, after DLSS or the smooth edges, because small lamps would flicker before that.
 - `EndWorld` returns if there is bloom, then `cRendererPostEffects` leaves out its own. The bloom switch in the menu of the game works for both.
-- The picture has display values with 8 bits, so nothing in it is brighter than `WHITE`.
+- The picture has display values, so nothing in it is brighter than `WHITE`.
 
 ## Reflections
 

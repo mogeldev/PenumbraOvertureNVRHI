@@ -13,6 +13,8 @@ layout(std140, set = 0, binding = 256) uniform PresentState
 {
 	// x: gamma setting, y: 1 / value of white, z: nits of white or 0 without HDR, w: nits of the brightest light
 	vec4 gamma;
+	// x: one step of the colors of the window, or 0 if the picture has no more steps than it, y: number of the picture
+	vec4 dither;
 };
 
 /** Display values to linear light, 1 is white */
@@ -38,5 +40,7 @@ void main()
 	if(gamma.x <= 0.0) c = vec3(0.0);
 	else if(gamma.x < 0.9999 || gamma.x > 1.0001) c = pow(max(c, vec3(0.0)), vec3(1.0 / gamma.x));
 	if(gamma.z > 0.0) c = ToHdr10(min(ToLinear(max(c, vec3(0.0))) * gamma.z, vec3(gamma.w)));
-	outColor = vec4(c, 1.0);
+	// Dark gradients would have visible steps. Another pattern in every picture, so that the eye sees none.
+	float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + dither.y * 0.618034);
+	outColor = vec4(c + (noise - 0.5) * dither.x, 1.0);
 }

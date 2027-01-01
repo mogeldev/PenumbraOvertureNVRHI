@@ -20,7 +20,5 @@ void main()
 	if(all(lessThan(light, vec3(0.00001)))) discard;
 
 	vec3 color = ToDisplay(FromDisplay(texelFetch(picture, ivec2(gl_FragCoord.xy), 0).rgb) + light, 1.0);
-	// Same noise as in RayToneMapping.frag, but from other pixels
-	float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 31.0, vec2(0.06711056, 0.00583715))));
-	outColor = vec4(color + (noise - 0.5) / 255.0, 1.0);
+	outColor = vec4(color, 1.0);
 }

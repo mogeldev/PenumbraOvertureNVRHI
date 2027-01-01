@@ -84,10 +84,12 @@ namespace hpl {
 		void SetVsync(bool abX);
 		/** Changes the format of all pictures, see GetColorFormat. \return false if the GPU can not do it */
 		bool SetHdr(bool abX);
+		/** 16 bits per color also without HDR, see GetColorFormat. \return false if the GPU can not do it */
+		bool SetDeepColor();
 		/** The window shows HDR right now. */
 		bool IsHdrActive() const { return mbHdrActive; }
 		/** For everything that the world and the menus are drawn into */
-		nvrhi::Format GetColorFormat() const { return mbHdrWanted ? nvrhi::Format::RGBA16_UNORM : nvrhi::Format::RGBA8_UNORM; }
+		nvrhi::Format GetColorFormat() const { return mbHdrWanted || mbDeepColor ? nvrhi::Format::RGBA16_UNORM : nvrhi::Format::RGBA8_UNORM; }
 
 		/**
 		 * Get the framebuffer of the next swapchain image. The commands that are
@@ -152,6 +154,8 @@ namespace hpl {
 		bool CreateSwapchain();
 		bool RecreateSwapchain();
 		void DestroySwapchain();
+		/** The GPU can draw into pictures with 16 bits per color. */
+		bool SupportsDeepColor() const;
 		/** The screen with the window has HDR and it is turned on. */
 		bool HasWindowHdr() const;
 
@@ -198,6 +202,7 @@ namespace hpl {
 		};
 
 		bool mbVsync;
+		bool mbDeepColor = false;
 		bool mbHdrWanted = false;
 		bool mbHdrActive = false;
 		/** What HasWindowHdr said for the current swapchain */

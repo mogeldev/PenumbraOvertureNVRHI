@@ -188,10 +188,24 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool cVulkanContext::SetHdr(bool abX)
+	bool cVulkanContext::SupportsDeepColor() const
 	{
 		const nvrhi::FormatSupport needed = nvrhi::FormatSupport::RenderTarget | nvrhi::FormatSupport::Blendable | nvrhi::FormatSupport::ShaderSample;
-		if(abX && (mpDevice->queryFormatSupport(nvrhi::Format::RGBA16_UNORM) & needed) != needed) return false;
+		return (mpDevice->queryFormatSupport(nvrhi::Format::RGBA16_UNORM) & needed) == needed;
+	}
+
+	bool cVulkanContext::SetDeepColor()
+	{
+		if(!SupportsDeepColor()) return false;
+		mbDeepColor = true;
+		// The window can have more steps now, too.
+		mbSwapchainOutdated = true;
+		return true;
+	}
+
+	bool cVulkanContext::SetHdr(bool abX)
+	{
+		if(abX && !SupportsDeepColor()) return false;
 		mbHdrWanted = abX;
 		mbSwapchainOutdated = true;
 		return true;
@@ -863,7 +877,9 @@ namespace hpl {
 			format = nvrhi::Format::R10G10B10A2_UNORM;
 			colorSpace = VK_COLOR_SPACE_HDR10_ST2084_EXT;
 		}
-		const nvrhi::Format vWanted[] = { nvrhi::Format::BGRA8_UNORM, nvrhi::Format::RGBA8_UNORM };
+		std::vector<nvrhi::Format> vWanted = { nvrhi::Format::BGRA8_UNORM, nvrhi::Format::RGBA8_UNORM };
+		// Finer steps in the dark, if the screen has them.
+		if(GetColorFormat() != nvrhi::Format::RGBA8_UNORM) vWanted.insert(vWanted.begin(), nvrhi::Format::R10G10B10A2_UNORM);
 		for(nvrhi::Format wanted : vWanted)
 		{
 			for(const VkSurfaceFormatKHR &available : vFormats)
@@ -962,10 +978,11 @@ namespace hpl {
 		}
 		mlNextAcquire = 0;
 
-		Log("  Vulkan swapchain: %dx%d, %d images, %s%s%s\n", extent.width, extent.height, lNum,
+		Log("  Vulkan swapchain: %dx%d, %d images, %s%s%s%s\n", extent.width, extent.height, lNum,
 			presentMode == VK_PRESENT_MODE_FIFO_KHR ? "vsync" :
 			(presentMode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "no vsync" : "no vsync (mailbox)"),
 			bExclusive ? ", exclusive full screen" : "",
+			format == nvrhi::Format::R10G10B10A2_UNORM ? ", 10 bits per color" : "",
 			mbHdrActive ? ", HDR" : mbHdrWanted ? ", no HDR because it is off or missing on this screen" : "");
 		return true;
 	}
