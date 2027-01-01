@@ -12,6 +12,12 @@ struct Layer
 // More of them behind each other can hardly be told apart in a reflection.
 const int MAX_LAYERS = 4;
 
+vec3 ParticleLight(Instance i, uint vertex)
+{
+	uint width = uint(textureSize(particleLight, 0).x);
+	return texelFetch(particleLight, ivec2(vertex % width, i.normalMap + vertex / width), 0).rgb;
+}
+
 /** The next layers, sorted by distance. \param mask MASK_... \return their number */
 int FindLayers(uint mask, vec3 origin, vec3 direction, float tMin, float tMax, out Layer layers[MAX_LAYERS])
 {
@@ -38,6 +44,13 @@ int FindLayers(uint mask, vec3 origin, vec3 direction, float tMin, float tMax, o
 			color *= clamp(LoadVec4(i.colors, tri.x) * (1.0 - b.x - b.y) + LoadVec4(i.colors, tri.y) * b.x +
 								LoadVec4(i.colors, tri.z) * b.y, 0.0, 1.0);
 
+		if((i.flags & INSTANCE_LIT_PARTICLES) != 0)
+		{
+			vec3 light = ParticleLight(i, tri.x) * (1.0 - b.x - b.y) + ParticleLight(i, tri.y) * b.x + ParticleLight(i, tri.z) * b.y;
+			// The display value that DisplayToLight in RayBounce.glsl turns into this light
+			light *= 0.8 * pow(max(color.rgb, vec3(0.0)), vec3(2.2));
+			color.rgb = pow(light / (1.0 + light), vec3(1.0 / 2.2));
+		}
 		layer.color = color;
 
 		int place = min(count, MAX_LAYERS - 1);

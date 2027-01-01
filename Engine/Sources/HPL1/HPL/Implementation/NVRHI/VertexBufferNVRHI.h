@@ -49,6 +49,10 @@ namespace hpl {
 		/** \return false if rays can not hit this, because there are no triangles */
 		bool GetRayGeometry(cRayGeometryNVRHI &aGeometry);
 		cRayMeshNVRHI& GetRayMesh(){ return mRayMesh; }
+		/** The light for the vertices starts there in cLowLevelGraphicsNVRHI::GetParticleLight, only in this frame. */
+		void SetLightRow(int alRow);
+		/** \return -1 if there is no light for the vertices */
+		int GetLightRow() const;
 
 	protected:
 		void CreateGpuData();
@@ -81,6 +85,8 @@ namespace hpl {
 		const cGeometrySlice& UpdateLastPositions();
 
 		cRayMeshNVRHI mRayMesh;
+		int mlLightRow = 0;
+		unsigned int mlLightFrame = 0;
 		tFloatVec mvLastPositions;
 		cGpuArray mLastPositions;
 	};

@@ -53,6 +53,8 @@ namespace hpl {
 	static const int klVolumeSlot = 16;
 	// See FragmentCommon.glsl
 	static const int klExposureSlot = 20;
+	// See VertexCommon.glsl
+	static const int klParticleLightSlot = 21;
 
 	//////////////////////////////////////////////////////////////////////////
 	// CONVERSION
@@ -1202,11 +1204,17 @@ namespace hpl {
 	{
 		if(mbBoundArraysOutdated && mpBoundBuffer) mpBoundBuffer->Bind();
 		if(alCount <= 0 || !aIndices.IsValid() || mBoundArrays.mvElements[eVertexAttributeNVRHI_Position] == 0) return;
+		// Only as long as the exposure for it is set
+		const int lLightRow = mbExposed && mpBoundBuffer ? mpBoundBuffer->GetLightRow() : -1;
+		mVertexState.mlLightRow = lLightRow + 1;
+		mFragmentState.mfLit = lLightRow >= 0 ? 1.0f : 0.0f;
 		if(PrepareDraw(aType, mBoundArrays, &aIndices))
 		{
 			mpCommandList->drawIndexed(nvrhi::DrawArguments().setVertexCount(alCount));
 			mStats.AddDraw(GetTriangleNum(aType, alCount));
 		}
+		mVertexState.mlLightRow = 0;
+		mFragmentState.mfLit = 0;
 	}
 
 	//-----------------------------------------------------------------------
@@ -1397,6 +1405,7 @@ namespace hpl {
 		for(int i=0; i<klFixedUnitsNVRHI; ++i)
 			layoutDesc.addItem(nvrhi::BindingLayoutItem::Texture_SRV(klVolumeSlot + i));
 		layoutDesc.addItem(nvrhi::BindingLayoutItem::Texture_SRV(klExposureSlot));
+		layoutDesc.addItem(nvrhi::BindingLayoutItem::Texture_SRV(klParticleLightSlot));
 		mpBindingLayout = pDevice->createBindingLayout(layoutDesc);
 
 		// Stand in for vertex attributes and textures that are not set
@@ -1426,7 +1435,11 @@ namespace hpl {
 		textureDesc.format = nvrhi::Format::RGBA16_FLOAT;
 		textureDesc.debugName = "Current exposure";
 		mpExposure = pDevice->createTexture(textureDesc);
-		if(!mpExposure) return false;
+		textureDesc.width = klRayTracingParticleRowSize;
+		textureDesc.height = klRayTracingParticleRows;
+		textureDesc.debugName = "Current particle light";
+		mpParticleLight = pDevice->createTexture(textureDesc);
+		if(!mpExposure || !mpParticleLight) return false;
 		mpDefaultSampler = pDevice->createSampler(nvrhi::SamplerDesc());
 
 		// Present pass
@@ -1684,6 +1697,7 @@ namespace hpl {
 			for(int i=0; i<klFixedUnitsNVRHI; ++i)
 				desc.addItem(nvrhi::BindingSetItem::Texture_SRV(klVolumeSlot + i, key.mvVolume[i]));
 			desc.addItem(nvrhi::BindingSetItem::Texture_SRV(klExposureSlot, mpExposure));
+			desc.addItem(nvrhi::BindingSetItem::Texture_SRV(klParticleLightSlot, mpParticleLight));
 			cached.mpSet = GetDevice()->createBindingSet(desc, mpBindingLayout);
 		}
 		mpLastBindingSet = cached.mpSet;

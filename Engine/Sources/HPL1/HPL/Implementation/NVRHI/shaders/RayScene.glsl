@@ -4,6 +4,7 @@
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_buffer_reference_uvec2 : require
 #extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_samplerless_texture_functions : require
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer FloatArray { float v[]; };
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer IndexArray { uint v[]; };
@@ -19,6 +20,7 @@ struct Instance
 	uint flags;
 	uint lightList;
 	uint diffuseMap;
+	// For lit particles the first row in particleLight
 	uint normalMap;
 	uint specularMap;
 	uint illuminationMap;
@@ -38,6 +40,7 @@ const uint INSTANCE_SPECULAR = 4;
 const uint INSTANCE_SPECULAR_MAP = 8;
 const uint INSTANCE_METAL = 16;
 const uint INSTANCE_HOLE_SHADOW = 32;
+const uint INSTANCE_LIT_PARTICLES = 64;
 // The roughness is in the second byte.
 const uint INSTANCE_ROUGHNESS_SHIFT = 8;
 // How transparent objects change the picture, one of BLEND_...
@@ -98,12 +101,16 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	// Light in the air: part that the dust in one meter sends on, 1 if the alpha channel of the modern
 	// light is the depth, 1 if there is a last picture
 	vec4 beams;
+	// x: where the list with the rows of particleLight starts in lightLists
+	uvec4 particles;
 };
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
 layout(std430, set = 0, binding = 1) readonly buffer Instances { Instance instances[]; };
 // Each instance's list starts with the count, then the indices into lights.
 layout(std430, set = 0, binding = 3) readonly buffer LightLists { uint lightLists[]; };
+// The light of every corner of the lit particles, see RayParticles.frag
+layout(set = 0, binding = 8) uniform texture2D particleLight;
 
 layout(set = 1, binding = 0) uniform texture2D textures[];
 // The size must match klRayTracingSamplers.

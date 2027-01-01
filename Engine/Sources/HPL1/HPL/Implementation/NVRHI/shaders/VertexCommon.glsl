@@ -5,6 +5,8 @@
 // coordinates, scissor rects and screen copies need no conversion. Only the
 // final present pass flips the picture.
 
+#extension GL_EXT_samplerless_texture_functions : require
+
 layout(location = 0) in vec4 hplInPosition;
 layout(location = 1) in vec4 hplInNormal;
 layout(location = 2) in vec4 hplInColor;
@@ -24,6 +26,11 @@ layout(location = 6) out vec4 hplTexCoord3;
 // Read by the fixed function fragment stage only.
 layout(location = 7) out vec4 hplFrontColorOut;
 layout(location = 8) out vec4 hplFixedTexCoord[4];
+// Light of the rays for particles
+layout(location = 12) out vec3 hplLightOut;
+
+// See RayParticles.frag
+layout(set = 0, binding = 21) uniform texture2D hplParticleLight;
 
 // Must match cVertexStateNVRHI.
 layout(std140, set = 0, binding = 258) uniform hplVertexState
@@ -35,7 +42,8 @@ layout(std140, set = 0, binding = 258) uniform hplVertexState
 	vec4 currentColor;
 	vec4 currentNormal;
 	vec4 currentTexCoord[5];
-	// x: bit per vertex attribute that has an array, y: bit per active clip plane
+	// x: bit per vertex attribute that has an array, y: bit per active clip plane,
+	// z: 1 + first row in hplParticleLight or 0
 	ivec4 masks;
 } hplState;
 
@@ -57,6 +65,12 @@ invariant gl_Position;
 void hplFinishVertex()
 {
 	hplFrontColorOut = clamp(hplFrontColor, 0.0, 1.0);
+	hplLightOut = vec3(0.0);
+	if(hplState.masks.z != 0)
+	{
+		int width = textureSize(hplParticleLight, 0).x;
+		hplLightOut = texelFetch(hplParticleLight, ivec2(gl_VertexIndex % width, hplState.masks.z - 1 + gl_VertexIndex / width), 0).rgb;
+	}
 
 	// Row 0 is the bottom row and depth goes from 0 to w instead of -w to w.
 	gl_Position.y = -gl_Position.y;

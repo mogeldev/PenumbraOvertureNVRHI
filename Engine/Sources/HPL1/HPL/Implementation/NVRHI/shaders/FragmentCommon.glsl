@@ -2,7 +2,10 @@
 
 #extension GL_EXT_samplerless_texture_functions : require
 
+#include "RayToneMapping.glsl"
+
 layout(location = 0) out vec4 hplOutColor;
+layout(location = 12) in vec3 hplLight;
 
 // Must match cFragmentStateNVRHI.
 layout(std140, set = 0, binding = 259) uniform hplFragmentState
@@ -14,7 +17,8 @@ layout(std140, set = 0, binding = 259) uniform hplFragmentState
 	ivec4 unitType;
 	// x: eAlphaTestFunc
 	ivec4 alphaFunc;
-	// x: alpha test reference, y: 1 if the color follows the exposure of the modern light
+	// x: alpha test reference, y: 1 if the color follows the exposure of the modern light,
+	// z: 1 if the color is the one of a surface and hplLight shines on it
 	vec4 alphaRef;
 } hplState;
 
@@ -55,6 +59,11 @@ void hplFinishFragment()
 		if(!pass) discard;
 	}
 	hplOutColor = hplFragColor;
+	if(hplState.alphaRef.z != 0.0)
+	{
+		hplOutColor.rgb = ToDisplay(pow(clamp(hplFragColor.rgb, 0.0, 1.0), vec3(2.2)) * hplLight, texelFetch(hplExposure, ivec2(0), 0).r);
+		return;
+	}
 	// The exposure is for linear light and these are display values. Never darker than in
 	// the game, or the sky and the fog would be darker than the bright ground below them.
 	if(hplState.alphaRef.y != 0.0)

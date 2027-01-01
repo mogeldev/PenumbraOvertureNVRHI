@@ -659,7 +659,7 @@ namespace hpl {
 
 		if(!mVertexStage.Create(pDevice, "Present.vert", eGpuProgramType_Vertex) ||
 			!mLitPass.Create(pDevice, "RayLitObjects.frag") || !mModernLitPass.Create(pDevice, "RayLitObjects.frag") ||
-			!mWaterPass.Create(pDevice, "RayWater.frag") || !mIndirectLight.Init(pDevice, "RayIndirectTrace.frag", 3) ||
+			!mWaterPass.Create(pDevice, "RayWater.frag") || !mParticlePass.Create(pDevice, "RayParticles.frag") || !mIndirectLight.Init(pDevice, "RayIndirectTrace.frag", 3) ||
 			!mReflections.Init(pDevice, "RayReflectionTrace.frag", 1) || !mModernLight.Init(pDevice) ||
 			!mLightBeams.Init(pDevice) || !mAntiAliasing.Init(pDevice) || !mBloom.Init(pDevice) ||
 			!mMotionPass.Create(pDevice, "RayMotion.frag")) return false;
@@ -669,6 +669,11 @@ namespace hpl {
 			mReconstructionPass.Create(pDevice, "RayReconstruction.frag") &&
 			mReconstructionResolvePass.Create(pDevice, "RayReconstructionResolve.frag");
 
+		nvrhi::TextureHandle pParticles = CreatePicture(pDevice, klRayTracingParticleRowSize, klRayTracingParticleRows, "Particle light");
+		if(!pParticles) return false;
+		mpParticleTarget = pDevice->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(pParticles));
+		if(!mpParticleTarget) return false;
+
 		nvrhi::BindingLayoutDesc desc;
 		desc.visibility = nvrhi::ShaderType::Pixel;
 		desc.bindings = {
@@ -677,6 +682,8 @@ namespace hpl {
 			nvrhi::BindingLayoutItem::StructuredBuffer_SRV(1),
 			nvrhi::BindingLayoutItem::StructuredBuffer_SRV(2),
 			nvrhi::BindingLayoutItem::StructuredBuffer_SRV(3),
+			// 4 to 7 are the pictures of the passes.
+			nvrhi::BindingLayoutItem::Texture_SRV(8),
 			nvrhi::BindingLayoutItem::Sampler(0).setSize(klRayTracingSamplers)
 		};
 		mpLayout = pDevice->createBindingLayout(desc);
@@ -717,7 +724,8 @@ namespace hpl {
 				nvrhi::BindingSetItem::RayTracingAccelStruct(0, mpScene),
 				nvrhi::BindingSetItem::StructuredBuffer_SRV(1, mInstanceBuffer.mpBuffer),
 				nvrhi::BindingSetItem::StructuredBuffer_SRV(2, mLightBuffer.mpBuffer),
-				nvrhi::BindingSetItem::StructuredBuffer_SRV(3, mLightListBuffer.mpBuffer)
+				nvrhi::BindingSetItem::StructuredBuffer_SRV(3, mLightListBuffer.mpBuffer),
+				nvrhi::BindingSetItem::Texture_SRV(8, mpGraphics->GetParticleLight())
 			};
 			for(uint32_t i=0; i<klRayTracingSamplers; ++i)
 				desc.addItem(nvrhi::BindingSetItem::Sampler(0, mvSamplers[i < mvSamplers.size() ? i : 0]).setArrayElement(i));
@@ -791,6 +799,8 @@ namespace hpl {
 		constants.mvMirror[2] = (float)(GetApplicationTime() % 3600000) / 1000.0f;
 		constants.mvCounts[0] = (uint32_t)mvChangedLights.size();
 		constants.mvCounts[3] = (uint32_t)mvLights.size();
+		// The rows are at the end of the lists, see CollectObjects.
+		constants.mvParticles[0] = (uint32_t)(mvLightLists.size() - mvParticleRows.size());
 		for(size_t i=0; i<mvChangedLights.size(); ++i)
 		{
 			const cLastLight &light = mvChangedLights[i].first;
@@ -820,6 +830,8 @@ namespace hpl {
 			pIndirect = mIndirectLight.GetLight();
 			pIndirectSurfaces = mIndirectLight.GetSurfaces();
 		}
+		// Before the reflections, they show the particles too.
+		if(bModernLight && !mvParticleRows.empty()) LightParticles(context, GetPictureSet(pIndirect, pIndirectSurfaces, NULL, NULL));
 		if(bReflections && !mbReconstructing)
 		{
 			mReflections.Trace(context, GetPictureSet(mReflections.GetLastLight(), mReflections.GetLastSurfaces(), pIndirect, pIndirectSurfaces));
@@ -1152,6 +1164,7 @@ namespace hpl {
 		mvSceneInstances.clear();
 		mvInstances.clear();
 		mvLightLists.clear();
+		mvParticleRows.clear();
 		mvSectorBits.resize(mSectors.GetWordNum());
 		m_mapMaterials.clear();
 		m_mapWater.clear();
@@ -1262,7 +1275,8 @@ namespace hpl {
 				mvSceneInstances.push_back(desc);
 			}
 		}
-		if(bReflectEffects) CollectSprites(apWorld, apSettings->mpCamera);
+		if(bReflectEffects || (GetModernLight() && GetLitParticles())) CollectSprites(apWorld, apSettings);
+		mvLightLists.insert(mvLightLists.end(), mvParticleRows.begin(), mvParticleRows.end());
 	}
 
 	//-----------------------------------------------------------------------
@@ -1284,7 +1298,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cRayTracingNVRHI::CollectSprites(cWorld3D *apWorld, cCamera3D *apCamera)
+	void cRayTracingNVRHI::CollectSprites(cWorld3D *apWorld, cRenderSettings *apSettings)
 	{
 		cParticleSystem3DIterator systemIt = apWorld->GetParticleSystemIterator();
 		while(systemIt.HasNext())
@@ -1294,51 +1308,60 @@ namespace hpl {
 			{
 				iParticleEmitter3D *pEmitter = pSystem->GetEmitter(i);
 				if(!pEmitter || !pEmitter->IsVisible() || pEmitter->GetParticleNum() <= 0) continue;
-				AddSprite(pEmitter, apCamera);
+				AddSprite(pEmitter, apSettings, true);
 			}
 		}
+		if(!GetReflections() || !GetReflectionEffects()) return;
 
 		cBillboardIterator billboardIt = apWorld->GetBillboardIterator();
 		while(billboardIt.HasNext())
 		{
 			cBillboard *pBillboard = billboardIt.Next();
 			// Halos depend on what the camera sees of their lamp.
-			if(pBillboard->IsVisible() && !pBillboard->IsHalo()) AddSprite(pBillboard, apCamera);
+			if(pBillboard->IsVisible() && !pBillboard->IsHalo()) AddSprite(pBillboard, apSettings, false);
 		}
 
 		cBeamIterator beamIt = apWorld->GetBeamIterator();
 		while(beamIt.HasNext())
 		{
 			cBeam *pBeam = beamIt.Next();
-			if(pBeam->IsVisible()) AddSprite(pBeam, apCamera);
+			if(pBeam->IsVisible()) AddSprite(pBeam, apSettings, false);
 		}
 	}
 
 	//-----------------------------------------------------------------------
 
-	void cRayTracingNVRHI::AddSprite(iRenderable *apSprite, cCamera3D *apCamera)
+	void cRayTracingNVRHI::AddSprite(iRenderable *apSprite, cRenderSettings *apSettings, bool abParticles)
 	{
+		cCamera3D *pCamera = apSettings->mpCamera;
 		iMaterial *pMaterial = apSprite->GetMaterial();
 		if(pMaterial == NULL || !pMaterial->IsTransperant() || apSprite->GetVertexBuffer() == NULL) return;
 
 		cBoundingVolume *pBounds = apSprite->GetBoundingVolume();
-		if((pBounds->GetWorldCenter() - apCamera->GetPosition()).Length() - pBounds->GetRadius() > kfMaxSpriteDistance) return;
+		const bool bReflected = GetReflections() && GetReflectionEffects() &&
+								(pBounds->GetWorldCenter() - pCamera->GetPosition()).Length() - pBounds->GetRadius() <= kfMaxSpriteDistance;
+		const cRayMaterial &material = GetMaterial(pMaterial);
+		// Fire, sparks and everything else that is added to the picture has light of its own.
+		const bool bLit = abParticles && GetModernLight() && GetLitParticles() &&
+							((material.mlFlags >> eRayInstanceFlag_BlendShift) & 7u) == eRayBlend_Alpha &&
+							(bReflected || pCamera->GetFrustum()->CollideBoundingVolume(pBounds) != eFrustumCollision_Outside);
+		if(!bReflected && !bLit) return;
 
 		// The ones that the camera does not see are not up to date.
-		apSprite->UpdateGraphics(apCamera, 0, NULL);
+		apSprite->UpdateGraphics(pCamera, 0, NULL);
 		cVertexBufferNVRHI *pBuffer = static_cast<cVertexBufferNVRHI*>(apSprite->GetVertexBuffer());
 		cRayGeometryNVRHI geometry;
-		if(!pBuffer->GetRayGeometry(geometry) || !UpdateMesh(pBuffer->GetRayMesh(), geometry, true)) return;
+		if(!pBuffer->GetRayGeometry(geometry)) return;
+		const bool bInScene = bReflected && UpdateMesh(pBuffer->GetRayMesh(), geometry, true);
 
 		cRayInstance instance = {};
 		SetAddresses(instance, geometry);
-		const cRayMaterial &material = GetMaterial(pMaterial);
 		instance.mlFlags = material.mlFlags;
 		instance.mlDiffuseMap = material.mlDiffuseMap;
 		instance.mlIlluminationMap = material.mlIlluminationMap;
 
 		// They face the camera, also in reflections.
-		const cMatrixf mtxModel = *apSprite->GetModelMatrix(apCamera);
+		const cMatrixf mtxModel = *apSprite->GetModelMatrix(pCamera);
 		nvrhi::rt::InstanceDesc desc;
 		for(int row=0; row<3; ++row)
 			for(int col=0; col<4; ++col) desc.transform[row*4 + col] = instance.mvLastTransform[row*4 + col] = mtxModel.m[row][col];
@@ -1347,9 +1370,42 @@ namespace hpl {
 		desc.flags = nvrhi::rt::InstanceFlags::ForceNonOpaque | nvrhi::rt::InstanceFlags::TriangleCullDisable;
 		desc.bottomLevelAS = pBuffer->GetRayMesh().mpAccelStruct;
 
-		mbHasTransparent = true;
+		// Four corners for two triangles
+		const int lVertexNum = geometry.mlIndexNum / 6 * 4;
+		const int lFirstRow = (int)mvParticleRows.size() / 3;
+		const int lRows = (lVertexNum + klRayTracingParticleRowSize - 1) / klRayTracingParticleRowSize;
+		// Without room for their light they look like in the game.
+		if(bLit && lRows > 0 && lFirstRow + lRows <= klRayTracingParticleRows)
+		{
+			cColor ambient = apSettings->mAmbientColor;
+			if(apSprite->GetCurrentSector()) ambient = ambient * apSprite->GetCurrentSector()->GetAmbientColor();
+			instance.mvAmbient[0] = ambient.r;
+			instance.mvAmbient[1] = ambient.g;
+			instance.mvAmbient[2] = ambient.b;
+			instance.mlFlags |= eRayInstanceFlag_LitParticles;
+			instance.mlNormalMap = (uint32_t)lFirstRow;
+			instance.mlLightList = SelectLights(apSprite, pBounds->GetWorldCenter(), (pBounds->GetMax() - pBounds->GetMin()) * 0.5f);
+			for(int i=0; i<lRows; ++i)
+				mvParticleRows.insert(mvParticleRows.end(), { (uint32_t)mvInstances.size(), (uint32_t)lFirstRow, (uint32_t)lVertexNum });
+			pBuffer->SetLightRow(lFirstRow);
+		}
+		else if(!bInScene) return;
+
 		mvInstances.push_back(instance);
+		if(!bInScene) return;
+		mbHasTransparent = true;
 		mvSceneInstances.push_back(desc);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::LightParticles(const cRayPassContextNVRHI &aContext, nvrhi::IBindingSet *apPictures)
+	{
+		const nvrhi::Rect part(klRayTracingParticleRowSize, (int)mvParticleRows.size() / 3);
+		mParticlePass.Draw(aContext, mpParticleTarget, apPictures, false, false, &part);
+		// A copy, because the passes with rays can read it and this is one of them.
+		aContext.mpCommandList->copyTexture(mpGraphics->GetParticleLight(), nvrhi::TextureSlice(),
+											mpParticleTarget->getDesc().colorAttachments[0].texture, nvrhi::TextureSlice());
 	}
 
 	//-----------------------------------------------------------------------
@@ -1526,9 +1582,15 @@ namespace hpl {
 					halfSize.v[row] += std::abs(apMatrix->m[row][col]) * aMesh.mvHalfSize.v[col];
 			}
 		}
+		return SelectLights(apSub, center, halfSize);
+	}
 
+	//-----------------------------------------------------------------------
+
+	uint32_t cRayTracingNVRHI::SelectLights(iRenderable *apObject, const cVector3f &avCenter, const cVector3f &avHalfSize)
+	{
 		std::fill(mvSectorBits.begin(), mvSectorBits.end(), 0u);
-		mSectors.GetSectorBits(apSub, mvSectorBits.data());
+		mSectors.GetSectorBits(apObject, mvSectorBits.data());
 		// Count followed by indices in the original order of addition.
 		const uint32_t first = (uint32_t)mvLightLists.size();
 		mvLightLists.push_back(0);
@@ -1541,7 +1603,7 @@ namespace hpl {
 			float distanceSquared = 0;
 			for(int axis=0; axis<3; ++axis)
 			{
-				const float d = std::max(0.0f, std::abs(light.mvPosition[axis] - center.v[axis]) - halfSize.v[axis]);
+				const float d = std::max(0.0f, std::abs(light.mvPosition[axis] - avCenter.v[axis]) - avHalfSize.v[axis]);
 				distanceSquared += d*d;
 			}
 			// Allow for the normal offset in BouncedLight and rounding at the boundary.

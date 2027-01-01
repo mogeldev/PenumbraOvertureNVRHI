@@ -41,6 +41,9 @@ namespace hpl {
 
 	/** Also in RayScene.glsl */
 	const int klRayTracingChangedLights = 8;
+	/** The light of particles is a picture with a pixel for every corner. Every emitter starts with a new row. */
+	const int klRayTracingParticleRowSize = 256;
+	const int klRayTracingParticleRows = 256;
 
 	//---------------------------------------------------
 
@@ -372,6 +375,7 @@ namespace hpl {
 			eRayInstanceFlag_Metal = 16,
 			// The shadow has the holes of the texture
 			eRayInstanceFlag_HoleShadow = 32,
+			eRayInstanceFlag_LitParticles = 64,
 			// The second byte is the roughness.
 			eRayInstanceFlag_RoughnessShift = 8,
 			// 3 bits, one of eRayBlend
@@ -418,6 +422,7 @@ namespace hpl {
 			uint32_t mlFlags;
 			uint32_t mlLightList;
 			uint32_t mlDiffuseMap;
+			/** For lit particles the first row of their light */
 			uint32_t mlNormalMap;
 			uint32_t mlSpecularMap;
 			/** 0xFFFFFFFF if there is none */
@@ -487,6 +492,7 @@ namespace hpl {
 			float mvLightChanges[klRayTracingChangedLights][4];
 			float mvFog[4];
 			float mvBeams[4];
+			uint32_t mvParticles[4];
 		};
 
 		/** What is needed to see if a light got brighter or darker */
@@ -532,14 +538,19 @@ namespace hpl {
 		bool DrawBloom();
 		void CollectObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
 		/** Particles, billboards and beams */
-		void CollectSprites(cWorld3D *apWorld, cCamera3D *apCamera);
-		void AddSprite(iRenderable *apSprite, cCamera3D *apCamera);
+		void CollectSprites(cWorld3D *apWorld, cRenderSettings *apSettings);
+		/** \param abParticles It can get light from the lamps. */
+		void AddSprite(iRenderable *apSprite, cRenderSettings *apSettings, bool abParticles);
+		/** Finds the light for the particles. \param apPictures The indirect light */
+		void LightParticles(const cRayPassContextNVRHI &aContext, nvrhi::IBindingSet *apPictures);
 		/** Fills in where shaders find the vertices. */
 		static void SetAddresses(cRayInstance &aInstance, const cRayGeometryNVRHI &aGeometry);
 		void CollectLightData(cWorld3D *apWorld);
 		/** Finds the lights that got brighter or darker since the last picture. */
 		void FindChangedLights();
 		uint32_t SelectLights(cSubMeshEntity *apSub, const cRayMeshNVRHI &aMesh, const cMatrixf *apMatrix);
+		/** \param avCenter, avHalfSize A box in the world */
+		uint32_t SelectLights(iRenderable *apObject, const cVector3f &avCenter, const cVector3f &avHalfSize);
 		const cRayMaterial& GetMaterial(iMaterial *apMaterial);
 		bool UpdateMesh(cRayMeshNVRHI &aMesh, const cRayGeometryNVRHI &aGeometry, bool abTransparent);
 		bool AllocMemory(cRayMeshNVRHI &aMesh);
@@ -554,6 +565,8 @@ namespace hpl {
 		cRayPassNVRHI mLitPass;
 		cRayPassNVRHI mModernLitPass;
 		cRayPassNVRHI mWaterPass;
+		cRayPassNVRHI mParticlePass;
+		nvrhi::FramebufferHandle mpParticleTarget;
 		nvrhi::BindingLayoutHandle mpLayout;
 		nvrhi::BindingLayoutHandle mpPictureLayout;
 		nvrhi::BindingSetHandle mpBindings;
@@ -607,6 +620,8 @@ namespace hpl {
 		std::vector<std::pair<cLastLight, float>> mvChangedLights;
 		std::vector<unsigned int> mvSectorBits;
 		std::vector<uint32_t> mvLightLists;
+		/** Three values for every row with the light of particles: instance, first row of it and number of its vertices */
+		std::vector<uint32_t> mvParticleRows;
 		std::unordered_map<iMaterial*, cRayMaterial> m_mapMaterials;
 		std::unordered_map<cSubMeshEntity*, cMatrixf> m_mapTransforms;
 		std::unordered_map<cSubMeshEntity*, cMatrixf> m_mapLastTransforms;

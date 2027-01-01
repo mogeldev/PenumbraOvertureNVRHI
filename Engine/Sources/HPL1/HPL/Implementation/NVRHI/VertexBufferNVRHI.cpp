@@ -168,6 +168,19 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cVertexBufferNVRHI::SetLightRow(int alRow)
+	{
+		mlLightRow = alRow;
+		mlLightFrame = mpGraphics->GetFrame();
+	}
+
+	int cVertexBufferNVRHI::GetLightRow() const
+	{
+		return mlLightFrame == mpGraphics->GetFrame() ? mlLightRow : -1;
+	}
+
+	//-----------------------------------------------------------------------
+
 	//////////////////////////////////////////////////////////////////////////
 	// PRIVATE METHODS
 	//////////////////////////////////////////////////////////////////////////

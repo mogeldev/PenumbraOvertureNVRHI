@@ -71,6 +71,10 @@ namespace hpl {
 		void SetLightBeams(bool abX){ mbLightBeams = abX;}
 		bool GetLightBeams() const { return mbLightBeams;}
 
+		/** Smoke, dust and other particles get the light of the lamps and surfaces around them. Only with the modern light. */
+		void SetLitParticles(bool abX){ mbLitParticles = abX;}
+		bool GetLitParticles() const { return mbLitParticles;}
+
 		/** Bright things spread light around them, in place of the bloom of the game. Only with the modern light. */
 		void SetHdrBloom(bool abX){ mbHdrBloom = abX;}
 		bool GetHdrBloom() const { return mbHdrBloom;}
@@ -133,6 +137,7 @@ namespace hpl {
 		bool mbModernLight;
 		bool mbFenceShadows = false;
 		bool mbLightBeams = false;
+		bool mbLitParticles = false;
 		bool mbHdrBloom = false;
 		bool mbAntiAliasing;
 		bool mbReflections;

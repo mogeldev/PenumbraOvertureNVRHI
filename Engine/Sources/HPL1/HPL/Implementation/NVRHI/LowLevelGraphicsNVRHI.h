@@ -89,7 +89,9 @@ namespace hpl {
 		float mvCurrentTexCoord[5][4];
 		int mlAttributeMask;
 		int mlClipPlaneMask;
-		int mvPadding[2];
+		/** 1 + first row in the picture with the light of particles, 0 for everything else */
+		int mlLightRow;
+		int mlPadding;
 	};
 
 	struct cFragmentStateNVRHI
@@ -102,7 +104,9 @@ namespace hpl {
 		float mfAlphaRef;
 		/** 1 if the color follows the exposure of the modern light */
 		float mfExposed;
-		float mvPadding1[2];
+		/** 1 if the light of the rays shines on it, see cVertexStateNVRHI::mlLightRow */
+		float mfLit;
+		float mfPadding1;
 	};
 
 	//---------------------------------------------------
@@ -295,6 +299,8 @@ namespace hpl {
 		void SetJitter(const cVector2f &avX){ mvJitter = avX; }
 		/** Everything drawn from now on follows this exposure, a picture with one pixel. NULL turns it off. */
 		void SetExposure(nvrhi::ITexture *apExposure);
+		/** The light for every corner of the lit particles, the ray tracing copies it in here. */
+		nvrhi::ITexture* GetParticleLight(){ return mpParticleLight; }
 
 		/** Never 0 */
 		unsigned int GetFrame() const { return mlFrame; }
@@ -490,6 +496,7 @@ namespace hpl {
 		/** A copy, so that the binding sets stay the same in every frame */
 		nvrhi::TextureHandle mpExposure;
 		bool mbExposed = false;
+		nvrhi::TextureHandle mpParticleLight;
 		nvrhi::SamplerHandle mpDefaultSampler;
 		cShaderStageNVRHI mFixedVertexStage;
 		cShaderStageNVRHI mFixedFragmentStage;

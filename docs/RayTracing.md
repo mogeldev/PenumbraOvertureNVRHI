@@ -16,6 +16,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, `VK_KHR_accelerat
 | Fence shadows, on by default, need Modern light | `FenceShadows="false"` turns them off | |
 | Ambient light of the levels, off by default with Modern light | `AmbientLight="Dim"` or `"Original"` turns it on | |
 | Light beams, on by default, need Modern light | `LightBeams="false"` turns them off | |
+| Lit particles, on by default, need Modern light | `LitParticles="false"` turns them off | |
 | HDR bloom, on by default, needs Modern light and the bloom of the game | `HdrBloom="false"` brings the original bloom back | |
 | Reflections, on by default | `Reflections="false"` turns them off | |
 | Particles and transparent objects in reflections, on by default | `ReflectionEffects="false"` turns them off | |
@@ -79,7 +80,7 @@ With the modern light and `SetFenceShadows`, materials with holes cast shadows t
 
 ## Effects
 
-`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetFenceShadows`, `SetLightBeams`, `SetHdrBloom`, `SetReflections`, `SetReflectionEffects`, `SetAntiAliasing`, `SetDlss` and `SetRayReconstruction` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
+`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetFenceShadows`, `SetLightBeams`, `SetLitParticles`, `SetHdrBloom`, `SetReflections`, `SetReflectionEffects`, `SetAntiAliasing`, `SetDlss` and `SetRayReconstruction` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
 
 **Soft shadows:** `LightVisibility` sends 4 rays to the edge of the lamp and 12 more if they do not agree. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
 
@@ -110,6 +111,20 @@ Dust in the air sends a part of the light of the lamps to the camera, so their b
 - Only lamps with shadows have beams. The others are there to brighten a room, and their light would go through walls.
 - `kfDust` in `RayTracingNVRHI.cpp` is the amount of dust. Point lights only get 12% of it, and lamps close to the camera, like the flashlight, 3%, or they would fill the picture with haze.
 - Many levels already have painted beams made of transparent objects. They stay, the new light is added to them.
+
+## Lit particles
+
+In the game, smoke, dust and snow always have the color of their texture, also where no lamp shines. With the modern light they get the light around them.
+
+1. `CollectSprites` gives every emitter rows in a picture with one pixel for every corner of a particle. Only materials with `Alpha` blending get light. Fire and sparks are added to the picture and keep their own brightness.
+2. `RayParticles.frag` finds the light for each corner: all lamps with their shadows, and 6 rays for the light of the surfaces around. The place is halfway between the corner and the center of the particle, because corners are often in a wall. If the center is in one too, the light comes from the place in front of the wall that the camera sees.
+3. The normal renderer still draws the particles. `VertexCommon.glsl` reads the light and `FragmentCommon.glsl` multiplies it with the color. `RayTransparent.glsl` does the same in reflections.
+
+- `LAMP_PART` is how much of the light of a lamp smoke sends on, compared with a surface that faces the lamp.
+- `MIN_LIGHT` is added everywhere, or thick smoke in a dark room would be a black wall in front of the player.
+- There is no noise that changes with every picture, or the particles would flicker.
+- The picture has room for 65536 corners. Particles without room look like in the game.
+- Billboards and beams are not lit.
 
 ## HDR bloom
 
@@ -187,6 +202,7 @@ Raster depth, fog, transparent objects, water, light beams and bloom stay at dis
 | `shaders/RayMotion.glsl` | Where things were in the last picture |
 | `shaders/RayToneMapping.glsl` | `ToDisplay` and `FromDisplay`, between light and display values |
 | `shaders/RayBeamsTrace.frag` | The light in the air |
+| `shaders/RayParticles.frag` | The light for particles |
 | `shaders/RayBloom.glsl` | What the passes of the bloom have in common |
 | `shaders/RayLitObjects.frag` | Puts it together for every pixel |
 
