@@ -1504,6 +1504,10 @@ static bool epaFromSimplex(const SupportA& supA, const SupportB& supB, Minkowski
                 remaining.push_back(f);
             }
         }
+        // More edges than vertices mean that rounding broke the convex shape. The faces could
+        // then multiply in every iteration until the game hangs, and the result would be wrong.
+        if (horizon.size() > verts.size())
+            return false;
         if (horizon.empty())
             break;
         const int newIdx = static_cast<int>(verts.size());
