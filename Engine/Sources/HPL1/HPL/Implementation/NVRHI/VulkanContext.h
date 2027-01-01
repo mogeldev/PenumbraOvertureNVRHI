@@ -151,6 +151,7 @@ namespace hpl {
 		bool mbRayTracing;
 		bool mbDlssExtensions;
 		bool mbMemoryBudget;
+		bool mbFullScreenControl;
 		uint64_t mlWaitTime;
 		int mlErrorCount;
 		bool mbLibraryLoaded;

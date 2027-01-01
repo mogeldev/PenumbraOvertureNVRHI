@@ -48,7 +48,7 @@ namespace hpl {
 		cLowLevelGraphicsSDL();
 		~cLowLevelGraphicsSDL();
 
-		bool Init(	int alWidth, int alHeight, int alBpp, int abFullscreen, int alMultisampling,
+		bool Init(	int alWidth, int alHeight, int alBpp, int alWindowMode, int alMultisampling,
 					const tString& asWindowCaption);
 
 		int GetCaps(eGraphicCaps aType);

@@ -246,6 +246,16 @@ namespace hpl {
 		tString msDevice;
 	};
 
+	/** The first two have the values of the old switch for full screen. */
+	enum eWindowMode
+	{
+		eWindowMode_Windowed = 0,
+		/** The screen switches to the selected resolution. */
+		eWindowMode_Exclusive = 1,
+		/** A window without borders that covers the desktop and has its resolution */
+		eWindowMode_Borderless = 2
+	};
+
 	class iLowLevelGraphics
 	{
 	public:
@@ -255,11 +265,11 @@ namespace hpl {
 		 * \param alWidth
 		 * \param alHeight
 		 * \param alBpp
-		 * \param abFullscreen
+		 * \param alWindowMode One of eWindowMode
 		 * \param alMultiSampling The amount of multisamplimg, 0 = off.
 		 * \return
 		 */
-		virtual bool Init(int alWidth, int alHeight, int alBpp, int abFullscreen, int alMultisampling,
+		virtual bool Init(int alWidth, int alHeight, int alBpp, int alWindowMode, int alMultisampling,
 							const tString& asWindowCaption)=0;
 
 

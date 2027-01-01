@@ -23,6 +23,14 @@
 #include <nvrhi/validation.h>
 #include <SDL3/SDL_vulkan.h>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <vulkan/vulkan_win32.h>
+#endif
+
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -58,6 +66,7 @@ namespace hpl {
 		mbRayTracing = false;
 		mbDlssExtensions = false;
 		mbMemoryBudget = false;
+		mbFullScreenControl = false;
 		mlWaitTime = 0;
 		const char *pValidation = getenv("PENUMBRA_VULKAN_VALIDATION");
 		mbValidation = pValidation && pValidation[0] != '\0' && pValidation[0] != '0';
@@ -388,6 +397,17 @@ namespace hpl {
 		const char *const *ppExtensions = SDL_Vulkan_GetInstanceExtensions(&lExtensionNum);
 		mvInstanceExtensions.assign(ppExtensions, ppExtensions + (ppExtensions ? lExtensionNum : 0));
 
+#ifdef _WIN32
+		// Needed to tell the driver if it may take over the screen
+		uint32_t lAvailable = 0;
+		vkEnumerateInstanceExtensionProperties(NULL, &lAvailable, NULL);
+		std::vector<VkExtensionProperties> vExtensions(lAvailable);
+		vkEnumerateInstanceExtensionProperties(NULL, &lAvailable, vExtensions.data());
+		mbFullScreenControl = std::any_of(vExtensions.begin(), vExtensions.end(), [](const VkExtensionProperties &aExtension)
+							{ return strcmp(aExtension.extensionName, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME) == 0; });
+		if(mbFullScreenControl) mvInstanceExtensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
+#endif
+
 		std::vector<const char*> vLayers;
 		if(mbValidation)
 		{
@@ -673,6 +693,10 @@ namespace hpl {
 		mvDeviceExtensions.assign(1, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 		const char* const pMemoryBudget = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME;
 		mbMemoryBudget = AddDeviceExtensions(&pMemoryBudget, 1);
+#ifdef _WIN32
+		const char* const pFullScreen = VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME;
+		mbFullScreenControl = mbFullScreenControl && AddDeviceExtensions(&pFullScreen, 1);
+#endif
 
 		// Only if wanted, so that everybody else gets the same device as before.
 		VkPhysicalDeviceRayTracingPipelineFeaturesKHR pipeline = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR };
@@ -833,6 +857,15 @@ namespace hpl {
 		info.presentMode = presentMode;
 		info.clipped = VK_TRUE;
 
+		// Borderless windows have no mode of their own.
+		const bool bExclusive = (SDL_GetWindowFlags(mpWindow) & SDL_WINDOW_FULLSCREEN) && SDL_GetWindowFullscreenMode(mpWindow);
+#ifdef _WIN32
+		// Otherwise the driver decides on its own, also for borderless windows.
+		VkSurfaceFullScreenExclusiveInfoEXT fullScreen = { VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT };
+		fullScreen.fullScreenExclusive = bExclusive ? VK_FULL_SCREEN_EXCLUSIVE_ALLOWED_EXT : VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT;
+		if(mbFullScreenControl) info.pNext = &fullScreen;
+#endif
+
 		result = vkCreateSwapchainKHR(mVkDevice, &info, NULL, &mSwapchain);
 		if(result != VK_SUCCESS)
 		{
@@ -874,9 +907,10 @@ namespace hpl {
 		}
 		mlNextAcquire = 0;
 
-		Log("  Vulkan swapchain: %dx%d, %d images, %s\n", extent.width, extent.height, lNum,
+		Log("  Vulkan swapchain: %dx%d, %d images, %s%s\n", extent.width, extent.height, lNum,
 			presentMode == VK_PRESENT_MODE_FIFO_KHR ? "vsync" :
-			(presentMode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "no vsync" : "no vsync (mailbox)"));
+			(presentMode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "no vsync" : "no vsync (mailbox)"),
+			bExclusive ? ", exclusive full screen" : "");
 		return true;
 	}
 

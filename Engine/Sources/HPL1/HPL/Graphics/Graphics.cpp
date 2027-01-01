@@ -101,7 +101,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool cGraphics::Init(	int alWidth, int alHeight, int alBpp, int abFullscreen,
+	bool cGraphics::Init(	int alWidth, int alHeight, int alBpp, int alWindowMode,
 							int alMultisampling,const tString &asWindowCaption,
 							cResources* apResources)
 	{
@@ -113,7 +113,7 @@ namespace hpl {
 		apResources->AddResourceDir("core/textures");
 
 		Log(" Init low level graphics\n");
-		mpLowLevelGraphics->Init(alWidth,alHeight,alBpp,abFullscreen,alMultisampling,asWindowCaption);
+		mpLowLevelGraphics->Init(alWidth,alHeight,alBpp,alWindowMode,alMultisampling,asWindowCaption);
 
 		Log(" Creating graphic systems\n");
 		mpMaterialHandler = hplNew( cMaterialHandler,(this, apResources));

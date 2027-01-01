@@ -312,10 +312,10 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool cLowLevelGraphicsNVRHI::Init(int alWidth, int alHeight, int alBpp, int abFullscreen,
+	bool cLowLevelGraphicsNVRHI::Init(int alWidth, int alHeight, int alBpp, int alWindowMode,
 									int alMultisampling, const tString& asWindowCaption)
 	{
-		if(!CreateSDLWindow(alWidth, alHeight, alBpp, abFullscreen, asWindowCaption, SDL_WINDOW_VULKAN))
+		if(!CreateSDLWindow(alWidth, alHeight, alBpp, alWindowMode, asWindowCaption, SDL_WINDOW_VULKAN))
 			return false;
 
 		Log(" Setting up Vulkan\n");

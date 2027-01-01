@@ -347,7 +347,12 @@ bool cInit::Init(tString asCommandLine)
 
 	mvScreenSize.x = mpConfig->GetInt("Screen","Width",800);
 	mvScreenSize.y = mpConfig->GetInt("Screen","Height",600);
-	mbFullScreen = mpConfig->GetBool("Screen", "FullScreen", true);
+	// Files of the original game only have FullScreen.
+	const tString sWindowMode = cString::ToLowerCase(mpConfig->GetString("Screen", "WindowMode", ""));
+	if(sWindowMode == "windowed")			mWindowMode = eWindowMode_Windowed;
+	else if(sWindowMode == "borderless")	mWindowMode = eWindowMode_Borderless;
+	else if(sWindowMode == "exclusive")		mWindowMode = eWindowMode_Exclusive;
+	else mWindowMode = mpConfig->GetBool("Screen", "FullScreen", true) ? eWindowMode_Exclusive : eWindowMode_Windowed;
 	mbVsync = mpConfig->GetBool("Screen", "Vsync", false);
 	mbLogResources = mpConfig->GetBool("Debug", "LogResources", false);
 	mbDebugInteraction = mpConfig->GetBool("Debug", "DebugInteraction", false);
@@ -425,7 +430,7 @@ bool cInit::Init(tString asCommandLine)
 	Vars.AddInt("ScreenWidth",mvScreenSize.x);
 	Vars.AddInt("ScreenHeight",mvScreenSize.y);
 	Vars.AddInt("ScreenBpp",32);
-	Vars.AddBool("Fullscreen",mbFullScreen);
+	Vars.AddInt("WindowMode",mWindowMode);
 	Vars.AddInt("LogicUpdateRate",60);
 	Vars.AddBool("UseSoundHardware",mbUseSoundHardware);
 	Vars.AddBool("ForceGeneric", mpConfig->GetBool("Sound", "ForceGeneric", false));
@@ -976,7 +981,9 @@ void cInit::Exit()
 	//Save the stuff to the config file
 	mpConfig->SetInt("Screen","Width",mvScreenSize.x);
 	mpConfig->SetInt("Screen","Height",mvScreenSize.y);
-	mpConfig->SetBool("Screen", "FullScreen", mbFullScreen);
+	mpConfig->SetString("Screen", "WindowMode", mWindowMode == eWindowMode_Windowed ? "Windowed" :
+												mWindowMode == eWindowMode_Borderless ? "Borderless" : "Exclusive");
+	mpConfig->SetBool("Screen", "FullScreen", mWindowMode != eWindowMode_Windowed);
 	mpConfig->SetBool("Screen", "Vsync", mbVsync);
 
 	mpConfig->SetString("Demo","WebPageOnExit",msWebPageOnExit);

@@ -326,7 +326,7 @@ static void ShutdownDisplayGammaPass()
 
 	//-----------------------------------------------------------------------
 
-	bool cLowLevelGraphicsSDL::Init(int alWidth, int alHeight, int alBpp, int abFullscreen,
+	bool cLowLevelGraphicsSDL::Init(int alWidth, int alHeight, int alBpp, int alWindowMode,
 									int alMultisampling, const tString& asWindowCaption)
 	{
 		mlBpp = alBpp;
@@ -363,7 +363,7 @@ static void ShutdownDisplayGammaPass()
 			}
 		}
 
-		if (!CreateSDLWindow(alWidth, alHeight, alBpp, abFullscreen, asWindowCaption, SDL_WINDOW_OPENGL))
+		if (!CreateSDLWindow(alWidth, alHeight, alBpp, alWindowMode, asWindowCaption, SDL_WINDOW_OPENGL))
 			return false;
 
 		mSDLGLContext = SDL_GL_CreateContext(mpWindow);

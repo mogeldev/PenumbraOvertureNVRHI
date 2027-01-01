@@ -40,6 +40,7 @@ namespace hpl {
 		mpWindow = NULL;
 		mbMouseGrabDesired = false;
 		mbFullscreenActive = false;
+		mbBorderless = false;
 		mlSelectedWidth = 800;
 		mlSelectedHeight = 600;
 		mlWindowedWidth = 800;
@@ -130,7 +131,7 @@ namespace hpl {
 			int modeCount = 0;
 			SDL_DisplayMode **availableModes = SDL_GetFullscreenDisplayModes(displayID, &modeCount);
 			const SDL_DisplayMode *requestedMode = NULL;
-			for (int i = 0; availableModes && i < modeCount; ++i)
+			for (int i = 0; !mbBorderless && availableModes && i < modeCount; ++i)
 			{
 				const SDL_DisplayMode *mode = availableModes[i];
 				if (mode && mode->w == mlSelectedWidth && mode->h == mlSelectedHeight)
@@ -144,7 +145,7 @@ namespace hpl {
 			if (requestedMode && SDL_SetWindowFullscreenMode(mpWindow, requestedMode))
 				entered = SDL_SetWindowFullscreen(mpWindow, true);
 
-			// If the requested exclusive mode is unavailable, don't make Alt+Enter
+			// If borderless is selected or the exclusive mode is unavailable, don't make Alt+Enter
 			// a dead key: use SDL3 desktop fullscreen, then refresh to the actual
 			// drawable size so the viewport stays aligned with the output.
 			if (!entered)
@@ -278,7 +279,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool iLowLevelGraphicsWindowSDL::CreateSDLWindow(int alWidth, int alHeight, int alBpp, int abFullscreen,
+	bool iLowLevelGraphicsWindowSDL::CreateSDLWindow(int alWidth, int alHeight, int alBpp, int alWindowMode,
 									const tString& asWindowCaption, SDL_WindowFlags aBackendFlags)
 	{
 		mvScreenSize.x = alWidth;
@@ -332,7 +333,15 @@ namespace hpl {
 		if (mlWindowedHeight < 200) mlWindowedHeight = 200;
 
 		bool fullscreenEntered = false;
-		if (abFullscreen)
+		mbBorderless = alWindowMode == eWindowMode_Borderless;
+		if (mbBorderless)
+		{
+			// Without a mode SDL covers the desktop and does not change the resolution.
+			fullscreenEntered = SDL_SetWindowFullscreenMode(mpWindow, NULL) && SDL_SetWindowFullscreen(mpWindow, true);
+			if (!fullscreenEntered || !SDL_SyncWindow(mpWindow))
+				Log("SDL3 could not enter borderless fullscreen: %s\n", SDL_GetError());
+		}
+		else if (alWindowMode)
 		{
 			SDL_DisplayID displayID = SDL_GetDisplayForWindow(mpWindow);
 			if (displayID == 0) displayID = SDL_GetPrimaryDisplay();
@@ -447,7 +456,7 @@ namespace hpl {
 			mvScreenSize = cVector2l(windowWidth, windowHeight);
 		Log(" Effective SDL3 window size: %dx%d; drawable: %dx%d (requested: %dx%d)\n",
 			windowWidth, windowHeight, (int)mvScreenSize.x, (int)mvScreenSize.y, alWidth, alHeight);
-		if (drawableWidth > 0 && drawableHeight > 0 &&
+		if (!(mbBorderless && fullscreenEntered) && drawableWidth > 0 && drawableHeight > 0 &&
 			(drawableWidth != alWidth || drawableHeight != alHeight))
 			Warning("SDL3 drawable is %dx%d instead of selected %dx%d; OpenGL viewport will follow the actual drawable.\n",
 				drawableWidth, drawableHeight, alWidth, alHeight);

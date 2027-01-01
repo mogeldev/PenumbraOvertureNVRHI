@@ -77,6 +77,7 @@ The most important entries:
 
 | Setting | Section | Default | Description |
 |---|---|---|---|
+| `WindowMode` | `Screen` | `Exclusive` | `Windowed`, `Borderless` or `Exclusive`. `Borderless` always has the resolution of the desktop. Alt+Enter switches between a window and full screen. Without this entry `FullScreen` counts |
 | `RenderBackend` | `Graphics` | `OpenGL` | `OpenGL` or `Vulkan` |
 | `RayTracing` | `Graphics` | `false` | Ray tracing, needs `RenderBackend="Vulkan"` |
 | `SoftShadows` | `Graphics` | `true` | Soft shadows, only with ray tracing |

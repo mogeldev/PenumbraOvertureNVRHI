@@ -131,6 +131,13 @@ static void SetDesktopSize()
 	}
 }
 
+// Files of the original game only have FullScreen.
+static void SetWindowMode()
+{
+	if(Get("Screen", "WindowMode", "").empty())
+		Set("Screen", "WindowMode", GetBool("Screen", "FullScreen", true) ? "Exclusive" : "Windowed");
+}
+
 static void Load()
 {
 	const std::string sFile = GetSettingsFolder() + "settings.cfg";
@@ -139,6 +146,7 @@ static void Load()
 		// The game sets the brightness of older files to 1 once, see cInit::Init.
 		if(!GetBool("Graphics", "SDL3ShaderGammaInitializedV2", false))
 			Set("Graphics", "Gamma", "1.000000");
+		SetWindowMode();
 		gbChanged = false;
 		return;
 	}
@@ -150,14 +158,20 @@ static void Load()
 		gpDoc = new TiXmlDocument;
 	}
 	SetDesktopSize();
+	SetWindowMode();
 	gbChanged = false;
 	if(bBroken) gsStatus = "The settings file could not be read. These are the default settings.";
 }
+
+static bool UseWindow() { return SDL_strcasecmp(Get("Screen", "WindowMode", "Exclusive").c_str(), "windowed") == 0; }
+static bool UseBorderless() { return SDL_strcasecmp(Get("Screen", "WindowMode", "Exclusive").c_str(), "borderless") == 0; }
 
 static bool Save()
 {
 	// Tells the game that the brightness is already for its new renderer.
 	Set("Graphics", "SDL3ShaderGammaInitializedV2", "true");
+	// The original game shares this file.
+	Set("Screen", "FullScreen", UseWindow() ? "false" : "true");
 
 	TiXmlPrinter printer;
 	gpDoc->Accept(&printer);
@@ -208,7 +222,9 @@ static bool UseMotionBlur() { return UsePostEffects() && GetBool("Graphics", "Mo
 static bool SkipsMenu() { return !GetBool("Game", "ShowPreMenu", true) && !GetBool("Game", "ShowMenu", true); }
 
 static std::vector<cOption> gvOptions = {
-	{eTab_Display, "Full screen", "Screen", "FullScreen", eOption_Bool, "true", ""},
+	{eTab_Display, "Display mode", "Screen", "WindowMode", eOption_Choice, "Exclusive",
+		"Borderless makes it easy to switch to other programs. Exclusive full screen can change the resolution of the screen.", 0, 0,
+		{{"Window", "Windowed"}, {"Borderless window", "Borderless"}, {"Exclusive full screen", "Exclusive"}}},
 	{eTab_Display, "VSync", "Screen", "Vsync", eOption_Bool, "false", "No tearing, but the frame rate is limited to the one of the screen."},
 	{eTab_Display, "Limit frame rate", "Graphics", "LimitFPS", eOption_Bool, "true", ""},
 	{eTab_Display, "Brightness", "Graphics", "Gamma", eOption_Float, "1.000000", "", 0.1f, 3.0f},
@@ -563,7 +579,8 @@ static void DrawOption(const cOption &aOption)
 
 static void DrawResolution()
 {
-	BeginRow("Resolution", "");
+	ImGui::BeginDisabled(UseBorderless());
+	BeginRow("Resolution", UseBorderless() ? "A borderless window has the resolution of the desktop." : "");
 
 	const std::string sNow = Get("Screen", "Width", "800") + " x " + Get("Screen", "Height", "600");
 	if(ImGui::BeginCombo("##resolution", sNow.c_str()))
@@ -589,6 +606,7 @@ static void DrawResolution()
 		}
 		ImGui::EndCombo();
 	}
+	ImGui::EndDisabled();
 }
 
 struct cRayLevel
@@ -640,12 +658,6 @@ static void DrawOptions(eTab aTab)
 	for(const cOption &option : gvOptions) bCosts |= option.mTab == aTab && option.mpCost;
 
 	bool bOpen = false;
-	if(aTab == eTab_Display)
-	{
-		if(!BeginRows("options", bCosts)) return;
-		bOpen = true;
-		DrawResolution();
-	}
 	for(const cOption &option : gvOptions)
 	{
 		if(option.mTab != aTab) continue;
@@ -659,6 +671,7 @@ static void DrawOptions(eTab aTab)
 		if(!bOpen && !BeginRows("options", bCosts)) return;
 		bOpen = true;
 		DrawOption(option);
+		if(strcmp(option.mpName, "WindowMode") == 0) DrawResolution();
 		if(strcmp(option.mpName, "RayTracing") == 0) DrawRayLevel();
 	}
 	if(bOpen) ImGui::EndTable();

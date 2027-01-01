@@ -248,7 +248,7 @@ namespace hpl {
 		mpGraphics->Init(aVars.GetInt("ScreenWidth",800),
 			aVars.GetInt("ScreenHeight",600),
 			aVars.GetInt("ScreenBpp",32),
-			aVars.GetBool("Fullscreen",false),
+			aVars.GetInt("WindowMode", aVars.GetBool("Fullscreen",false) ? eWindowMode_Exclusive : eWindowMode_Windowed),
 			aVars.GetInt("Multisampling",0),
 			aVars.GetString("WindowCaption"),
 			mpResources);

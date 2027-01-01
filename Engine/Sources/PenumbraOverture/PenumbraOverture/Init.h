@@ -111,7 +111,7 @@ public:
 	
 	//Main properties
 	cVector2l mvScreenSize;
-	bool mbFullScreen;
+	eWindowMode mWindowMode;
 	bool mbVsync;
 	tString msGlobalScriptFile;
 	tString msLanguageFile;

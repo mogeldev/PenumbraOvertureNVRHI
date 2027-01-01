@@ -57,7 +57,7 @@ namespace hpl {
 
 		void SetMouseGrab(bool abGrab);
 		void SynchronizeMouseGrab();
-		// Toggle between the selected fullscreen display mode and a normal window.
+		// Toggle between the selected kind of fullscreen and a normal window.
 		// The drawable size and the backend are refreshed after the transition.
 		bool ToggleFullscreen();
 		SDL_Window* GetWindow() const { return mpWindow; }
@@ -67,7 +67,7 @@ namespace hpl {
 		 * Creates the window and enters fullscreen if wanted and possible.
 		 * \param aBackendFlags The window flag for the graphics API, SDL_WINDOW_OPENGL for example.
 		 */
-		bool CreateSDLWindow(int alWidth, int alHeight, int alBpp, int abFullscreen,
+		bool CreateSDLWindow(int alWidth, int alHeight, int alBpp, int alWindowMode,
 							const tString& asWindowCaption, SDL_WindowFlags aBackendFlags);
 		void DestroySDLWindow();
 
@@ -93,6 +93,7 @@ namespace hpl {
 
 		bool mbMouseGrabDesired;
 		bool mbFullscreenActive;
+		bool mbBorderless;
 		int mlSelectedWidth;
 		int mlSelectedHeight;
 		int mlWindowedWidth;

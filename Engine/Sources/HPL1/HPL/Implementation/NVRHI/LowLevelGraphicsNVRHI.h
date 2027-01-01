@@ -126,7 +126,7 @@ namespace hpl {
 		/** Checks if there is a GPU with everything this backend needs. */
 		static bool IsSupported(){ return cVulkanContext::IsSupported(); }
 
-		bool Init(	int alWidth, int alHeight, int alBpp, int abFullscreen, int alMultisampling,
+		bool Init(	int alWidth, int alHeight, int alBpp, int alWindowMode, int alMultisampling,
 					const tString& asWindowCaption);
 
 		int GetCaps(eGraphicCaps aType);
