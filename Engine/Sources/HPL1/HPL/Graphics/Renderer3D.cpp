@@ -681,6 +681,7 @@ namespace hpl {
 		mpLowLevelGraphics->SetColor(cColor(1,1,1,1));
 
 		mRenderSettings.mpCamera = apCamera;
+		mRenderSettings.mpRenderList = mpRenderList;
 
 		for(int i=0; i<MAX_TEXTUREUNITS; ++i)
 			mpLowLevelGraphics->SetTexture(i,NULL);

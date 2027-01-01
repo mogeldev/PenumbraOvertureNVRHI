@@ -21,8 +21,10 @@
 #include "Graphics/Beam.h"
 #include "Graphics/BillBoard.h"
 #include "Graphics/Material.h"
+#include "Graphics/Mesh.h"
 #include "Graphics/ParticleEmitter3D.h"
 #include "Graphics/ParticleSystem3D.h"
+#include "Graphics/RenderList.h"
 #include "Graphics/Renderer3D.h"
 #include "Implementation/NVRHI/LowLevelGraphicsNVRHI.h"
 #include "Implementation/NVRHI/TextureNVRHI.h"
@@ -665,7 +667,7 @@ namespace hpl {
 			!mMotionPass.Create(pDevice, "RayMotion.frag")) return false;
 
 		// The seven-output shader is optional, even on a ray tracing device.
-		mbReconstructionReady = mpGraphics->GetContext()->HasDlssExtensions() &&
+		mbReconstructionReady = mpGraphics->GetContext()->HasDlssExtensions() && mpGraphics->GetContext()->SupportsRayPass(7) &&
 			mReconstructionPass.Create(pDevice, "RayReconstruction.frag") &&
 			mReconstructionResolvePass.Create(pDevice, "RayReconstructionResolve.frag");
 
@@ -699,17 +701,34 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	// NVRHI's AccelStructRead barrier covers compute and ray tracing shaders, but our queries run in fragment shaders.
+	static void RaySceneBarrier(cVulkanContext *apContext, nvrhi::ICommandList *apCommands, bool abBeforeBuild)
+	{
+		VkMemoryBarrier2 barrier = { VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 };
+		barrier.srcStageMask = abBeforeBuild ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+		barrier.dstStageMask = abBeforeBuild ? VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR : VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+		barrier.srcAccessMask = abBeforeBuild ? VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR : VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
+		barrier.dstAccessMask = abBeforeBuild ? VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR : VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR;
+		VkDependencyInfo info = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
+		info.memoryBarrierCount = 1;
+		info.pMemoryBarriers = &barrier;
+		apContext->vkCmdPipelineBarrier2(apCommands->getNativeObject(nvrhi::ObjectTypes::VK_CommandBuffer), &info);
+	}
+
 	bool cRayTracingNVRHI::DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings)
 	{
 		nvrhi::ICommandList *pCommandList = mpGraphics->GetCommandList();
 
 		mSectors.Update(apWorld);
 		CollectLightData(apWorld);
+		pCommandList->clearState(); // End raster rendering before the first mesh build.
+		RaySceneBarrier(mpGraphics->GetContext(), pCommandList, true);
 		CollectObjects(apWorld, apSettings);
 		if(mvInstances.empty()) return false;
 
-		if(!BuildScene() ||
-			!Upload(mInstanceBuffer, mvInstances.data(), mvInstances.size()*sizeof(cRayInstance)) ||
+		if(!BuildScene()) return false;
+		RaySceneBarrier(mpGraphics->GetContext(), pCommandList, false);
+		if(!Upload(mInstanceBuffer, mvInstances.data(), mvInstances.size()*sizeof(cRayInstance)) ||
 			!Upload(mLightBuffer, mvLights.data(), mvLights.size()*sizeof(cRayLight)) ||
 			!Upload(mLightListBuffer, mvLightLists.data(), mvLightLists.size()*sizeof(uint32_t))) return false;
 
@@ -1160,7 +1179,6 @@ namespace hpl {
 			const nvrhi::FramebufferDesc &desc = mDlss.GetMotionTarget()->getDesc();
 			pCommandList->clearTextureFloat(desc.colorAttachments[0].texture, nvrhi::AllSubresources, nvrhi::Color(1.0f));
 			pCommandList->clearTextureFloat(desc.colorAttachments[1].texture, nvrhi::AllSubresources, nvrhi::Color(0.0f));
-			pCommandList->clearTextureFloat(desc.colorAttachments[2].texture, nvrhi::AllSubresources, nvrhi::Color(0.0f));
 		}
 
 		const unsigned int lFrame = mpGraphics->GetFrame();
@@ -1224,6 +1242,13 @@ namespace hpl {
 				if(bMeshVisible && bTransparent && bReflectEffects) lMask |= eRayMask_Transparent;
 				if(pMatrix) m_mapTransforms[pSub] = *pMatrix;
 				if(lMask == 0) continue;
+
+				// Off-screen bones and vertices can still appear in shadows and reflections.
+				if(pMesh->GetMesh()->GetSkeleton())
+				{
+					apSettings->mpRenderList->UpdateGraphics(pMesh);
+					apSettings->mpRenderList->UpdateGraphics(pSub);
+				}
 
 				cVertexBufferNVRHI *pBuffer = static_cast<cVertexBufferNVRHI*>(pSub->GetVertexBuffer());
 				cRayGeometryNVRHI geometry;
@@ -1698,9 +1723,14 @@ namespace hpl {
 			for(size_t i=0; i<mvPages.size(); ++i)
 			{
 				if(!mvPages[i].mBlocks.Alloc(required.size, required.alignment, aMesh.mlOffset)) continue;
+				if(!pDevice->bindAccelStructMemory(aMesh.mpAccelStruct, mvPages[i].mpHeap, aMesh.mlOffset))
+				{
+					mvPages[i].mBlocks.Free(aMesh.mlOffset, required.size);
+					return false;
+				}
 				aMesh.mlPage = (int)i;
 				aMesh.mlSize = required.size;
-				return pDevice->bindAccelStructMemory(aMesh.mpAccelStruct, mvPages[i].mpHeap, aMesh.mlOffset);
+				return true;
 			}
 
 			nvrhi::HeapDesc desc;

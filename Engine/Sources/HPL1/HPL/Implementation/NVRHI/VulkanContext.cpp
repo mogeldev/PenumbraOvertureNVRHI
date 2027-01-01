@@ -508,18 +508,22 @@ namespace hpl {
 		vkGetPhysicalDeviceQueueFamilyProperties(aDevice, &lNum, NULL);
 		std::vector<VkQueueFamilyProperties> vFamilies(lNum);
 		vkGetPhysicalDeviceQueueFamilyProperties(aDevice, &lNum, vFamilies.data());
-		bool bQueue = false;
-		uint32_t lFamily = 0;
-		for(uint32_t i=0; i<lNum && !bQueue; ++i)
+		uint32_t lFamily = lNum;
+		for(uint32_t i=0; i<lNum; ++i)
 		{
 			if((vFamilies[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0) continue;
 			VkBool32 bPresent = VK_TRUE;
-			if(mSurface) vkGetPhysicalDeviceSurfaceSupportKHR(aDevice, i, mSurface, &bPresent);
+			if(mSurface && vkGetPhysicalDeviceSurfaceSupportKHR(aDevice, i, mSurface, &bPresent) != VK_SUCCESS) continue;
 			if(!bPresent) continue;
-			lFamily = i;
-			bQueue = true;
+			// Keep the first graphics queue as a fallback if none can build the ray scene.
+			if(lFamily == lNum) lFamily = i;
+			if(!mbRayTracingWanted || (vFamilies[i].queueFlags & VK_QUEUE_COMPUTE_BIT))
+			{
+				lFamily = i;
+				break;
+			}
 		}
-		if(!bQueue)
+		if(lFamily == lNum)
 		{
 			asReason = "no queue can draw to the window";
 			return false;
@@ -546,6 +550,7 @@ namespace hpl {
 		mPhysicalDevice = aDevice;
 		mProperties = properties;
 		mlQueueFamily = lFamily;
+		mbQueueSupportsCompute = (vFamilies[lFamily].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
 		mDepthFormat = depthFormat;
 		return true;
 	}
@@ -594,8 +599,26 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	bool cVulkanContext::SupportsRayPass(uint32_t alColorAttachments) const
+	{
+		const VkPhysicalDeviceLimits &limits = mProperties.limits;
+		// The texture array, particle light and four pass inputs share the fragment stage.
+		const uint32_t lImages = klRayTracingTextures + 1 + 4;
+		const uint32_t lStorageBuffers = 3; // Instances, lights and light lists.
+		const uint32_t lResources = lImages + lStorageBuffers + 1 + alColorAttachments; // One uniform buffer.
+		return limits.maxPerStageDescriptorSampledImages >= lImages && limits.maxDescriptorSetSampledImages >= lImages &&
+				limits.maxPerStageResources >= lResources && limits.maxColorAttachments >= alColorAttachments &&
+				limits.maxFragmentOutputAttachments >= alColorAttachments &&
+				limits.maxFragmentCombinedOutputResources >= lStorageBuffers + alColorAttachments;
+	}
+
 	bool cVulkanContext::CheckRayTracing(std::string &asReason)
 	{
+		if(!mbQueueSupportsCompute)
+		{
+			asReason = "the graphics queue cannot build acceleration structures";
+			return false;
+		}
 		uint32_t lNum = 0;
 		vkEnumerateDeviceExtensionProperties(mPhysicalDevice, NULL, &lNum, NULL);
 		std::vector<VkExtensionProperties> vExtensions(lNum);
@@ -628,10 +651,9 @@ namespace hpl {
 			return false;
 		}
 
-		const VkPhysicalDeviceLimits &limits = mProperties.limits;
-		if(limits.maxPerStageDescriptorSampledImages < klRayTracingTextures || limits.maxDescriptorSetSampledImages < klRayTracingTextures)
+		if(!SupportsRayPass(2))
 		{
-			asReason = "it can not use enough textures at once";
+			asReason = "the ray tracing passes exceed the fragment resource limits";
 			return false;
 		}
 		return true;

@@ -51,7 +51,7 @@ namespace hpl {
 		F(vkDestroySwapchainKHR) F(vkGetSwapchainImagesKHR) F(vkAcquireNextImageKHR) \
 		F(vkQueuePresentKHR) F(vkCreateSemaphore) F(vkDestroySemaphore) F(vkWaitSemaphores) \
 		F(vkCreateQueryPool) F(vkDestroyQueryPool) F(vkResetQueryPool) F(vkCmdBeginQuery) \
-		F(vkCmdEndQuery) F(vkGetQueryPoolResults) F(vkCmdClearAttachments)
+		F(vkCmdEndQuery) F(vkGetQueryPoolResults) F(vkCmdClearAttachments) F(vkCmdPipelineBarrier2)
 
 	/** Size of the arrays of textures and samplers for ray tracing */
 	const uint32_t klRayTracingTextures = 4096;
@@ -106,6 +106,7 @@ namespace hpl {
 		nvrhi::Format GetDepthFormat() const { return mDepthFormat; }
 		/** Ray queries, buffer addresses and big arrays of textures can be used. */
 		bool HasRayTracing() const { return mbRayTracing; }
+		bool SupportsRayPass(uint32_t alColorAttachments) const;
 		/** What the NVIDIA driver needs for DLSS, only with ray tracing */
 		bool HasDlssExtensions() const { return mbDlssExtensions; }
 		int GetMaxSamples(int alWanted) const;
@@ -164,6 +165,7 @@ namespace hpl {
 		VkPhysicalDevice mPhysicalDevice;
 		VkPhysicalDeviceProperties mProperties;
 		uint32_t mlQueueFamily;
+		bool mbQueueSupportsCompute = false;
 		VkDevice mVkDevice;
 		VkQueue mQueue;
 

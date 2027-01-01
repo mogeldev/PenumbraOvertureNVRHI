@@ -22,6 +22,8 @@
 
 #include "Game/Game.h"
 #include "Graphics/BillBoard.h"
+#include "Graphics/Bone.h"
+#include "Graphics/BoneState.h"
 #include "Graphics/Graphics.h"
 #include "Graphics/LowLevelGraphics.h"
 #include "Graphics/Material.h"
@@ -30,6 +32,7 @@
 #include "Graphics/RayTracing.h"
 #include "Graphics/Renderer3D.h"
 #include "Graphics/RendererPostEffects.h"
+#include "Graphics/Skeleton.h"
 #include "Graphics/SubMesh.h"
 #include "Graphics/VertexBuffer.h"
 #include "Implementation/SDLGameSetup.h"
@@ -204,6 +207,32 @@ static cMatrixf Place(const cVector3f &avPos, float afAngle=0)
 	cMatrixf mtx = cMath::MatrixRotateY(afAngle);
 	mtx.SetTranslation(avPos);
 	return mtx;
+}
+
+static bool TestOffscreenSkinning(cWorld3D *apWorld, const std::string &asOutput)
+{
+	cMesh *pMesh = gpGame->GetGraphics()->GetMeshCreator()->CreateBox("skinned", cVector3f(1,1,1), "matte.mat");
+	cSkeleton *pSkeleton = hplNew(cSkeleton, ());
+	pSkeleton->GetRootBone()->CreateChildBone("joint")->SetTransform(cMatrixf::Identity);
+	pMesh->SetSkeleton(pSkeleton);
+	cSubMesh *pSub = pMesh->GetSubMesh(0);
+	for(int i=0; i<pSub->GetVertexBuffer()->GetVertexNum(); ++i)
+		pSub->AddVertexBonePair(cVertexBonePair(i, 0, 1.0f));
+	pSub->CompileBonePairs();
+
+	// Keep it out of the raster list so only ray tracing can update the pose.
+	cMeshEntity *pEntity = apWorld->CreateMeshEntity("skinned", pMesh, false);
+	pEntity->SetPosition(cVector3f(0,0,10));
+	pEntity->GetBoneState(0)->SetActive(false);
+	const float fBindX = pSub->GetVertexBuffer()->GetArray(eVertexFlag_Position)[0];
+	for(int i=1; i<=2; ++i)
+	{
+		pEntity->GetBoneState(0)->SetMatrix(Place(cVector3f((float)i,0,0)));
+		RenderFrames(asOutput, "world_offscreen_skinning", 1);
+		const float fSkinnedX = pEntity->GetSubMeshEntity(0)->GetVertexBuffer()->GetArray(eVertexFlag_Position)[0];
+		if(!(std::abs(fSkinnedX - fBindX - i) < 0.001f)) return false;
+	}
+	return true;
 }
 
 static cLight3DPoint* AddPoint(cWorld3D *apWorld, const cVector3f &avPos, const cColor &aColor, float afRange, bool abShadows)
@@ -735,12 +764,39 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 			pCamera->AddYaw(-0.1f);
 			pEffects->SetImageTrailActive(false);
 			pEffects->SetActive(false);
+			if(asBackend == "raytracing")
+			{
+				iRayTracing *pRays = pGraphics->GetLowLevel()->GetRayTracing();
+				pRays->SetReflections(true);
+				RenderFrames(sOutput, "world_reflections_without_indirect");
+				pRays->SetReflections(false);
+				if(!TestOffscreenSkinning(pWorld, sOutput))
+				{
+					printf("Off-screen skinned vertices did not follow their bone\n");
+					hplDelete(gpGame);
+					return 1;
+				}
+			}
 		}
 
 		pScene->SetWorld3D(NULL);
 		pScene->DestroyWorld3D(pWorld);
 	}
 
+	if(sMetal == "dlss")
+	{
+		cWorld3D *pEmpty = pScene->CreateWorld3D("Empty");
+		pScene->SetWorld3D(pEmpty);
+		RenderFrames(sOutput, "world_empty_dlss", 2);
+		if(pGraphics->GetLowLevel()->GetStats()->mvWorldSize.x <= 0)
+		{
+			printf("DLSS failed on an empty world\n");
+			hplDelete(gpGame);
+			return 1;
+		}
+		pScene->SetWorld3D(NULL);
+		pScene->DestroyWorld3D(pEmpty);
+	}
 	hplDelete(gpGame);
 	printf("done\n");
 	return 0;

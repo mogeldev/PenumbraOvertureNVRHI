@@ -86,7 +86,7 @@ void main()
 		// A rare ray that finds a lamp or a lit wall can be hundreds of times brighter
 		// than the rest of the lobe. It would stay as a spot for many pictures. Light
 		// that is really there shows up in the pixels around it, too.
-		vec3 around = texelFetch(otherLight, ivec2(gl_FragCoord.xy), 0).rgb;
+		vec3 around = effects.y == 0 ? vec3(0.0) : texelFetch(otherLight, ivec2(gl_FragCoord.xy), 0).rgb;
 		float limit = FIREFLY_LIMIT * max(LastMaximum(s.position, s.smoothNormal), max(Brightness(around), 1e-4));
 		float brightness = Brightness(light);
 		if(brightness > limit) light *= limit / brightness;
