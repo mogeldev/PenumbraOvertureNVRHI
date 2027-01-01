@@ -220,6 +220,10 @@ extern "C" {
 	NEWTON_API void NewtonMaterialSetContactTangentAcceleration (const NewtonMaterial* material, dFloat accel, int index);
 	NEWTON_API void NewtonMaterialContactRotateTangentDirections (const NewtonMaterial* material, const dFloat* directionVector);
 
+	// Not part of Newton 1.53: with state 0 the contact only changes velocities and does not move the bodies apart.
+	#define NEWTON_HAS_CONTACT_POSITION_CORRECTION 1
+	NEWTON_API void NewtonMaterialSetContactPositionCorrection (const NewtonMaterial* material, int state);
+
 
 	// **********************************************************************************************
 	//

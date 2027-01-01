@@ -329,6 +329,7 @@ struct ContactImpl {
     bool frictionEnabled[2] = {true, true};
     int collisionId = 0;
     bool disabled = false;
+    bool positionCorrection = true;
     BodyImpl* bodyA = nullptr;
     BodyImpl* bodyB = nullptr;
 };
@@ -3288,7 +3289,7 @@ static void projectJointedContactPosition(ContactImpl& contact, dFloat relaxatio
 }
 
 static void correctFreeContactPosition(ContactImpl& contact) {
-    if (contact.disabled)
+    if (contact.disabled || !contact.positionCorrection)
         return;
     BodyImpl* a = contact.bodyA;
     BodyImpl* b = contact.bodyB;
@@ -6161,6 +6162,12 @@ void NewtonMaterialGetContactTangentDirections(const NewtonMaterial* material, d
         store3(dir0, c ? c->tangentDirection[0] : Vec3{1, 0, 0});
     if (dir)
         store3(dir, c ? c->tangentDirection[1] : Vec3{0, 0, 1});
+}
+
+void NewtonMaterialSetContactPositionCorrection(const NewtonMaterial* material, int state) {
+    auto* m = materialOf(material);
+    if (m && m->contact)
+        m->contact->positionCorrection = state != 0;
 }
 
 void NewtonMaterialSetContactSoftness(const NewtonMaterial* material, dFloat softness) {

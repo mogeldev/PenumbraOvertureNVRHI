@@ -84,6 +84,7 @@ namespace hpl {
 		mpHapticShape = NULL;
 
 		mbPushedByCharacterGravity = false;
+		mbHeldByCharacter = false;
 
 		mbIsCharacter = false;
 		mbCollideCharacter = true;

@@ -407,6 +407,7 @@ void cPlayerState_Grab::EnterState(iPlayerState* apPrevState)
 
 	mbHasPlayerGravityPush = mpPushBody->GetPushedByCharacterGravity();
 	mpPushBody->SetPushedByCharacterGravity(true);
+	mpPushBody->SetHeldByCharacter(true);
 
 	//Set a newer player mass
 	mpPlayer->SetMass(mpPlayer->GetMass() + mpPushBody->GetMass());
@@ -470,6 +471,7 @@ void cPlayerState_Grab::EnterState(iPlayerState* apPrevState)
 void cPlayerState_Grab::LeaveState(iPlayerState* apNextState)
 {
 	mpPushBody->SetPushedByCharacterGravity(mbHasPlayerGravityPush);
+	mpPushBody->SetHeldByCharacter(false);
 	mpPushBody->SetGravity(mbHasGravity);
 	mpPushBody->SetActive(true);
 	mpPushBody->SetAutoDisable(true);

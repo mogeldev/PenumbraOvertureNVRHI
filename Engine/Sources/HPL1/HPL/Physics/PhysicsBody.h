@@ -244,6 +244,9 @@ namespace hpl {
 		void SetPushedByCharacterGravity(bool abX){ mbPushedByCharacterGravity = abX;}
 		bool GetPushedByCharacterGravity(){ return mbPushedByCharacterGravity;}
 
+		void SetHeldByCharacter(bool abX){ mbHeldByCharacter = abX;}
+		bool IsHeldByCharacter(){ return mbHeldByCharacter;}
+
 		void SetBuoyancyId(int alX){ mlBuoyancyId = alX;}
 		void SetBuoyancyActive(bool abX){ mBuoyancy.mbActive = abX;}
 		void SetBuoyancyDensity(float afX){ mBuoyancy.mfDensity = afX;}
@@ -304,6 +307,7 @@ namespace hpl {
 		int mlImpactCount;
 
 		bool mbPushedByCharacterGravity;
+		bool mbHeldByCharacter;
 
 		bool mbBlocksSound;
 		bool mbBlocksLight;

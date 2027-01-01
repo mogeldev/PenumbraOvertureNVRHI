@@ -264,6 +264,15 @@ namespace hpl {
 		//Log(" Process contact between body '%s' and '%s'.\n",mpContactBody1->GetName().c_str(),
 		//													mpContactBody2->GetName().c_str());
 
+#ifdef NEWTON_HAS_CONTACT_POSITION_CORRECTION
+		// Between the player and a wall, a held body would be moved out of one and into the other in every step.
+		if(	(mpContactBody1->IsCharacter() && mpContactBody2->IsHeldByCharacter()) ||
+			(mpContactBody2->IsCharacter() && mpContactBody1->IsHeldByCharacter()))
+		{
+			NewtonMaterialSetContactPositionCorrection(apMaterial, 0);
+		}
+#endif
+
 		//Normal speed
 		float fNormSpeed = NewtonMaterialGetContactNormalSpeed(apMaterial,apContact);
 		if(mContactData.mfMaxContactNormalSpeed < fNormSpeed) mContactData.mfMaxContactNormalSpeed = fNormSpeed;
