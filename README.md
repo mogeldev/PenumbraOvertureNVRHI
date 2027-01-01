@@ -81,6 +81,10 @@ The most important entries:
 |---|---|---|---|
 | `WindowMode` | `Screen` | `Exclusive` | `Windowed`, `Borderless` or `Exclusive`. `Borderless` always has the resolution of the desktop. Alt+Enter switches between a window and full screen. Without this entry `FullScreen` counts |
 | `RenderBackend` | `Graphics` | `OpenGL` | `OpenGL` or `Vulkan` |
+| `HdrOutput` | `Graphics` | `false` | HDR for screens that have it turned on, needs `RenderBackend="Vulkan"` |
+| `HdrSystemBrightness` | `Graphics` | `true` | Takes the brightness for HDR from Windows. `false` uses the next two entries, Linux always does |
+| `HdrPeak` | `Graphics` | `1000` | Brightness of the brightest light with HDR, in nits |
+| `HdrPaperWhite` | `Graphics` | `200` | Brightness of menus and everything else with HDR, in nits |
 | `RayTracing` | `Graphics` | `false` | Ray tracing, needs `RenderBackend="Vulkan"` |
 | `SoftShadows` | `Graphics` | `true` | Soft shadows, only with ray tracing |
 | `IndirectLight` | `Graphics` | `true` | Indirect light, only with ray tracing |

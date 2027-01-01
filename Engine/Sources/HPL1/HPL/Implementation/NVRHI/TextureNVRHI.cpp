@@ -300,6 +300,19 @@ namespace hpl {
 		return mvFrames[std::min(std::max((int)mfTimeCount, 0), (int)mvFrames.size()-1)];
 	}
 
+	nvrhi::ITexture* cTextureNVRHI::UseFormat(nvrhi::Format aFormat)
+	{
+		nvrhi::ITexture *pTexture = GetCurrentTexture();
+		if(pTexture == NULL || pTexture->getDesc().format == aFormat) return pTexture;
+
+		nvrhi::TextureDesc desc = pTexture->getDesc();
+		desc.format = aFormat;
+		nvrhi::TextureHandle pNew = mpGraphics->GetDevice()->createTexture(desc);
+		if(!pNew) return NULL;
+		for(nvrhi::TextureHandle &pFrame : mvFrames) if(pFrame == pTexture) pFrame = pNew;
+		return pNew;
+	}
+
 	//-----------------------------------------------------------------------
 
 	nvrhi::ISampler* cTextureNVRHI::GetSampler()

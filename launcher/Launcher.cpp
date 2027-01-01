@@ -214,6 +214,8 @@ struct cOption
 };
 
 static bool UseVulkan() { return SDL_strcasecmp(Get("Graphics", "RenderBackend", "OpenGL").c_str(), "vulkan") == 0; }
+static bool UseHdrOutput() { return UseVulkan() && GetBool("Graphics", "HdrOutput", false); }
+static bool UseOwnHdrBrightness() { return UseHdrOutput() && !GetBool("Graphics", "HdrSystemBrightness", true); }
 static bool UseRayTracing() { return UseVulkan() && GetBool("Graphics", "RayTracing", false); }
 static bool UseDlss() { return UseRayTracing() && SDL_strcasecmp(Get("Graphics", "DLSS", "Performance").c_str(), "off") != 0; }
 static bool UseMultisampling() { return !UseDlss() || !FileExists(gsGameDir + "nvngx_dlss.dll"); }
@@ -228,6 +230,12 @@ static std::vector<cOption> gvOptions = {
 	{eTab_Display, "VSync", "Screen", "Vsync", eOption_Bool, "false", "No tearing, but the frame rate is limited to the one of the screen."},
 	{eTab_Display, "Limit frame rate", "Graphics", "LimitFPS", eOption_Bool, "true", ""},
 	{eTab_Display, "Brightness", "Graphics", "Gamma", eOption_Float, "1.000000", "", 0.1f, 3.0f},
+	{eTab_Display, "HDR output", "Graphics", "HdrOutput", eOption_Bool, "false",
+		"Lamps, fire and highlights get brighter than white. Needs the Vulkan renderer and a screen with HDR that is turned on in the system.", 0, 0, {}, UseVulkan},
+	{eTab_Display, "HDR brightness from Windows", "Graphics", "HdrSystemBrightness", eOption_Bool, "true",
+		"Uses the values of the Windows settings and of the Windows HDR Calibration app. Turn it off to choose your own.", 0, 0, {}, UseHdrOutput},
+	{eTab_Display, "HDR peak brightness", "Graphics", "HdrPeak", eOption_Int, "1000", "How bright the brightest light is, in nits. Use the value of your screen.", 400, 2000, {}, UseOwnHdrBrightness},
+	{eTab_Display, "HDR base brightness", "Graphics", "HdrPaperWhite", eOption_Int, "200", "How bright menus and everything else are, in nits.", 80, 400, {}, UseOwnHdrBrightness},
 	{eTab_Display, "Show frame rate", "Debug", "ShowFPS", eOption_Bool, "false", "Shows the frames per second in the game. F3 shows this and everything below at once."},
 	{eTab_Display, "Show frame time", "Debug", "ShowFrameTime", eOption_Bool, "false", "The average and the longest frame of the last second."},
 	{eTab_Display, "Show CPU and GPU time", "Debug", "ShowCPUGPUTime", eOption_Bool, "false", "How long they work for a frame. The time of the GPU needs Vulkan."},

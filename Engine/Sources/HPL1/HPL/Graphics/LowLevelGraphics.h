@@ -309,6 +309,18 @@ namespace hpl {
 		virtual void SetGammaCorrection(float afX)=0;
 		virtual float GetGammaCorrection()=0;
 
+		/**
+		 * Uses the HDR of the screen, if the backend and the screen have it. Has to be called before the first world is drawn.
+		 * \param abSystemBrightness Use the values of the system instead of the other two, if it has them.
+		 * \param afPaperWhite Brightness of white in menus, in nits
+		 * \param afPeak Brightness of the brightest light, in nits
+		 */
+		virtual void SetHdrOutput(bool abX, bool abSystemBrightness, float afPaperWhite, float afPeak){}
+		/** Has to be called before a world is drawn. */
+		virtual void BeginScene(){}
+		/** Has to be called after the world and its post effects, before menus. Only the world gets brighter than white. */
+		virtual void EndScene(){}
+
 		virtual void SetClipPlane(int alIdx, const cPlanef& aPlane)=0;
 		virtual cPlanef GetClipPlane(int alIdx, const cPlanef& aPlane)=0;
 		virtual void SetClipPlaneActive(int alIdx, bool abX)=0;

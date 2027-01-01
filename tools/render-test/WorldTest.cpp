@@ -594,6 +594,7 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 		return 1;
 	}
 	gpGame->GetGraphics()->GetRenderer3D()->SetRayTracingActive(bRayTracing);
+	if(SDL_getenv("PENUMBRA_TEST_HDR")) gpGame->GetGraphics()->GetLowLevel()->SetHdrOutput(true, false, 200, 1000);
 	if(bEffects)
 	{
 		gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetSoftShadows(true);

@@ -403,6 +403,68 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cLowLevelGraphicsNVRHI::SetHdrOutput(bool abX, bool abSystemBrightness, float afPaperWhite, float afPeak)
+	{
+		mbSystemBrightness = abSystemBrightness;
+		SetHdrBrightness(afPaperWhite, afPeak);
+
+		const nvrhi::Format oldFormat = mContext.GetColorFormat();
+		if(!mContext.SetHdr(abX))
+		{
+			Warning("The graphics card has no pictures with 16 bits per color, so there is no HDR\n");
+			return;
+		}
+		if(mContext.GetColorFormat() == oldFormat) return;
+
+		Submit();
+		mContext.WaitIdle();
+		// They only fit to the old format.
+		m_mapPipelines.clear();
+		mpLastPipeline = NULL;
+		if(!CreateRenderTargets()) FatalError("Could not create render targets for HDR\n");
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cLowLevelGraphicsNVRHI::SetHdrBrightness(float afPaperWhite, float afPeak)
+	{
+		mfPaperWhite = std::min(std::max(afPaperWhite, 80.0f), 1000.0f);
+		mfPeak = std::min(std::max(afPeak, mfPaperWhite), 10000.0f);
+	}
+
+	void cLowLevelGraphicsNVRHI::UpdateSystemBrightness()
+	{
+#ifdef _WIN32
+		// Only Windows has white in nits here, as a multiple of 80.
+		if(!mbSystemBrightness || !mContext.IsHdrActive()) return;
+		const SDL_PropertiesID properties = SDL_GetWindowProperties(mpWindow);
+		const float fWhite = SDL_GetFloatProperty(properties, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 0.0f) * 80.0f;
+		const float fHeadroom = SDL_GetFloatProperty(properties, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 0.0f);
+		if(fWhite <= 0.0f || fHeadroom <= 1.0f) return;
+
+		const float fOldWhite = mfPaperWhite, fOldPeak = mfPeak;
+		SetHdrBrightness(fWhite, fWhite * fHeadroom);
+		if(mfPaperWhite != fOldWhite || mfPeak != fOldPeak)
+			Log("HDR brightness of the system: white %.0f nits, peak %.0f nits\n", mfPaperWhite, mfPeak);
+#endif
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cLowLevelGraphicsNVRHI::BeginScene()
+	{
+		mbSceneOpen = true;
+		mfWhiteValue = 1.0f;
+	}
+
+	void cLowLevelGraphicsNVRHI::EndScene()
+	{
+		if(mbSceneOpen && mContext.IsHdrActive() && ExpandPicture()) mfWhiteValue = std::pow(mfPaperWhite / mfPeak, 1.0f / 2.2f);
+		mbSceneOpen = false;
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cLowLevelGraphicsNVRHI::SetClipPlane(int alIdx, const cPlanef& aPlane)
 	{
 		mvClipPlanes[alIdx] = aPlane;
@@ -502,7 +564,14 @@ namespace hpl {
 		for(unsigned int y=0; y<aDesc.height; ++y)
 		{
 			unsigned char *pDest = (unsigned char*)pSurface->pixels + (size_t)pSurface->pitch * (aDesc.height-1-y);
-			memcpy(pDest, pSrc + lPitch*y, (size_t)aDesc.width*4);
+			if(aDesc.format == nvrhi::Format::RGBA16_UNORM)
+			{
+				// Everything brighter than white is white in the file.
+				const uint16_t *pValues = (const uint16_t*)(pSrc + lPitch*y);
+				for(unsigned int x=0; x<aDesc.width*4; ++x)
+					pDest[x] = (unsigned char)(std::min((float)pValues[x] / 65535.0f / mfWhiteValue, 1.0f) * 255.0f + 0.5f);
+			}
+			else memcpy(pDest, pSrc + lPitch*y, (size_t)aDesc.width*4);
 			for(unsigned int x=0; x<aDesc.width; ++x) pDest[x*4+3] = 255;
 		}
 		SDL_UnlockSurface(pSurface);
@@ -603,9 +672,9 @@ namespace hpl {
 		{
 			VkClearAttachment attachment = {};
 			attachment.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-			attachment.clearValue.color.float32[0] = mClearColor.r;
-			attachment.clearValue.color.float32[1] = mClearColor.g;
-			attachment.clearValue.color.float32[2] = mClearColor.b;
+			attachment.clearValue.color.float32[0] = mClearColor.r * mfWhiteValue;
+			attachment.clearValue.color.float32[1] = mClearColor.g * mfWhiteValue;
+			attachment.clearValue.color.float32[2] = mClearColor.b * mfWhiteValue;
 			attachment.clearValue.color.float32[3] = mClearColor.a;
 			vAttachments.push_back(attachment);
 		}
@@ -1017,7 +1086,9 @@ namespace hpl {
 		nvrhi::TextureSlice srcSlice, destSlice;
 		srcSlice.x = lSrcX; srcSlice.y = lSrcY; srcSlice.width = lW; srcSlice.height = lH;
 		destSlice.x = lDestX; destSlice.y = lDestY; destSlice.width = lW; destSlice.height = lH;
-		mpCommandList->copyTexture(pDest, destSlice, GetFinishedPicture(), srcSlice);
+		nvrhi::ITexture *pPicture = GetFinishedPicture();
+		pDest = static_cast<cTextureNVRHI*>(apTex)->UseFormat(pPicture->getDesc().format);
+		if(pDest) mpCommandList->copyTexture(pDest, destSlice, pPicture, srcSlice);
 	}
 
 	//-----------------------------------------------------------------------
@@ -1062,7 +1133,7 @@ namespace hpl {
 				if(!mpPresentBindings) FatalError("Could not create the Vulkan presentation bindings\n");
 			}
 
-			const float vGamma[4] = { mfGammaCorrection, 0, 0, 0 };
+			const float vGamma[4] = { mfGammaCorrection, 1.0f / mfWhiteValue, mContext.IsHdrActive() ? mfPaperWhite : 0.0f, mfPeak };
 			mpCommandList->writeBuffer(mpPresentConstants, vGamma, sizeof(vGamma));
 
 			nvrhi::GraphicsState state;
@@ -1078,6 +1149,7 @@ namespace hpl {
 
 		const uint64_t lSubmission = Submit();
 		if(pWindow) mContext.EndPresent(lSubmission);
+		UpdateSystemBrightness();
 		mpGeometryHeap->EndFrame(lSubmission);
 		if(mpRayTracing) mpRayTracing->EndFrame(lSubmission);
 
@@ -1384,7 +1456,8 @@ namespace hpl {
 		if(!mFixedVertexStage.Create(pDevice, "Fixed.vert", eGpuProgramType_Vertex) ||
 			!mFixedFragmentStage.Create(pDevice, "Fixed.frag", eGpuProgramType_Fragment) ||
 			!mPresentVertexStage.Create(pDevice, "Present.vert", eGpuProgramType_Vertex) ||
-			!mPresentFragmentStage.Create(pDevice, "Present.frag", eGpuProgramType_Fragment)) return false;
+			!mPresentFragmentStage.Create(pDevice, "Present.frag", eGpuProgramType_Fragment) ||
+			!mExpandStage.Create(pDevice, "HdrExpand.frag", eGpuProgramType_Fragment)) return false;
 
 		// All programs share one layout.
 		nvrhi::BindingLayoutDesc layoutDesc;
@@ -1462,6 +1535,9 @@ namespace hpl {
 	bool cLowLevelGraphicsNVRHI::CreateRenderTargets()
 	{
 		mpPresentBindings = nullptr;
+		mpExpandInput = nullptr;
+		mpExpandBindings = nullptr;
+		mpExpandPipeline = nullptr;
 		mpFramebuffer = nullptr;
 		mpColorTarget = nullptr;
 		mpDepthTarget = nullptr;
@@ -1475,7 +1551,7 @@ namespace hpl {
 		desc.isRenderTarget = true;
 		desc.keepInitialState = true;
 
-		desc.format = nvrhi::Format::RGBA8_UNORM;
+		desc.format = mContext.GetColorFormat();
 		desc.debugName = "Color target";
 		desc.initialState = nvrhi::ResourceStates::RenderTarget;
 		mpColorTarget = GetDevice()->createTexture(desc);
@@ -1488,7 +1564,7 @@ namespace hpl {
 
 		if(mlMultisampling)
 		{
-			desc.format = nvrhi::Format::RGBA8_UNORM;
+			desc.format = mContext.GetColorFormat();
 			desc.debugName = "Resolved color";
 			desc.sampleCount = 1;
 			desc.dimension = nvrhi::TextureDimension::Texture2D;
@@ -1755,6 +1831,8 @@ namespace hpl {
 		// it with a copy. Those already have the exposure.
 		const bool bOwnColor = mState.mbBlend ? mState.mlDestColor != eBlendFunc_SrcColor : pFragmentProgram == NULL;
 		mFragmentState.mfExposed = mbExposed && bOwnColor ? 1.0f : 0.0f;
+		const bool bMultiplies = mState.mbBlend && (mState.mlDestColor == eBlendFunc_SrcColor || mState.mlSrcColor == eBlendFunc_DestColor);
+		mFragmentState.mfWhiteValue = mfWhiteValue < 1.0f && !bMultiplies ? mfWhiteValue : 0.0f;
 
 		if(mbConstantsLost || memcmp(&mFragmentState, &mWrittenFragmentState, sizeof(mFragmentState)) != 0)
 		{
@@ -2020,6 +2098,61 @@ namespace hpl {
 		mpPresentPipeline = GetDevice()->createGraphicsPipeline(desc, info);
 		mPresentFormat = info.colorFormats[0];
 		return mpPresentPipeline != nullptr;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cLowLevelGraphicsNVRHI::ExpandPicture()
+	{
+		nvrhi::ITexture *pPicture = GetFinishedPicture();
+		const nvrhi::FramebufferInfoEx &info = mpFramebuffer->getFramebufferInfo();
+		if(!mpExpandPipeline)
+		{
+			// A pass can not read the picture that it draws into.
+			nvrhi::TextureDesc copyDesc;
+			copyDesc.width = pPicture->getDesc().width;
+			copyDesc.height = pPicture->getDesc().height;
+			copyDesc.format = pPicture->getDesc().format;
+			copyDesc.initialState = nvrhi::ResourceStates::ShaderResource;
+			copyDesc.keepInitialState = true;
+			copyDesc.debugName = "Picture without HDR";
+			mpExpandInput = GetDevice()->createTexture(copyDesc);
+			if(!mpExpandInput) return false;
+
+			nvrhi::BindingSetDesc bindingDesc;
+			bindingDesc.bindings = {
+				nvrhi::BindingSetItem::Texture_SRV(0, mpExpandInput),
+				nvrhi::BindingSetItem::Sampler(0, mpPresentSampler),
+				nvrhi::BindingSetItem::ConstantBuffer(0, mpPresentConstants)
+			};
+			mpExpandBindings = GetDevice()->createBindingSet(bindingDesc, mpPresentLayout);
+			if(!mpExpandBindings) return false;
+
+			nvrhi::GraphicsPipelineDesc desc;
+			desc.primType = nvrhi::PrimitiveType::TriangleList;
+			desc.VS = mPresentVertexStage.mpShader;
+			desc.PS = mExpandStage.mpShader;
+			desc.bindingLayouts = { mpPresentLayout };
+			desc.renderState.rasterState.cullMode = nvrhi::RasterCullMode::None;
+			desc.renderState.rasterState.multisampleEnable = info.sampleCount > 1;
+			desc.renderState.depthStencilState.depthTestEnable = false;
+			desc.renderState.depthStencilState.depthWriteEnable = false;
+			mpExpandPipeline = GetDevice()->createGraphicsPipeline(desc, info);
+			if(!mpExpandPipeline) return false;
+		}
+
+		mpCommandList->copyTexture(mpExpandInput, nvrhi::TextureSlice(), pPicture, nvrhi::TextureSlice());
+		const float vHeadroom[4] = { mfPeak / mfPaperWhite, 0, 0, 0 };
+		mpCommandList->writeBuffer(mpPresentConstants, vHeadroom, sizeof(vHeadroom));
+
+		nvrhi::GraphicsState state;
+		state.pipeline = mpExpandPipeline;
+		state.framebuffer = mpFramebuffer;
+		state.bindings = { mpExpandBindings };
+		state.viewport.addViewportAndScissorRect(info.getViewport());
+		mpCommandList->setGraphicsState(state);
+		mpCommandList->draw(nvrhi::DrawArguments().setVertexCount(3));
+		return true;
 	}
 
 	//-----------------------------------------------------------------------

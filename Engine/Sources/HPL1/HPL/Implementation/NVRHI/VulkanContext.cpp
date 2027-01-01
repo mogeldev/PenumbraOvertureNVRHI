@@ -188,8 +188,27 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	bool cVulkanContext::SetHdr(bool abX)
+	{
+		const nvrhi::FormatSupport needed = nvrhi::FormatSupport::RenderTarget | nvrhi::FormatSupport::Blendable | nvrhi::FormatSupport::ShaderSample;
+		if(abX && (mpDevice->queryFormatSupport(nvrhi::Format::RGBA16_UNORM) & needed) != needed) return false;
+		mbHdrWanted = abX;
+		mbSwapchainOutdated = true;
+		return true;
+	}
+
+	bool cVulkanContext::HasWindowHdr() const
+	{
+		return SDL_GetBooleanProperty(SDL_GetWindowProperties(mpWindow), SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false);
+	}
+
+	//-----------------------------------------------------------------------
+
 	nvrhi::IFramebuffer* cVulkanContext::BeginPresent()
 	{
+		// The window can move to another screen, and HDR can be turned on and off in the system.
+		if(mbHdrWanted && HasWindowHdr() != mbWindowHdr) mbSwapchainOutdated = true;
+
 		for(int lAttempt=0; lAttempt<2; ++lAttempt)
 		{
 			if(mSwapchain == VK_NULL_HANDLE || mbSwapchainOutdated)
@@ -397,14 +416,20 @@ namespace hpl {
 		const char *const *ppExtensions = SDL_Vulkan_GetInstanceExtensions(&lExtensionNum);
 		mvInstanceExtensions.assign(ppExtensions, ppExtensions + (ppExtensions ? lExtensionNum : 0));
 
-#ifdef _WIN32
-		// Needed to tell the driver if it may take over the screen
 		uint32_t lAvailable = 0;
 		vkEnumerateInstanceExtensionProperties(NULL, &lAvailable, NULL);
 		std::vector<VkExtensionProperties> vExtensions(lAvailable);
 		vkEnumerateInstanceExtensionProperties(NULL, &lAvailable, vExtensions.data());
-		mbFullScreenControl = std::any_of(vExtensions.begin(), vExtensions.end(), [](const VkExtensionProperties &aExtension)
-							{ return strcmp(aExtension.extensionName, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME) == 0; });
+		auto hasExtension = [&](const char *apName)
+		{
+			return std::any_of(vExtensions.begin(), vExtensions.end(), [&](const VkExtensionProperties &aExtension)
+								{ return strcmp(aExtension.extensionName, apName) == 0; });
+		};
+		// Without it the window has no formats for HDR.
+		if(hasExtension(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME)) mvInstanceExtensions.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
+#ifdef _WIN32
+		// Needed to tell the driver if it may take over the screen
+		mbFullScreenControl = hasExtension(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
 		if(mbFullScreenControl) mvInstanceExtensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
 #endif
 
@@ -830,6 +855,14 @@ namespace hpl {
 		// The game writes display values, so the format must not be an sRGB one.
 		nvrhi::Format format = nvrhi::Format::UNKNOWN;
 		VkColorSpaceKHR colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+		mbWindowHdr = mbHdrWanted && HasWindowHdr();
+		mbHdrActive = mbWindowHdr && std::any_of(vFormats.begin(), vFormats.end(), [](const VkSurfaceFormatKHR &aFormat)
+						{ return aFormat.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 && aFormat.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT; });
+		if(mbHdrActive)
+		{
+			format = nvrhi::Format::R10G10B10A2_UNORM;
+			colorSpace = VK_COLOR_SPACE_HDR10_ST2084_EXT;
+		}
 		const nvrhi::Format vWanted[] = { nvrhi::Format::BGRA8_UNORM, nvrhi::Format::RGBA8_UNORM };
 		for(nvrhi::Format wanted : vWanted)
 		{
@@ -929,10 +962,11 @@ namespace hpl {
 		}
 		mlNextAcquire = 0;
 
-		Log("  Vulkan swapchain: %dx%d, %d images, %s%s\n", extent.width, extent.height, lNum,
+		Log("  Vulkan swapchain: %dx%d, %d images, %s%s%s\n", extent.width, extent.height, lNum,
 			presentMode == VK_PRESENT_MODE_FIFO_KHR ? "vsync" :
 			(presentMode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "no vsync" : "no vsync (mailbox)"),
-			bExclusive ? ", exclusive full screen" : "");
+			bExclusive ? ", exclusive full screen" : "",
+			mbHdrActive ? ", HDR" : mbHdrWanted ? ", no HDR because it is off or missing on this screen" : "");
 		return true;
 	}
 

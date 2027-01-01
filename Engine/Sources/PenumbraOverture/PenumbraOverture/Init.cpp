@@ -520,6 +520,9 @@ bool cInit::Init(tString asCommandLine)
 	// reports software mixing even when the user requested hardware.
 
 	mpGame->GetGraphics()->GetLowLevel()->SetVsyncActive(mbVsync);
+	mpGame->GetGraphics()->GetLowLevel()->SetHdrOutput(mpConfig->GetBool("Graphics","HdrOutput",false),
+		mpConfig->GetBool("Graphics","HdrSystemBrightness",true),
+		(float)mpConfig->GetInt("Graphics","HdrPaperWhite",200), (float)mpConfig->GetInt("Graphics","HdrPeak",1000));
 
 	mbShowPreMenu = mpConfig->GetBool("Game","ShowPreMenu",true);
 	mbShowMenu = mpConfig->GetBool("Game","ShowMenu",true);
@@ -954,6 +957,10 @@ void cInit::Exit()
 	mpConfig->SetBool("Graphics","LitParticles",mpConfig->GetBool("Graphics","LitParticles",true));
 	mpConfig->SetBool("Graphics","BetterWater",mpConfig->GetBool("Graphics","BetterWater",true));
 	mpConfig->SetBool("Graphics","HdrBloom",mpConfig->GetBool("Graphics","HdrBloom",true));
+	mpConfig->SetBool("Graphics","HdrOutput",mpConfig->GetBool("Graphics","HdrOutput",false));
+	mpConfig->SetBool("Graphics","HdrSystemBrightness",mpConfig->GetBool("Graphics","HdrSystemBrightness",true));
+	mpConfig->SetInt("Graphics","HdrPaperWhite",mpConfig->GetInt("Graphics","HdrPaperWhite",200));
+	mpConfig->SetInt("Graphics","HdrPeak",mpConfig->GetInt("Graphics","HdrPeak",1000));
 	mpConfig->SetString("Graphics","AmbientLight",mpConfig->GetString("Graphics","AmbientLight","Off"));
 	mpConfig->SetBool("Graphics","AntiAliasing",mpConfig->GetBool("Graphics","AntiAliasing",true));
 	mpConfig->SetBool("Graphics","Reflections",mpConfig->GetBool("Graphics","Reflections",true));

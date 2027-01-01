@@ -18,7 +18,8 @@ layout(std140, set = 0, binding = 259) uniform hplFragmentState
 	// x: eAlphaTestFunc
 	ivec4 alphaFunc;
 	// x: alpha test reference, y: 1 if the color follows the exposure of the modern light,
-	// z: 1 if the color is the one of a surface and hplLight shines on it
+	// z: 1 if the color is the one of a surface and hplLight shines on it,
+	// w: the value of white if the picture has HDR, or 0
 	vec4 alphaRef;
 } hplState;
 
@@ -59,6 +60,12 @@ void hplFinishFragment()
 		if(!pass) discard;
 	}
 	hplOutColor = hplFragColor;
+	// Menus over a world with HDR
+	if(hplState.alphaRef.w != 0.0)
+	{
+		hplOutColor.rgb = clamp(hplFragColor.rgb, 0.0, 1.0) * hplState.alphaRef.w;
+		return;
+	}
 	if(hplState.alphaRef.z != 0.0)
 	{
 		hplOutColor.rgb = ToDisplay(pow(clamp(hplFragColor.rgb, 0.0, 1.0), vec3(2.2)) * hplLight, texelFetch(hplExposure, ivec2(0), 0).r);

@@ -298,6 +298,7 @@ namespace hpl {
 
 				if(mpCurrentWorld3D)
 				{
+					mpGraphics->GetLowLevel()->BeginScene();
 					START_TIMING(RenderWorld)
 					mpGraphics->GetRenderer3D()->RenderWorld(mpCurrentWorld3D, pCamera3D,afFrameTime);
 					STOP_TIMING(RenderWorld)
@@ -310,6 +311,7 @@ namespace hpl {
 			START_TIMING(PostEffects)
 			mpGraphics->GetRendererPostEffects()->Render();
 			STOP_TIMING(PostEffects)
+			mpGraphics->GetLowLevel()->EndScene();
 		}
 		else
 		{

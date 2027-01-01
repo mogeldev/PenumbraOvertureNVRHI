@@ -106,7 +106,8 @@ namespace hpl {
 		float mfExposed;
 		/** 1 if the light of the rays shines on it, see cVertexStateNVRHI::mlLightRow */
 		float mfLit;
-		float mfPadding1;
+		/** The value of white in the picture, 0 if the color stays as it is */
+		float mfWhiteValue;
 	};
 
 	//---------------------------------------------------
@@ -137,6 +138,10 @@ namespace hpl {
 
 		void SetGammaCorrection(float afX){ mfGammaCorrection = afX; }
 		float GetGammaCorrection(){ return mfGammaCorrection; }
+
+		void SetHdrOutput(bool abX, bool abSystemBrightness, float afPaperWhite, float afPeak);
+		void BeginScene();
+		void EndScene();
 
 		void SetClipPlane(int alIdx, const cPlanef& aPlane);
 		cPlanef GetClipPlane(int alIdx, const cPlanef& aPlane){ return mvClipPlanes[alIdx]; }
@@ -454,6 +459,11 @@ namespace hpl {
 		void AddBatchVertex(const cVector3f &avPos, const cColor &aCol, const cVector3f &avTex, const cVector3f &avNormal);
 
 		bool CreatePresentPipeline(nvrhi::IFramebuffer *apFramebuffer);
+		/** Makes the bright parts of the finished world brighter than white. */
+		bool ExpandPicture();
+		void SetHdrBrightness(float afPaperWhite, float afPeak);
+		/** Takes the brightness from the system. It changes with the screen and with the settings of the system. */
+		void UpdateSystemBrightness();
 
 		cVulkanContext mContext;
 		nvrhi::CommandListHandle mpCommandList;
@@ -510,6 +520,19 @@ namespace hpl {
 		nvrhi::BindingSetHandle mpPresentBindings;
 		nvrhi::GraphicsPipelineHandle mpPresentPipeline;
 		nvrhi::Format mPresentFormat;
+
+		// HDR
+		float mfPaperWhite = 200.0f;
+		float mfPeak = 1000.0f;
+		bool mbSystemBrightness = false;
+		/** A world is drawn and EndScene did not happen yet. */
+		bool mbSceneOpen = false;
+		/** The value of white in the picture. It is smaller than 1 if there is something brighter than white. */
+		float mfWhiteValue = 1.0f;
+		cShaderStageNVRHI mExpandStage;
+		nvrhi::TextureHandle mpExpandInput;
+		nvrhi::BindingSetHandle mpExpandBindings;
+		nvrhi::GraphicsPipelineHandle mpExpandPipeline;
 
 		// Caches
 		std::unordered_map<cPipelineState, nvrhi::GraphicsPipelineHandle,

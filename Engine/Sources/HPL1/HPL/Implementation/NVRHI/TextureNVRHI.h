@@ -70,6 +70,8 @@ namespace hpl {
 
 		/** The picture to show now, NULL if there is no data yet. */
 		nvrhi::ITexture* GetCurrentTexture();
+		/** For copies of the screen. Makes a new, empty picture if the format is another one. \return NULL if that fails */
+		nvrhi::ITexture* UseFormat(nvrhi::Format aFormat);
 		nvrhi::ISampler* GetSampler();
 
 	private:

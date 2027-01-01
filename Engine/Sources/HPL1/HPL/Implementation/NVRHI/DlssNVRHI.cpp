@@ -445,7 +445,7 @@ namespace hpl {
 		}
 
 		// The same formats as for the screen, so that all pipelines fit.
-		desc.format = nvrhi::Format::RGBA8_UNORM;
+		desc.format = mpContext->GetColorFormat();
 		desc.initialState = nvrhi::ResourceStates::RenderTarget;
 		desc.debugName = "World color";
 		nvrhi::TextureHandle pColor = pDevice->createTexture(desc);
@@ -466,7 +466,7 @@ namespace hpl {
 
 		desc.width = mvScreenSize.x;
 		desc.height = mvScreenSize.y;
-		desc.format = nvrhi::Format::RGBA8_UNORM;
+		desc.format = mpContext->GetColorFormat();
 		desc.isRenderTarget = false;
 		desc.isUAV = true;
 		desc.initialState = nvrhi::ResourceStates::UnorderedAccess;
