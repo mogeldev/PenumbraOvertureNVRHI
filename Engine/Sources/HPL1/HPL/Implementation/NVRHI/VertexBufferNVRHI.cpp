@@ -212,6 +212,9 @@ namespace hpl {
 		}
 		if(alSize == 0 || !aArray.mSlice.IsValid()) return;
 
+		// Two uploads in a row would not wait for each other, and the place may be the same.
+		mpGraphics->GetCommandList()->setBufferState(aArray.mSlice.mpBuffer, nvrhi::ResourceStates::VertexBuffer | nvrhi::ResourceStates::IndexBuffer);
+		mpGraphics->GetCommandList()->commitBarriers();
 		mpGraphics->GetCommandList()->writeBuffer(aArray.mSlice.mpBuffer, apData, alSize, aArray.mSlice.mlOffset);
 		mpGraphics->OnUpload(alSize);
 	}

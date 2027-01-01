@@ -699,12 +699,31 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	// NVRHI waits for uploaded geometry, but not with the access that builds need to read vertices and indices.
+	static void WaitForGeometry(cVulkanContext *apContext, nvrhi::ICommandList *apCommandList)
+	{
+		VkMemoryBarrier2 barrier = { VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 };
+		barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+		barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+		barrier.dstStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+		barrier.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+		VkDependencyInfo info = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
+		info.memoryBarrierCount = 1;
+		info.pMemoryBarriers = &barrier;
+		// This is not allowed while something is drawn.
+		apCommandList->clearState();
+		apContext->vkCmdPipelineBarrier2(apCommandList->getNativeObject(nvrhi::ObjectTypes::VK_CommandBuffer), &info);
+	}
+
+	//-----------------------------------------------------------------------
+
 	bool cRayTracingNVRHI::DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings)
 	{
 		nvrhi::ICommandList *pCommandList = mpGraphics->GetCommandList();
 
 		mSectors.Update(apWorld);
 		CollectLightData(apWorld);
+		WaitForGeometry(mpGraphics->GetContext(), pCommandList);
 		CollectObjects(apWorld, apSettings);
 		if(mvInstances.empty()) return false;
 

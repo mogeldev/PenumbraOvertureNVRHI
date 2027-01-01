@@ -51,7 +51,7 @@ namespace hpl {
 		F(vkDestroySwapchainKHR) F(vkGetSwapchainImagesKHR) F(vkAcquireNextImageKHR) \
 		F(vkQueuePresentKHR) F(vkCreateSemaphore) F(vkDestroySemaphore) F(vkWaitSemaphores) \
 		F(vkCreateQueryPool) F(vkDestroyQueryPool) F(vkResetQueryPool) F(vkCmdBeginQuery) \
-		F(vkCmdEndQuery) F(vkGetQueryPoolResults) F(vkCmdClearAttachments)
+		F(vkCmdEndQuery) F(vkGetQueryPoolResults) F(vkCmdClearAttachments) F(vkCmdPipelineBarrier2)
 
 	/** Size of the arrays of textures and samplers for ray tracing */
 	const uint32_t klRayTracingTextures = 4096;
