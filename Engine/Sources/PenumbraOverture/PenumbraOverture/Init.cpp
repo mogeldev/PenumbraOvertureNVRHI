@@ -1010,7 +1010,7 @@ void cInit::Exit()
 	mpConfig->SetBool("Game","ShowMenu",mbShowMenu);
 	mpConfig->SetBool("Game","ShowIntro",mbShowIntro);
 
-	mpConfig->SetInt("Physics","PhysicsAccuracy",mPhysicsAccuracy);
+	mpConfig->SetInt("Physics","Accuracy",mPhysicsAccuracy);
 	mpConfig->SetFloat("Physics","UpdatesPerSec",mfPhysicsUpdatesPerSec);
 
 
