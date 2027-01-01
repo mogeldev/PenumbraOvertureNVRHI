@@ -26,6 +26,12 @@ float SurfaceWeight(texture2D surfaces, Camera c, ivec2 pixel, vec3 position, ve
 	return pow(max(dot(normal, surface.xyz), 0.0), 16.0) * exp(-offset / (0.01 + 0.01 * surface.w));
 }
 
+/** How many pictures are put together. Few rays find a light in dark places, so those need more of them. */
+float MaxPictures(vec3 last, float normal, float dark)
+{
+	return mix(dark, normal, smoothstep(0.002, 0.02, dot(last, vec3(0.2126, 0.7152, 0.0722))));
+}
+
 /** The light for a pixel of the real picture */
 vec3 ReadLight(texture2D light, texture2D surfaces, vec2 uv, vec3 position, vec3 normal)
 {

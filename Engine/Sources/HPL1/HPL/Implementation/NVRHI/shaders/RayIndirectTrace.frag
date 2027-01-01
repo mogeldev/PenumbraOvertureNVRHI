@@ -15,6 +15,7 @@ layout(location = 1) out vec4 outSurface;
 const int RAYS = 4;
 // Slow enough against noise and fast enough for a moving flashlight
 const float MAX_PICTURES = 20.0;
+const float MAX_DARK_PICTURES = 64.0;
 // In meters
 const float AMBIENT_DISTANCE = 4.0;
 
@@ -76,7 +77,8 @@ void main()
 	////////////////////////////////
 	// Light of the pictures before, at the place where the surface was
 	vec3 last;
-	float pictures = min(min(KnownLight(position, normal, last), MAX_PICTURES - 1.0), PictureLimit(position));
+	float pictures = KnownLight(position, normal, last);
+	pictures = min(min(pictures, MaxPictures(last, MAX_PICTURES, MAX_DARK_PICTURES) - 1.0), PictureLimit(position));
 	if(pictures > 0.0) light = mix(last, light, 1.0 / (pictures + 1.0));
 	// One broken value would stay forever.
 	if(any(isnan(light)) || any(isinf(light))) light = vec3(0.0);
