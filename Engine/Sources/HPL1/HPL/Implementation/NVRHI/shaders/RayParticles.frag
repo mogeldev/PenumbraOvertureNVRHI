@@ -36,6 +36,9 @@ void main()
 {
 	outLight = vec4(0.0);
 	uvec2 pixel = uvec2(gl_FragCoord.xy);
+	// The GPU draws blocks of 2x2 pixels, so this also runs for the row after an odd last one.
+	// There is no entry for it, and what is there instead would lead to undefined addresses.
+	if(pixel.y >= particles.z) return;
 	// Instance, its first row and the number of its vertices
 	uint entry = particles.x + pixel.y * 3u;
 	uint vertex = (pixel.y - lightLists[entry + 1u]) * uint(textureSize(particleLight, 0).x) + pixel.x;

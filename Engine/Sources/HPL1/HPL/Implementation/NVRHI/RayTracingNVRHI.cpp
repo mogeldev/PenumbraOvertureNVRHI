@@ -821,6 +821,7 @@ namespace hpl {
 		// The rows are at the end of the lists, see CollectObjects.
 		constants.mvParticles[0] = (uint32_t)(mvLightLists.size() - mvParticleRows.size());
 		constants.mvParticles[1] = bModernLight && GetBetterWater() ? 1 : 0;
+		constants.mvParticles[2] = (uint32_t)(mvParticleRows.size() / 3);
 		for(size_t i=0; i<mvChangedLights.size(); ++i)
 		{
 			const cLastLight &light = mvChangedLights[i].first;
