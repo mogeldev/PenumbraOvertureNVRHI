@@ -5622,8 +5622,7 @@ void NewtonBodyAddBuoyancyForce(const NewtonBody* body, dFloat density, dFloat l
                                 dFloat angularViscosity, const dFloat* gravity,
                                 NewtonGetBuoyancyPlane planeCallback, void* context) {
     auto* b = bodyOf(body);
-    if (!b || b->mass <= kEpsilon || !planeCallback || !gravity || !b->collision || !b->active ||
-        b->sleeping)
+    if (!b || b->mass <= kEpsilon || !planeCallback || !gravity || !b->collision || !b->active)
         return;
     dFloat matrix[16];
     std::copy(b->matrix.m.begin(), b->matrix.m.end(), matrix);
@@ -5656,8 +5655,9 @@ void NewtonBodyAddBuoyancyForce(const NewtonBody* body, dFloat density, dFloat l
     // Apply buoyancy at the submerged centroid to produce natural righting torque.
     const dFloat subCentreOffset = -halfDepth * static_cast<dFloat>(0.5) * (1 - submerged);
     b->torque += cross(normal * subCentreOffset, buoyant);
-    b->sleeping = 0;
-    b->freezeCounter = 0;
+    // A sleeping body only gets the force. The update wakes it if that disturbs its equilibrium.
+    if (!b->sleeping)
+        b->freezeCounter = 0;
 }
 
 void NewtonBodyForEachPolygonDo(const NewtonBody* body, NewtonCollisionIterator callback) {
