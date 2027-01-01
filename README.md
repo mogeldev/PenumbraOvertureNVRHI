@@ -26,9 +26,11 @@ The engine and game code of *Penumbra: Overture* for 64-bit Windows and Linux. Y
 This is a fork of [NakedPenumbra](https://github.com/atsb/NakedPenumbra) by atsb, which serves as its base. The fork adds:
 
 - **Vulkan 1.3 renderer**, built on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI), the rendering interface from NVIDIA
-- **Ray tracing** with soft shadows, indirect light, reflections and smooth edges, and a modern light with exposure, light beams, HDR bloom and shadows of fences
+- **Ray tracing** with soft shadows, indirect light, reflections and smooth edges, and a modern light with exposure, light beams, lit smoke and steam, better water, HDR bloom and shadows of fences
 - **DLSS** Super Resolution with the models of DLSS 4 and 4.5, and optional Ray Reconstruction
 - **Launcher** with a setup for the first start, all settings, key bindings and gamepad buttons. It also shows roughly how much frame rate the ray tracing effects cost
+- **Display modes:** window, borderless window and exclusive full screen
+- **Fixes**, for example for black surfaces and for objects that stayed on the ground under water
 
 macOS and Android are not supported.
 
@@ -197,7 +199,7 @@ Pushing a version tag like `v0.1.0` starts [`release.yml`](.github/workflows/rel
 - `PenumbraOverture-linux-x86_64.AppImage`
 - `SHA256SUMS.txt`
 
-A tag with a hyphen like `v0.1.0-beta.1` becomes a pre-release. Started by hand, the workflow builds and packs everything but publishes nothing.
+A tag with a hyphen like `v0.1.0-beta.2` becomes a pre-release. Started by hand, the workflow builds and packs everything but publishes nothing.
 
 ## Diagnostics
 

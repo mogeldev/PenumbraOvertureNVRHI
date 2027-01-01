@@ -1,6 +1,6 @@
 # Ray Tracing
 
-The Vulkan backend can light the solid objects with rays. On top of that there are soft shadows, indirect light, reflections, smooth edges and a modern look for the light with light beams and HDR bloom. Without them the picture is meant to be the same as without rays, so that every difference is a mistake that can be found.
+The Vulkan backend can light the solid objects with rays. On top of that there are soft shadows, indirect light, reflections, smooth edges and a modern look for the light with light beams, lit particles, better water and HDR bloom. Without them the picture is meant to be the same as without rays, so that every difference is a mistake that can be found.
 
 ## Try it
 
@@ -93,7 +93,7 @@ With the modern light and `SetFenceShadows`, materials with holes cast shadows t
 
 ## Modern light
 
-This look is not meant to be the one of the original game. It changes the light of solid objects, and everything else is drawn on top like before. [Light beams](#light-beams) and [HDR bloom](#hdr-bloom) come after that.
+This look is not meant to be the one of the original game. It changes the light of solid objects, and everything else is drawn on top like before. [Lit particles](#lit-particles), [better water](#better-water), [light beams](#light-beams) and [HDR bloom](#hdr-bloom) have their own sections.
 
 - **No limit:** The colors of the game become linear values, and a lamp is `LAMP_STRENGTH` times as bright as its color. The light goes into a picture of its own with 16 bit floats. Highlights depend on the angle of the light too.
 - **No flat ambient light:** The ambient light of the level only arrives along rays that have up to 4 meters of room, so corners get dark. The indirect light bounces several times, as far as the surfaces were in the last picture. This is always on with the modern light. The game leaves the ambient light of the level out by default, then all light comes from lamps. `cRenderer3D::SetAmbientPart` decides how much of it is drawn. Saved games and enemies still use the full value.
@@ -164,7 +164,7 @@ Bright things like lamps spread light around them. This needs the modern light a
 - Things with an illumination map glow in reflections.
 - `RayTransparent.glsl` adds fog and the nearest 4 transparent objects, particles, billboards and beams on the way of the ray. Particles face the camera there too, and the ones more than 40 meters away are left out. `SetReflectionEffects` turns all of them off except the fog, which needs no ray of its own.
 
-**Water:** The normal renderer still draws it. `RayWater.frag` blends sharp reflections with small waves over it. Water is every transparent material with `water` in its name, apart from splashes, drops and signs, and only where the surface is flat. The reflections of each surface are drawn right after the surface itself, so things in front of the water stay in front.
+**Water:** The normal renderer draws it, or `RayWaterBelow.frag` with the [better water](#better-water). `RayWater.frag` blends sharp reflections with small waves over it. Water is every transparent material with `water` in its name, apart from splashes, drops and signs, and only where the surface is flat. The reflections of each surface are drawn right after the surface itself, so things in front of the water stay in front.
 
 Water and wet rock reflect more than real ones. Real water only sends back 2 to 4 percent from above, in the dark levels that could not be seen.
 
@@ -183,7 +183,7 @@ Every picture is drawn a part of a pixel further, and `RayAntiAliasing.frag` mix
 
 With DLSS the world is drawn into a smaller picture, and a neural network of NVIDIA makes one with the size of the screen out of it and the ones before. Post effects, menus and text come later with all pixels.
 
-- `cDlssNVRHI` talks to the NVIDIA driver directly. It declares the few functions it needs, so there is nothing of the DLSS SDK in this project, neither for building nor in a release. The model is in `nvngx_dlss.dll`, which the player puts next to the game.
+- `cDlssNVRHI` talks to the NVIDIA driver directly. It declares the few functions it needs, so building needs nothing of the DLSS SDK. The model is in `nvngx_dlss.dll` next to the game. The Windows zip of a release has this file, and `PENUMBRA_BUNDLE_DLSS` downloads it for your own build.
 - `cLowLevelGraphicsNVRHI::SetWorldTarget` changes where everything is drawn, between `BeginWorld` and `EndWorld`. The screen seems to be smaller for the renderer in this time.
 - `RayMotion.frag` writes the depth and the way of every pixel since the last picture. It uses the same ray as the smooth edges.
 - Regular DLSS gets the picture after tone mapping, including fog and transparent objects.
@@ -192,7 +192,7 @@ With DLSS the world is drawn into a smaller picture, and a neural network of NVI
 
 ### Ray Reconstruction
 
-With `RayReconstruction="true"` and `ModernLight="true"`, the game asks NGX for Ray Reconstruction. The driver can supply the model, or you can put `nvngx_dlssd.dll` alongside the usual `nvngx_dlss.dll`. The Super Resolution model setting applies only when using regular DLSS.
+With `RayReconstruction="true"` and `ModernLight="true"`, the game asks NGX for Ray Reconstruction. The model is in `nvngx_dlssd.dll`, which is also in the Windows zip of a release, or the driver supplies it. The Super Resolution model setting applies only when using regular DLSS.
 
 `RayReconstruction.frag` traces one unfiltered reflection per reflective pixel at the DLSS input resolution. It writes HDR color, depth, motion, world-space normal, roughness, diffuse and specular albedo and reflection hit distance from the same camera sample. Indirect light still uses the engine's own filter. NGX reconstructs the lighting at display resolution before exposure and tone mapping. `RayReconstructionResolve.frag` restores the mask for surfaces drawn by the normal renderer.
 
@@ -251,6 +251,7 @@ For a shimmer test, set `PENUMBRA_TEST_METAL` to `native`, `dlss` or `rr` and ru
 - Materials without lights, for example `Flat` and `EnvironmentMapReflect`, are drawn by the normal renderer. They still cast shadows.
 - Large meshes such as a floor spanning several rooms can still have long light lists. At the start of the levels of the game the longest one has 11 lights, and the average is 2 or less.
 - Light beams are added over transparent objects too, as if those were as far away as the solid surface behind them. Reflections do not show the beams.
+- Reflections show water as in the original game, also with the better water. Under the better water, places that the camera does not see are replaced with what is straight behind the surface, so edges can look wrong there.
 - HDR bloom only sees what is in the picture, so the glow of a lamp goes away when the lamp leaves the screen. While depth of field or motion blur is active the edges are not smooth, then small lamps can flicker in it.
 - Reflections do not show halos or other reflections. Light on things that the camera does not see has no indirect light there, only a part of the ambient light.
 - Indirect light needs up to 20 pictures to follow things that move. After a lamp was switched it has more noise for a moment. Surfaces with an illumination map, the sky and transparent objects do not give any.
