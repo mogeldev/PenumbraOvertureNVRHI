@@ -24,7 +24,7 @@ void main()
 	if(coverage < 4.0)
 	{
 		Hit hit;
-		if(!TraceVisible(camera.position.xyz, CameraRay(camera, uv), view.x, view.y, hit)) discard;
+		if(!TraceVisible(camera.position.xyz, CameraRay(camera, uv), view.x, view.y, hit)) { discard; return; }
 		if((instances[hit.instance].flags & INSTANCE_LIT) == 0) discard;
 	}
 	ivec2 pixel = ivec2(uv * vec2(textureSize(reconstructed, 0)));

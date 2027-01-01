@@ -9,9 +9,10 @@ void main()
 {
 	vec3 ray = PixelRay(gl_FragCoord.xy);
 	Hit hit;
-	if(!TraceVisible(camera.position.xyz, ray, view.x, view.y, hit)) discard;
+	// The GPU can run on after a discard, and without a hit it would read from undefined addresses.
+	if(!TraceVisible(camera.position.xyz, ray, view.x, view.y, hit)) { discard; return; }
 	Instance i = instances[hit.instance];
-	if((i.flags & INSTANCE_LIT) == 0) discard;
+	if((i.flags & INSTANCE_LIT) == 0) { discard; return; }
 
 	Surface s = LoadSurface(hit, i, ray, PixelRay(gl_FragCoord.xy + vec2(1,0)), PixelRay(gl_FragCoord.xy + vec2(0,1)));
 	vec3 reflection = vec3(0.0);
