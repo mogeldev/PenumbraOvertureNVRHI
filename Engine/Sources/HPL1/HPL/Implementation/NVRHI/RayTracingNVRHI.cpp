@@ -659,7 +659,7 @@ namespace hpl {
 
 		if(!mVertexStage.Create(pDevice, "Present.vert", eGpuProgramType_Vertex) ||
 			!mLitPass.Create(pDevice, "RayLitObjects.frag") || !mModernLitPass.Create(pDevice, "RayLitObjects.frag") ||
-			!mWaterPass.Create(pDevice, "RayWater.frag") || !mParticlePass.Create(pDevice, "RayParticles.frag") || !mIndirectLight.Init(pDevice, "RayIndirectTrace.frag", 3) ||
+			!mWaterPass.Create(pDevice, "RayWater.frag") || !mWaterBelowPass.Create(pDevice, "RayWaterBelow.frag") || !mParticlePass.Create(pDevice, "RayParticles.frag") || !mIndirectLight.Init(pDevice, "RayIndirectTrace.frag", 3) ||
 			!mReflections.Init(pDevice, "RayReflectionTrace.frag", 1) || !mModernLight.Init(pDevice) ||
 			!mLightBeams.Init(pDevice) || !mAntiAliasing.Init(pDevice) || !mBloom.Init(pDevice) ||
 			!mMotionPass.Create(pDevice, "RayMotion.frag")) return false;
@@ -801,6 +801,7 @@ namespace hpl {
 		constants.mvCounts[3] = (uint32_t)mvLights.size();
 		// The rows are at the end of the lists, see CollectObjects.
 		constants.mvParticles[0] = (uint32_t)(mvLightLists.size() - mvParticleRows.size());
+		constants.mvParticles[1] = bModernLight && GetBetterWater() ? 1 : 0;
 		for(size_t i=0; i<mvChangedLights.size(); ++i)
 		{
 			const cLastLight &light = mvChangedLights[i].first;
@@ -953,9 +954,18 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cRayTracingNVRHI::BeforeTransparentDrawn(iRenderable *apObject)
+	{
+		if(!mbDrawn || mConstants.mvParticles[1] == 0 || m_mapWater.find(apObject) == m_mapWater.end()) return;
+		if(!CopyPicture(GetContext(NULL), mpGraphics->GetFinishedPicture(), mpWaterBackground, "Picture without water"))
+			mConstants.mvParticles[1] = 0;
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cRayTracingNVRHI::OnTransparentDrawn(iRenderable *apObject, cCamera3D *apCamera)
 	{
-		if(!mbDrawn || mConstants.mvMirror[0] == 0) return;
+		if(!mbDrawn || (mConstants.mvMirror[0] == 0 && mConstants.mvParticles[1] == 0)) return;
 		auto it = m_mapWater.find(apObject);
 		if(it == m_mapWater.end()) return;
 
@@ -1087,9 +1097,13 @@ namespace hpl {
 		const bool bIndirectLight = mConstants.mvEffects[1] != 0;
 		mConstants.mvCounts[1] = alInstance;
 		PrepareShaders();
-		mWaterPass.Draw(GetContext(pTextures), mpGraphics->GetFramebuffer(), GetPictureSet(
+		const cRayPassContextNVRHI context = GetContext(pTextures);
+		nvrhi::IBindingSet *pPictures = GetPictureSet(
 			bIndirectLight ? mIndirectLight.GetLight() : NULL, bIndirectLight ? mIndirectLight.GetSurfaces() : NULL,
-			mConstants.mvLook[0] != 0 ? mModernLight.GetExposure() : NULL, NULL), true, true, apPart);
+			mConstants.mvLook[0] != 0 ? mModernLight.GetExposure() : NULL,
+			mConstants.mvParticles[1] != 0 ? mpWaterBackground.Get() : NULL);
+		if(mConstants.mvParticles[1] != 0) mWaterBelowPass.Draw(context, mpGraphics->GetFramebuffer(), pPictures, true, false, apPart);
+		if(mConstants.mvMirror[0] != 0) mWaterPass.Draw(context, mpGraphics->GetFramebuffer(), pPictures, true, true, apPart);
 	}
 
 	//-----------------------------------------------------------------------
@@ -1200,7 +1214,8 @@ namespace hpl {
 				if(bHoleShadow && (apSettings->mShowShadows == eRendererShowShadows_All ||
 					(apSettings->mShowShadows == eRendererShowShadows_Static && pMesh->IsStatic())))
 					lMask |= eRayMask_HoleShadow;
-				if(bMeshVisible && bTransparent && GetReflections() && GetMaterial(pMaterial).mbWater)
+				const bool bBetterWater = GetModernLight() && GetBetterWater();
+				if(bMeshVisible && bTransparent && (GetReflections() || bBetterWater) && GetMaterial(pMaterial).mbWater)
 					lMask |= eRayMask_Water;
 				// The shape does not move if there is no matrix.
 				cMatrixf *pMatrix = pSub->GetModelMatrix(NULL);
@@ -1248,7 +1263,7 @@ namespace hpl {
 				////////////////////////////////
 				// Place in the world
 				nvrhi::rt::InstanceDesc desc;
-				if((lMask & eRayMask_Visible) && (instance.mlFlags & eRayInstanceFlag_Lit))
+				if(((lMask & eRayMask_Visible) && (instance.mlFlags & eRayInstanceFlag_Lit)) || ((lMask & eRayMask_Water) && bBetterWater))
 					instance.mlLightList = SelectLights(pSub, mesh, pMatrix);
 				if(pMatrix)
 				{

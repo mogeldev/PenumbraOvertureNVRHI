@@ -264,6 +264,9 @@ static std::vector<cOption> gvOptions = {
 	{eTab_RayTracing, "Lit particles", "Graphics", "LitParticles", eOption_Bool, "true",
 		"Smoke, steam, dust and snow get the light of the lamps around them. Needs Modern light. Only costs frame rate near them.", 0, 0, {},
 		[] { return UseRayTracing() && GetBool("Graphics", "ModernLight", true); }, "0 to -12%"},
+	{eTab_RayTracing, "Better water", "Graphics", "BetterWater", eOption_Bool, "true",
+		"Water bends the view, gets murky with its depth and is dark without light. Needs Modern light. Only costs frame rate near water.", 0, 0, {},
+		[] { return UseRayTracing() && GetBool("Graphics", "ModernLight", true); }, "0 to -21%"},
 	{eTab_RayTracing, "HDR bloom", "Graphics", "HdrBloom", eOption_Bool, "true",
 		"Only bright things like lamps glow, in place of the bloom of the original game. Needs Modern light, and Bloom on the page Graphics.", 0, 0, {},
 		[] { return UseRayTracing() && GetBool("Graphics", "ModernLight", true) && UsePostEffects() && GetBool("Graphics", "Bloom", true); }, "0%"},
@@ -596,12 +599,12 @@ struct cRayLevel
 
 // Only effects. DLSS is a choice of its own, and the ambient light is a matter of taste.
 static const std::vector<cRayLevel> gvRayLevels = {
-	{"Low", {{"IndirectLight", "true"}, {"ModernLight", "true"}, {"LitParticles", "true"}, {"HdrBloom", "true"}, {"SoftShadows", "false"}, {"LightBeams", "false"},
+	{"Low", {{"IndirectLight", "true"}, {"ModernLight", "true"}, {"LitParticles", "true"}, {"HdrBloom", "true"}, {"SoftShadows", "false"}, {"LightBeams", "false"}, {"BetterWater", "false"},
 		{"Reflections", "false"}, {"FenceShadows", "false"}, {"ReflectionEffects", "false"}}},
 	{"Medium", {{"IndirectLight", "true"}, {"ModernLight", "true"}, {"LitParticles", "true"}, {"HdrBloom", "true"}, {"SoftShadows", "true"}, {"LightBeams", "true"},
-		{"Reflections", "true"}, {"FenceShadows", "false"}, {"ReflectionEffects", "false"}}},
+		{"BetterWater", "true"}, {"Reflections", "true"}, {"FenceShadows", "false"}, {"ReflectionEffects", "false"}}},
 	{"High", {{"IndirectLight", "true"}, {"ModernLight", "true"}, {"LitParticles", "true"}, {"HdrBloom", "true"}, {"SoftShadows", "true"}, {"LightBeams", "true"},
-		{"Reflections", "true"}, {"FenceShadows", "true"}, {"ReflectionEffects", "true"}}},
+		{"BetterWater", "true"}, {"Reflections", "true"}, {"FenceShadows", "true"}, {"ReflectionEffects", "true"}}},
 };
 
 static bool IsRayLevel(const cRayLevel &aLevel)

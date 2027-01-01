@@ -1097,6 +1097,8 @@ namespace hpl {
 
 			iTexture *pRefraction = pMaterial->GetTexture(eMaterialTexture_Refraction);
 
+			if(pRayTracing) pRayTracing->BeforeTransparentDrawn(pObject);
+
 			if(mRenderSettings.mbDepthTest != bDepthTest)
 			{
 				mpLowLevelGraphics->SetDepthTestActive(bDepthTest);

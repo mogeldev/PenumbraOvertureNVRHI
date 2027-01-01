@@ -86,6 +86,7 @@ The most important entries:
 | `AmbientLight` | `Graphics` | `Off` | `Off`, `Dim` or `Original`. How much of the flat ambient light of the original game is left, only with Modern light |
 | `LightBeams` | `Graphics` | `true` | Dust in the air makes the light of lamps visible, only with Modern light |
 | `LitParticles` | `Graphics` | `true` | Smoke, steam, dust and snow get the light of the lamps around them, only with Modern light |
+| `BetterWater` | `Graphics` | `true` | Water bends the view, gets murky with its depth and is dark without light, only with Modern light |
 | `HdrBloom` | `Graphics` | `true` | Only bright things like lamps glow, in place of the original bloom. Needs Modern light, `Bloom` and `PostEffects` |
 | `Reflections` | `Graphics` | `true` | Reflections on metal, wet rock, glass and water, only with ray tracing |
 | `ReflectionEffects` | `Graphics` | `true` | Particles and transparent objects in reflections. `false` gives a higher frame rate |

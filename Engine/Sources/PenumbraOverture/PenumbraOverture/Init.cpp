@@ -477,6 +477,7 @@ bool cInit::Init(tString asCommandLine)
 		pRayTracing->SetFenceShadows(mpConfig->GetBool("Graphics","FenceShadows",true));
 		pRayTracing->SetLightBeams(mpConfig->GetBool("Graphics","LightBeams",true));
 		pRayTracing->SetLitParticles(mpConfig->GetBool("Graphics","LitParticles",true));
+		pRayTracing->SetBetterWater(mpConfig->GetBool("Graphics","BetterWater",true));
 		pRayTracing->SetHdrBloom(mpConfig->GetBool("Graphics","HdrBloom",true));
 		// Only the modern light has enough light from the surfaces to do without it.
 		if(pRayTracing->GetModernLight())
@@ -946,6 +947,7 @@ void cInit::Exit()
 	mpConfig->SetBool("Graphics","FenceShadows",mpConfig->GetBool("Graphics","FenceShadows",true));
 	mpConfig->SetBool("Graphics","LightBeams",mpConfig->GetBool("Graphics","LightBeams",true));
 	mpConfig->SetBool("Graphics","LitParticles",mpConfig->GetBool("Graphics","LitParticles",true));
+	mpConfig->SetBool("Graphics","BetterWater",mpConfig->GetBool("Graphics","BetterWater",true));
 	mpConfig->SetBool("Graphics","HdrBloom",mpConfig->GetBool("Graphics","HdrBloom",true));
 	mpConfig->SetString("Graphics","AmbientLight",mpConfig->GetString("Graphics","AmbientLight","Off"));
 	mpConfig->SetBool("Graphics","AntiAliasing",mpConfig->GetBool("Graphics","AntiAliasing",true));

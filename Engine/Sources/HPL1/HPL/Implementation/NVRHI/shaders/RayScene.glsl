@@ -101,7 +101,7 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	// Light in the air: part that the dust in one meter sends on, 1 if the alpha channel of the modern
 	// light is the depth, 1 if there is a last picture
 	vec4 beams;
-	// x: where the list with the rows of particleLight starts in lightLists
+	// x: where the list with the rows of particleLight starts in lightLists, y: 1 for the better water
 	uvec4 particles;
 };
 

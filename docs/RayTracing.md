@@ -17,6 +17,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, `VK_KHR_accelerat
 | Ambient light of the levels, off by default with Modern light | `AmbientLight="Dim"` or `"Original"` turns it on | |
 | Light beams, on by default, need Modern light | `LightBeams="false"` turns them off | |
 | Lit particles, on by default, need Modern light | `LitParticles="false"` turns them off | |
+| Better water, on by default, needs Modern light | `BetterWater="false"` turns it off | |
 | HDR bloom, on by default, needs Modern light and the bloom of the game | `HdrBloom="false"` brings the original bloom back | |
 | Reflections, on by default | `Reflections="false"` turns them off | |
 | Particles and transparent objects in reflections, on by default | `ReflectionEffects="false"` turns them off | |
@@ -80,7 +81,7 @@ With the modern light and `SetFenceShadows`, materials with holes cast shadows t
 
 ## Effects
 
-`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetFenceShadows`, `SetLightBeams`, `SetLitParticles`, `SetHdrBloom`, `SetReflections`, `SetReflectionEffects`, `SetAntiAliasing`, `SetDlss` and `SetRayReconstruction` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
+`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetFenceShadows`, `SetLightBeams`, `SetLitParticles`, `SetBetterWater`, `SetHdrBloom`, `SetReflections`, `SetReflectionEffects`, `SetAntiAliasing`, `SetDlss` and `SetRayReconstruction` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
 
 **Soft shadows:** `LightVisibility` sends 4 rays to the edge of the lamp and 12 more if they do not agree. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
 
@@ -125,6 +126,20 @@ In the game, smoke, dust and snow always have the color of their texture, also w
 - There is no noise that changes with every picture, or the particles would flicker.
 - The picture has room for 65536 corners. Particles without room look like in the game.
 - Billboards and beams are not lit.
+
+## Better water
+
+The water of the game is a flat picture over the floor. It looks the same at every depth, and the one of the ice cave also glows in the dark.
+
+1. `BeforeTransparentDrawn` copies the picture before the normal renderer draws the water.
+2. `RayWaterBelow.frag` replaces the water. It bends the view at the waves, follows it to the floor with a ray and reads the color of that place from the copy. Places that the camera does not see show what is straight behind the water.
+3. `RayWater.frag` blends the reflections over it, if they are on.
+
+- `GetWater` makes the values from the material: acid and dirty puddles (`Modulative`, `Water`) take the color of their texture, dark water (`Alpha`) its alpha channel, and everything else is clear water.
+- `film` is water that is added everywhere, or flat puddles would have no color.
+- `BEND` in `RayWater.glsl` is how strong the waves bend the view.
+- Seen from below, flat views show a mirror, like in real water.
+- `FindWater` also sets safe values for pixels without water. The GPU can run on after a `discard`, and reading vertices through undefined addresses crashed it.
 
 ## HDR bloom
 
@@ -203,6 +218,8 @@ Raster depth, fog, transparent objects, water, light beams and bloom stay at dis
 | `shaders/RayToneMapping.glsl` | `ToDisplay` and `FromDisplay`, between light and display values |
 | `shaders/RayBeamsTrace.frag` | The light in the air |
 | `shaders/RayParticles.frag` | The light for particles |
+| `shaders/RayWater.glsl` | What the two passes for water have in common |
+| `shaders/RayWaterBelow.frag` | What is under the better water |
 | `shaders/RayBloom.glsl` | What the passes of the bloom have in common |
 | `shaders/RayLitObjects.frag` | Puts it together for every pixel |
 

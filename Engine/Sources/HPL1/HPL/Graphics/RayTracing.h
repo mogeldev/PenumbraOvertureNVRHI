@@ -75,6 +75,10 @@ namespace hpl {
 		void SetLitParticles(bool abX){ mbLitParticles = abX;}
 		bool GetLitParticles() const { return mbLitParticles;}
 
+		/** Water bends the view and gets darker with its depth, and only shines where there is light. Only with the modern light. */
+		void SetBetterWater(bool abX){ mbBetterWater = abX;}
+		bool GetBetterWater() const { return mbBetterWater;}
+
 		/** Bright things spread light around them, in place of the bloom of the game. Only with the modern light. */
 		void SetHdrBloom(bool abX){ mbHdrBloom = abX;}
 		bool GetHdrBloom() const { return mbHdrBloom;}
@@ -125,6 +129,9 @@ namespace hpl {
 		 */
 		virtual bool DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings)=0;
 
+		/** Has to be called before each transparent object is drawn. Water needs the picture without it. */
+		virtual void BeforeTransparentDrawn(iRenderable *apObject)=0;
+
 		/**
 		 * Has to be called after each transparent object was drawn, from back to front.
 		 * Water gets its reflections here, so that they are behind everything in front of it.
@@ -138,6 +145,7 @@ namespace hpl {
 		bool mbFenceShadows = false;
 		bool mbLightBeams = false;
 		bool mbLitParticles = false;
+		bool mbBetterWater = false;
 		bool mbHdrBloom = false;
 		bool mbAntiAliasing;
 		bool mbReflections;

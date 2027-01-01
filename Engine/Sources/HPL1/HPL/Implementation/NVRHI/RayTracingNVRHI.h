@@ -354,6 +354,7 @@ namespace hpl {
 
 		void SetDlss(eDlssMode aMode, int alModel);
 		bool DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
+		void BeforeTransparentDrawn(iRenderable *apObject);
 		void OnTransparentDrawn(iRenderable *apObject, cCamera3D *apCamera);
 		void BeginWorld(bool abNeedsDepth, bool abNeedsSize);
 		bool EndWorld(bool abBloom);
@@ -565,6 +566,7 @@ namespace hpl {
 		cRayPassNVRHI mLitPass;
 		cRayPassNVRHI mModernLitPass;
 		cRayPassNVRHI mWaterPass;
+		cRayPassNVRHI mWaterBelowPass;
 		cRayPassNVRHI mParticlePass;
 		nvrhi::FramebufferHandle mpParticleTarget;
 		nvrhi::BindingLayoutHandle mpLayout;
@@ -597,6 +599,8 @@ namespace hpl {
 		bool mbBeams = false;
 		/** The number of the instance for every water surface */
 		std::unordered_map<const iRenderable*, uint32_t> m_mapWater;
+		/** What is behind the water that is drawn next */
+		nvrhi::TextureHandle mpWaterBackground;
 		bool mbHasTransparent = false;
 
 		cTextureArrayNVRHI mTextures;
