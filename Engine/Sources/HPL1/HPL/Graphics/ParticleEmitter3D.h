@@ -165,6 +165,8 @@ namespace hpl {
 
 		bool mbUsesDirection;
 
+		// The view that the vertices were made for
+		cMatrixf m_mtxGfxView = cMatrixf::Identity;
 
 		// NEW
 		bool mbUsePartSpin;

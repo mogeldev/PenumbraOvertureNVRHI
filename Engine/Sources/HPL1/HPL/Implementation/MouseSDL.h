@@ -42,6 +42,7 @@ namespace hpl {
 
 		/** Returns relative mouse motion mapped into the virtual screen. */
 		cVector2f GetRelPosition();
+		cVector2f GetNewRelPosition();
 
 		void Reset();
 
@@ -58,6 +59,8 @@ namespace hpl {
 	private:
 		cVector2f mvMouseAbsPos;
 		cVector2f mvMouseRelPos;
+		// Already taken from SDL, but not part of an update yet. In window coordinates.
+		cVector2f mvNewRelPos;
 
 		std::vector<bool> mvMButtonArray;
 

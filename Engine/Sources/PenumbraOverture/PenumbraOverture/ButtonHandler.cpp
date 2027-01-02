@@ -1021,6 +1021,21 @@ tString cButtonHandler::GetGamepadActionName(const tString &asInputName,const tS
 
 //-----------------------------------------------------------------------
 
+cVector2f cButtonHandler::GetNewLook()
+{
+	// The same conditions as in Update
+	if(mState != eButtonHandlerState_Game || mpInit->mbHasHaptics || mpPlayer->IsActive()==false || mpPlayer->IsDead() ||
+		mpInit->mpDeathMenu->IsActive() || mpInit->mpNumericalPanel->IsActive() ||
+		mpInit->mpNotebook->IsActive() || mpInit->mpInventory->IsActive())
+	{
+		return cVector2f(0,0);
+	}
+
+	return mpInput->GetMouse()->GetNewRelPosition() / mpLowLevelGraphics->GetVirtualSize() * mfMouseSensitivity;
+}
+
+//-----------------------------------------------------------------------
+
 void cButtonHandler::UpdateGamepadUiState(float afTimeStep)
 {
 	iGamepad *pGamepad = mpInput ? mpInput->GetGamepad() : NULL;

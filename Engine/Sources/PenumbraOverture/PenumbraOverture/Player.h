@@ -227,6 +227,9 @@ public:
 	void Reset();
 	void OnDraw();
 	void OnPostSceneDraw();
+	/** Turns the view by the newest movement of the mouse, for one frame. The next update does it for good. */
+	bool OnExtraFrameStart();
+	void OnExtraFrameEnd();
 
 	/////////////////////////////////////////
 	//Saving
@@ -405,6 +408,8 @@ private:
 
     cCamera3D *mpCamera;
 	float mfLookSpeed;
+	bool mbViewMoved = false;
+	cVector2f mvSavedPitchYaw;
 	float mfCameraHeightAdd;
 
 	cHapticGameCamera* mpHapticCamera;

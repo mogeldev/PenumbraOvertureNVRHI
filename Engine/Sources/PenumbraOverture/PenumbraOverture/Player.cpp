@@ -1731,6 +1731,35 @@ void cPlayer::OnDraw()
 	mvStates[mState]->OnDraw();
 }
 
+bool cPlayer::OnExtraFrameStart()
+{
+	const cVector2f vLook = mpInit->mpButtonHandler->GetNewLook() * (mvStates[mState]->GetLookMul() * mfLookSpeed);
+	if(vLook.x == 0 && vLook.y == 0) return false;
+
+	mbViewMoved = true;
+	mvSavedPitchYaw = cVector2f(mpCamera->GetPitch(), mpCamera->GetYaw());
+	const cMatrixf mtxOldView = mpCamera->GetViewMatrix();
+
+	mpCamera->AddYaw(-vLook.x);
+	mpCamera->AddPitch(mpInit->mpButtonHandler->GetInvertMouseY() ? vLook.y : -vLook.y);
+
+	// Everything in the hands turns with the camera.
+	mpInit->mpPlayerHands->MoveModels(cMath::MatrixMul(cMath::MatrixInverse(mpCamera->GetViewMatrix()), mtxOldView));
+	return true;
+}
+
+void cPlayer::OnExtraFrameEnd()
+{
+	if(mbViewMoved==false) return;
+	mbViewMoved = false;
+
+	mpCamera->SetPitch(mvSavedPitchYaw.x);
+	mpCamera->SetYaw(mvSavedPitchYaw.y);
+	mpInit->mpPlayerHands->RestoreModels();
+}
+
+//-----------------------------------------------------------------------
+
 void cPlayer::DrawInfo()
 {
 	auto pShow = [&](eInfoLine aLine) { return mbShowAllInfo || mvShowInfo[aLine]; };

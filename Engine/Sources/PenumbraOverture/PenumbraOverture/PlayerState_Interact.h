@@ -53,6 +53,8 @@ public:
 	
 	bool OnAddYaw(float afVal);
 	bool OnAddPitch(float afVal);
+	// The object would stay behind, because the physics moves it only in the updates.
+	float GetLookMul(){ return 0;}
 	
 	bool OnMoveForwards(float afMul, float afTimeStep);
 	bool OnMoveSideways(float afMul, float afTimeStep);
@@ -160,6 +162,7 @@ public:
 	
 	bool OnAddYaw(float afVal);
 	bool OnAddPitch(float afVal);
+	float GetLookMul(){ return 0;}
 	
 	void EnterState(iPlayerState* apPrevState);
 	void LeaveState(iPlayerState* apNextState);

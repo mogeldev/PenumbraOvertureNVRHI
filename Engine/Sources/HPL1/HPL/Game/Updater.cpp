@@ -119,6 +119,27 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	bool cUpdater::OnExtraFrameStart()
+	{
+		bool bMoved = false;
+		if(mpCurrentUpdates)
+		{
+			for(iUpdateable *pUpdate : *mpCurrentUpdates)
+				if(pUpdate->OnExtraFrameStart()) bMoved = true;
+		}
+		return bMoved;
+	}
+
+	void cUpdater::OnExtraFrameEnd()
+	{
+		if(mpCurrentUpdates)
+		{
+			for(iUpdateable *pUpdate : *mpCurrentUpdates) pUpdate->OnExtraFrameEnd();
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cUpdater::OnStart()
 	{
 		for(tUpdateableListIt it = mlstGlobalUpdateableList.begin();it!=mlstGlobalUpdateableList.end();++it)

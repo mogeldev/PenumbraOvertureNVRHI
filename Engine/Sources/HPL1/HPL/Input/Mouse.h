@@ -47,6 +47,11 @@ namespace hpl {
 		 * \return
 		 */
 		virtual cVector2f GetRelPosition()=0;
+		/**
+		 * Get the relative movement since the last update. The next update still gets all of it.
+		 * \return
+		 */
+		virtual cVector2f GetNewRelPosition()=0;
 
 		/**
 		 * Reset smoothing and relative movement.

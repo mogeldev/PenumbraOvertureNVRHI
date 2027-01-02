@@ -107,6 +107,7 @@ public:
 	
 	bool OnAddYaw(float afVal);
 	bool OnAddPitch(float afVal);
+	float GetLookMul();
 	
 	bool OnMoveForwards(float afMul, float afTimeStep);
 	bool OnMoveSideways(float afMul, float afTimeStep);

@@ -107,7 +107,7 @@ The most important entries:
 | `MotionBlur` | `Graphics` | `false` | Motion blur, needs `PostEffects`. Turns off DLSS and `AntiAliasing` |
 | `Refractions` | `Graphics` | `false` | Refractions, off in the original game. DLSS then only works as `DLAA` |
 | `TextureAnisotropy` | `Graphics` | `1` | `16` makes textures sharper that are seen from the side, with every renderer |
-| `LimitFPS` | `Graphics` | `true` | Frame rate limit |
+| `LimitFPS` | `Graphics` | `true` | Limits the frame rate to 60. With `false` the view follows the mouse in every frame |
 | `Reflex` | `Graphics` | `On` | `Off`, `On` or `Boost`, needs `RenderBackend="Vulkan"`, see [Reflex](#reflex) |
 | `ShowFPS` | `Debug` | `false` | Show the frame rate in the game |
 | `ShowFrameTime` | `Debug` | `false` | Show the average and the longest frame of the last second |
@@ -133,7 +133,7 @@ Without it, the CPU prepares frames in advance, and they wait for the GPU while 
 
 With `ShowCPUGPUTime` or `F3`, the game shows the latency: the time from the start of a frame, just before it reads the mouse, until the GPU is done with it. The mouse and the screen add their own time.
 
-- The game logic reads the mouse 60 times per second. With `LimitFPS="false"` a higher frame rate does not change that.
+- With `LimitFPS="false"` the view follows the mouse in every frame. The game logic still runs 60 times per second, so walking and everything that moves does not get smoother above that.
 - This is Reflex Low Latency. Frame Warp of Reflex 2 is not included, because NVIDIA has not published an SDK for it yet.
 
 ### Ray tracing

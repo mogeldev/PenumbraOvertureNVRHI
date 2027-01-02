@@ -377,6 +377,14 @@ void cPlayerState_InteractMode::OnStartInteractMode()
 
 //-----------------------------------------------------------------------
 
+float cPlayerState_InteractMode::GetLookMul()
+{
+	// Otherwise the mouse moves the cursor.
+	return mpInit->mpGame->GetInput()->IsTriggerd("LookMode") ? 2.0f : 0.0f;
+}
+
+//-----------------------------------------------------------------------
+
 void cPlayerState_InteractMode::EnterState(iPlayerState* apPrevState)
 {
 	mPrevMoveState = mpPlayer->GetMoveState();
@@ -584,6 +592,13 @@ bool cPlayerState_UseItem::OnAddPitch(float afVal)
 	}
 
 	return false;
+}
+
+//-----------------------------------------------------------------------
+
+float cPlayerState_UseItem::GetLookMul()
+{
+	return mpInit->mpGame->GetInput()->IsTriggerd("LookMode") ? 2.0f : 0.0f;
 }
 
 //-----------------------------------------------------------------------

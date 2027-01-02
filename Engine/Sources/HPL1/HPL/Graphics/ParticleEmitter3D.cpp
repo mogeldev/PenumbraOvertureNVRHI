@@ -198,6 +198,13 @@ namespace hpl {
 	{
 		if(apCamera==NULL) return;
 
+		// The corners are relative to the camera, and it can move without an update of the particles.
+		if(!(apCamera->GetViewMatrix() == m_mtxGfxView))
+		{
+			m_mtxGfxView = apCamera->GetViewMatrix();
+			mbUpdateGfx = true;
+		}
+
 		if(mbUpdateGfx)
 		{
 			float *pPosArray = mpVtxBuffer->GetArray(eVertexFlag_Position);

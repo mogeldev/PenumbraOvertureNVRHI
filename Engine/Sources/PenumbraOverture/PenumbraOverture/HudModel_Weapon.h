@@ -94,6 +94,8 @@ public:
 	void OnAttackUp();
 
 	bool OnMouseMove(const cVector2f &avMovement);
+	/** The mouse swings the weapon and does not turn the camera. */
+	bool UsesMouse();
 
 	bool UpdatePoseMatrix(cMatrixf& aPoseMtx, float afTimeStep);
 	

@@ -634,6 +634,29 @@ void cPlayerHands::OnWorldLoad()
 //////////////////////////////////////////////////////////////////////////
 
 //-----------------------------------------------------------------------
+void cPlayerHands::MoveModels(const cMatrixf &a_mtxMove)
+{
+	for(int i=0; i< mlCurrentModelNum; ++i)
+	{
+		if(mvCurrentHudModels[i]==NULL || mvCurrentHudModels[i]->mpEntity==NULL) continue;
+
+		mvSavedMatrices[i] = mvCurrentHudModels[i]->mpEntity->GetLocalMatrix();
+		mvCurrentHudModels[i]->mpEntity->SetMatrix(cMath::MatrixMul(a_mtxMove, mvSavedMatrices[i]));
+	}
+}
+
+void cPlayerHands::RestoreModels()
+{
+	for(int i=0; i< mlCurrentModelNum; ++i)
+	{
+		if(mvCurrentHudModels[i]==NULL || mvCurrentHudModels[i]->mpEntity==NULL) continue;
+
+		mvCurrentHudModels[i]->mpEntity->SetMatrix(mvSavedMatrices[i]);
+	}
+}
+
+//-----------------------------------------------------------------------
+
 void cPlayerHands::UpdatePrevPostions()
 {
 	///////////////////////////////////

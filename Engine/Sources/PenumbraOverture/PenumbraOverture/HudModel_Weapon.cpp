@@ -260,11 +260,16 @@ void cHudModel_WeaponMelee::OnAttackUp()
 
 //-----------------------------------------------------------------------
 
+bool cHudModel_WeaponMelee::UsesMouse()
+{
+	return mlAttackState !=0 && (mbButtonDown || mpInit->mbSimpleWeaponSwing);
+}
+
 bool cHudModel_WeaponMelee::OnMouseMove(const cVector2f &avMovement)
 {
 	float fMinMovement = 0.015f;
 
-	if(mlAttackState ==0 || (mbButtonDown==false && mpInit->mbSimpleWeaponSwing==false))
+	if(UsesMouse()==false)
 	{
 		return true;
 	}

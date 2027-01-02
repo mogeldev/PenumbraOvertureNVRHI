@@ -45,6 +45,7 @@ namespace hpl {
 		mpLowLevelGraphics = apLowLevelGraphics;
 
 		mvMouseRelPos = cVector2f(0,0);
+		mvNewRelPos = cVector2f(0,0);
 		mvMouseAbsPos = cVector2f(0,0);
 
 		mbWheelUpMoved = false;
@@ -142,7 +143,8 @@ namespace hpl {
 
 		float lX = 0.0f, lY = 0.0f;
 		SDL_GetRelativeMouseState(&lX, &lY);
-		mvMouseRelPos = cVector2f(lX, lY);
+		mvMouseRelPos = mvNewRelPos + cVector2f(lX, lY);
+		mvNewRelPos = cVector2f(0,0);
 		if (vScreenSize.x > 0.0f && vScreenSize.y > 0.0f)
 			mvMouseRelPos = (mvMouseRelPos / vScreenSize) * vVirtualSize;
 	}
@@ -206,10 +208,26 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	cVector2f cMouseSDL::GetNewRelPosition()
+	{
+		// The events stay in the queue for the next update.
+		SDL_PumpEvents();
+		float fX = 0.0f, fY = 0.0f;
+		SDL_GetRelativeMouseState(&fX, &fY);
+		mvNewRelPos += cVector2f(fX, fY);
+
+		const cVector2f vScreenSize = static_cast<iLowLevelGraphicsWindowSDL *>(mpLowLevelGraphics)->GetWindowSize();
+		if (vScreenSize.x <= 0.0f || vScreenSize.y <= 0.0f) return cVector2f(0,0);
+		return (mvNewRelPos / vScreenSize) * mpLowLevelGraphics->GetVirtualSize();
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cMouseSDL::Reset()
 	{
 		mlstMouseCoord.clear();
 		mvMouseRelPos = cVector2f(0,0);
+		mvNewRelPos = cVector2f(0,0);
 
 		float lX=0.0f,lY=0.0f; //Just to clear the rel pos.
 

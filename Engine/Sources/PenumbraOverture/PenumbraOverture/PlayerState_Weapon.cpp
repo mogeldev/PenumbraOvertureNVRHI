@@ -426,6 +426,11 @@ bool cPlayerState_WeaponMelee::OnAddPitch(float afVal)
 	return mpHudWeapon->OnMouseMove(cVector2f(0,afVal));
 }
 
+float cPlayerState_WeaponMelee::GetLookMul()
+{
+	return mpHudWeapon->UsesMouse() ? 0.0f : 1.0f;
+}
+
 //-----------------------------------------------------------------------
 
 bool cPlayerState_WeaponMelee::OnMoveForwards(float afMul, float afTimeStep)

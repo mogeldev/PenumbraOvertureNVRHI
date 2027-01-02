@@ -48,6 +48,13 @@ namespace hpl {
 		void OnPostGUIDraw();
 		void OnPostBufferSwap();
 
+		/**
+		 * See iUpdateable. Only the current container gets them.
+		 * \return true if something moved
+		 */
+		bool OnExtraFrameStart();
+		void OnExtraFrameEnd();
+
 		void OnStart();
 
 		void Update(float afTimeStep);

@@ -94,6 +94,8 @@ public:
 
 	virtual bool OnAddYaw(float afVal){ return true;}
 	virtual bool OnAddPitch(float afVal){return true;}
+	/** How much the mouse turns the camera right now, 0 if it does something else. Has to fit to OnAddYaw and OnAddPitch. */
+	virtual float GetLookMul(){ return 1.0f;}
 
 	virtual void EnterState(iPlayerState* apPrevState){}
 	virtual void LeaveState(iPlayerState* apNextState){}

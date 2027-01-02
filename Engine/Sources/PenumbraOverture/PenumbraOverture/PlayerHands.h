@@ -171,6 +171,10 @@ public:
 	void SetCurrentModel(int alNum, const tString& asName);
 	iHudModel* GetCurrentModel(int alNum){ return mvCurrentHudModels[alNum];}
 
+	/** Moves the models and their lights until RestoreModels is called. */
+	void MoveModels(const cMatrixf &a_mtxMove);
+	void RestoreModels();
+
 private:
 	void UpdatePrevPostions();
 		
@@ -187,6 +191,7 @@ private:
 
 	tHudModelMap m_mapHudModels;
 	iHudModel* mvCurrentHudModels[2];
+	cMatrixf mvSavedMatrices[2];
 	int mlCurrentModelNum;
 };
 

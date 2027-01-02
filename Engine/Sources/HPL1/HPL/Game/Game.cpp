@@ -393,6 +393,7 @@ namespace hpl {
 		//cMemoryManager::SetLogCreation(true);
 
 		iLowLevelGraphics *pLowLevelGraphics = mpGraphics->GetLowLevel();
+		bool bMovedInLastFrame = false;
 
 		while(!mbGameIsDone)
 		{
@@ -442,16 +443,19 @@ namespace hpl {
 
 
 			const double fRenderStart = GetExactTime();
+			bool bMoved = false;
 			if(mbLimitFPS==false || mbIsUpdated)
 			{
-				//Without a limit there can be frames without an update.
+				//Without a limit there can be frames without an update. The view still follows the mouse in them.
 				pLowLevelGraphics->SetLatencyMarker(eLatencyMarker_UpdateStart);
+				if(mbIsUpdated==false) bMoved = mpUpdater->OnExtraFrameStart();
 				pLowLevelGraphics->SetLatencyMarker(eLatencyMarker_UpdateEnd);
 				pLowLevelGraphics->SetLatencyMarker(eLatencyMarker_RenderStart);
 			}
-			if(mbIsUpdated)
+			if(mbIsUpdated || bMoved || bMovedInLastFrame)
 			{
 				mpScene->UpdateRenderList(mfFrameTime);
+				bMovedInLastFrame = bMoved;
 				if(mbLimitFPS==false) mbIsUpdated = false;
 			}
 
@@ -469,6 +473,7 @@ namespace hpl {
 				//unsigned long lFTime = GetApplicationTime();
 				mpUpdater->OnDraw();
 				mpScene->Render(mpUpdater,mfFrameTime);
+				if(bMoved) mpUpdater->OnExtraFrameEnd();
 				//if(mpScene->GetDrawScene()) LogUpdate("FrameTime: %d ms\n", GetApplicationTime() - lFTime);
 
 				//Update the screen.

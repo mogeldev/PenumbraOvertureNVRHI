@@ -228,7 +228,7 @@ static std::vector<cOption> gvOptions = {
 		"Borderless makes it easy to switch to other programs. Exclusive full screen can change the resolution of the screen.", 0, 0,
 		{{"Window", "Windowed"}, {"Borderless window", "Borderless"}, {"Exclusive full screen", "Exclusive"}}},
 	{eTab_Display, "VSync", "Screen", "Vsync", eOption_Bool, "false", "No tearing, but the frame rate is limited to the one of the screen."},
-	{eTab_Display, "Limit frame rate", "Graphics", "LimitFPS", eOption_Bool, "true", ""},
+	{eTab_Display, "Limit frame rate", "Graphics", "LimitFPS", eOption_Bool, "true", "To 60 frames per second. Turn it off to look around more smoothly with a faster screen."},
 	{eTab_Display, "NVIDIA Reflex", "Graphics", "Reflex", eOption_Choice, "On",
 		"The game reacts faster to the mouse when the graphics card is the slowest part. Boost uses more power. Needs the Vulkan renderer and an NVIDIA card.", 0, 0,
 		{{"Off", "Off"}, {"On", "On"}, {"On + boost", "Boost"}}, UseVulkan},

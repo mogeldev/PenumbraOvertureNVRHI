@@ -50,6 +50,9 @@ public:
 	void ChangeState(eButtonHandlerState aState);
 	eButtonHandlerState GetState(){ return mState;}
 
+	/** How far the mouse will turn the player in the next update, as for cPlayer::AddYaw and AddPitch. */
+	cVector2f GetNewLook();
+
 	bool GetInvertMouseY(){ return mbInvertMouseY;}
 	bool GetToggleCrouch(){ return mbToggleCrouch;}
 	bool GetInvertGamepadY(){ return mbInvertGamepadY;}

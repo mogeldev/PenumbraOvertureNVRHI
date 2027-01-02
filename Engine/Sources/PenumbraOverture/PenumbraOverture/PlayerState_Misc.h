@@ -65,6 +65,7 @@ public:
 	
 	bool OnAddYaw(float afVal);
 	bool OnAddPitch(float afVal);
+	float GetLookMul();
 	
 	void OnStartInteractMode();
 	
@@ -102,6 +103,7 @@ public:
 	
 	bool OnAddYaw(float afVal);
 	bool OnAddPitch(float afVal);
+	float GetLookMul();
 	
 	void EnterState(iPlayerState* apPrevState);
 	void LeaveState(iPlayerState* apNextState);
@@ -140,6 +142,7 @@ public:
 
 	bool OnAddYaw(float afVal);
 	bool OnAddPitch(float afVal);
+	float GetLookMul(){ return 0;}
 
 	void EnterState(iPlayerState* apPrevState);
 	void LeaveState(iPlayerState* apNextState);
@@ -193,6 +196,7 @@ public:
 
 	bool OnAddYaw(float afVal);
 	bool OnAddPitch(float afVal);
+	float GetLookMul(){ return mlState != 0 ? 1.0f : 0.0f;}
 
 	bool OnMoveForwards(float afMul, float afTimeStep);
 	bool OnMoveSideways(float afMul, float afTimeStep);

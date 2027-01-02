@@ -36,6 +36,13 @@ namespace hpl {
 
 		virtual void OnPostBufferSwap(){}
 
+		/**
+		 * Called before a frame that has no update since the last one. Can move things for this frame only.
+		 * \return true if something moved, then OnExtraFrameEnd has to put it back.
+		 */
+		virtual bool OnExtraFrameStart(){ return false;}
+		virtual void OnExtraFrameEnd(){}
+
 		virtual void OnStart(){}
 
 		virtual void Update(float afTimeStep){}
