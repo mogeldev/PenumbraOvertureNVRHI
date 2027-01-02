@@ -83,11 +83,11 @@ With the modern light and `SetFenceShadows`, materials with holes cast shadows t
 
 `iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetFenceShadows`, `SetLightBeams`, `SetLitParticles`, `SetBetterWater`, `SetHdrBloom`, `SetReflections`, `SetReflectionEffects`, `SetAntiAliasing`, `SetDlss` and `SetRayReconstruction` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
 
-**Soft shadows:** `LightVisibility` sends 4 rays to the edge of the lamp and 12 more if they do not agree. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
+**Soft shadows:** `LightVisibility` sends rays to 4 points at the edge of the lamp and to 12 more if they do not agree. With the smooth edges or DLSS, which put several pictures together, 2 and 6 are enough. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
 
 **Indirect light:** Light that comes back from lit surfaces, with one bounce.
 
-1. `RayIndirectTrace.frag` sends 4 rays per pixel into the room, in a picture with half the size. Where they hit, it adds up all lights with hard shadows. The result is mixed with the last pictures, up to 20, as long as the same surface was visible there. When a lamp gets brighter or darker, `PictureLimit` in `RayLights.glsl` lets fewer old pictures count near it, so its light does not stay after it is off.
+1. `RayIndirectTrace.frag` sends 4 rays per pixel into the room, in a picture with half the size. Where they hit, it adds up all lights with hard shadows. Only one lamp per ray is asked for its shadow and stands for all of them, the brighter ones more often, so many lamps in a room cost hardly more than one. The result is mixed with the last pictures, up to 20, as long as the same surface was visible there. When a lamp gets brighter or darker, `PictureLimit` in `RayLights.glsl` lets fewer old pictures count near it, so its light does not stay after it is off.
 2. `RayIndirectFilter.frag` takes out the rest of the noise in 3 passes without mixing different surfaces.
 3. `RayLitObjects.frag` multiplies the light with the color of the surface. The ambient light of the level stays as it is.
 
@@ -105,7 +105,7 @@ This look is not meant to be the one of the original game. It changes the light 
 
 Dust in the air sends a part of the light of the lamps to the camera, so their beams can be seen. This needs the modern light.
 
-1. `RayBeamsTrace.frag` works at half width and height. For every lamp it finds the part of the way that the lamp can reach, a sphere or the cone of a spotlight, and asks at 4 points if the lamp shines there. The points change with every picture and the result is mixed with up to 12 pictures. `WayLimit` lets fewer of them count when a lamp near the way gets brighter or darker.
+1. `RayBeamsTrace.frag` works at half width and height. `CollectBeamLights` leaves out the lamps that reach nothing in the picture. For every other one it finds the part of the way that the lamp can reach, a sphere or the cone of a spotlight, and asks at 4 points if the lamp shines there. The points change with every picture and the result is mixed with up to 12 pictures. `WayLimit` lets fewer of them count when a lamp near the way gets brighter or darker.
 2. `RayBeamsFilter.frag` takes out the rest of the noise and applies the exposure.
 3. `RayBeams.frag` adds the light in `EndWorld`, before DLSS or the smooth edges and after everything else in the world. With Ray Reconstruction, DLSS is already done by then.
 

@@ -17,9 +17,10 @@ struct Light
 	uint sector;
 	// Radius of the part that shines, for soft shadows
 	float size;
+	// Linear, of the color without the falloff
+	float brightness;
 	float padding0;
 	float padding1;
-	float padding2;
 	mat4 worldToProjection;
 };
 
@@ -95,19 +96,22 @@ float PictureLimit(vec3 position)
 	if(change <= 0.0) return 1e6;
 	// Not only the lights that shine on the object: the others reach it over other surfaces, like the changed ones.
 	for(uint n = 0; n < counts.w; ++n)
-		all += dot(ToLinear(lights[n].color), vec3(0.2126, 0.7152, 0.0722)) * LightReach(lights[n].position, lights[n].range, position);
+		all += lights[n].brightness * LightReach(lights[n].position, lights[n].range, position);
 	return max(all, change) / change - 1.0;
 }
 
-/** How much of a light can be seen from a point, 0 to 1. \param noise 0 to 1, different for neighbour pixels */
-float LightVisibility(Light light, vec3 from, float noise)
+/**
+ * How much of a light can be seen from a point, 0 to 1.
+ * \param noise 0 to 1, different for neighbour pixels
+ * \param count, first Points on the light, and how many of them find out if there is a half shadow
+ */
+float LightVisibility(Light light, vec3 from, float noise, int count, int first)
 {
 	if((light.flags & LIGHT_SHADOWS) == 0) return 1.0;
 	if(effects.x == 0) return TraceHoleShadow(from, light.position) ? 0.0 : 1.0;
 
 	// Points on a disc that faces the surface. The ones at the edge come first,
 	// most pixels are not in a half shadow and the first ones show that.
-	const int count = 16, first = 4;
 	// The cages around many lamps are so close to the light that their shadows would
 	// dissolve. So no half shadow is wider than this part of the distance: the rays
 	// go to the disc at first, and from the turning point on to the center.

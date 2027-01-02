@@ -102,7 +102,7 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	// light is the depth, 1 if there is a last picture
 	vec4 beams;
 	// x: where the list with the rows of particleLight starts in lightLists, y: 1 for the better water,
-	// z: number of these rows
+	// z: number of these rows, w: where the list of the lights for the light beams starts
 	uvec4 particles;
 };
 

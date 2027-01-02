@@ -75,7 +75,7 @@ void main()
 		if(!SampleLight(l, position, s)) continue;
 		vec3 c = ToLinear(s.diffuse) * (LAMP_STRENGTH * LAMP_PART);
 		// Always the same noise, or the particles would flicker.
-		if(any(greaterThan(c, vec3(0.0001)))) light += c * LightVisibility(l, position, 0.5);
+		if(any(greaterThan(c, vec3(0.0001)))) light += c * LightVisibility(l, position, 0.5, 16, 4);
 	}
 
 	// The same few directions for all particles, for the same reason

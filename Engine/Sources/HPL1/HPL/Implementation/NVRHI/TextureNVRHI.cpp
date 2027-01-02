@@ -165,6 +165,7 @@ namespace hpl {
 		if(mlDepth > 1)
 		{
 			mpGraphics->GetCommandList()->writeTexture(mvFrames[0], 0, 0, vPixels.data(), mlWidth*4, mlWidth*mlHeight*4);
+			mpGraphics->OnTextureChanged(mvFrames[0]);
 			mpGraphics->OnUpload(vPixels.size());
 		}
 		else
@@ -226,6 +227,7 @@ namespace hpl {
 		srcSlice.width = avSize.x;
 		srcSlice.height = avSize.y;
 		mpGraphics->GetCommandList()->copyTexture(pTexture, destSlice, pStaging, srcSlice);
+		mpGraphics->OnTextureChanged(pTexture);
 		mpGraphics->OnUpload(vPixels.size());
 	}
 
@@ -535,6 +537,7 @@ namespace hpl {
 			mpGraphics->GetCommandList()->writeTexture(apTexture, alSlice, lLevel, avPixels.data(), (size_t)alWidth*4);
 			lTotal += (size_t)alWidth * alHeight * 4;
 		}
+		mpGraphics->OnTextureChanged(apTexture);
 		mpGraphics->OnUpload(lTotal);
 	}
 

@@ -26,8 +26,15 @@ vec3 ShadeSurface(Surface surface, Instance i, vec3 reflection)
 	vec3 shadowStart = position + surface.faceNormal * 0.002;
 	// Interleaved gradient noise, the same in every picture so that nothing flickers
 	float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-	// With anti aliasing every picture has a different pattern, together they are smooth.
-	if(jitter.w != 0.0) noise = fract(noise + float(effects.z % 64u) * 0.618034);
+	int points = 16, firstPoints = 4;
+	// With anti aliasing every picture has a different pattern. Together they are smooth, so each of them
+	// needs fewer rays.
+	if(jitter.w != 0.0)
+	{
+		noise = fract(noise + float(effects.z % 64u) * 0.618034);
+		points = 8;
+		firstPoints = 2;
+	}
 	uint count = lightLists[i.lightList];
 	for(uint n = 0; n < count; ++n)
 	{
@@ -42,7 +49,7 @@ vec3 ShadeSurface(Surface surface, Instance i, vec3 reflection)
 							(max(dot(toLight, normal), 0.0) * LAMP_STRENGTH);
 		else result = diffuse * s.diffuse * dot(toLight, normal) + specularColor * s.specular * highlight;
 		if(all(lessThanEqual(result, vec3(0.0)))) continue;
-		float visibility = LightVisibility(light, shadowStart, noise);
+		float visibility = LightVisibility(light, shadowStart, noise, points, firstPoints);
 		if(visibility == 0.0) continue;
 
 		// The normal renderer adds the lights in the picture, which has values from 0 to 1.

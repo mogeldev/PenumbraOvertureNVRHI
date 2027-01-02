@@ -139,20 +139,21 @@ void main()
 
 	vec3 light = vec3(0.0);
 	float depths = 0.0, weights = 0.0;
-	for(uint n = 0; n < counts.w; ++n)
+	// Only lights with shadows that reach something the camera sees, see CollectBeamLights.
+	uint count = lightLists[particles.w];
+	for(uint k = 0; k < count; ++k)
 	{
+		uint n = lightLists[particles.w + 1 + k];
 		Light l = lights[n];
-		// The others only brighten a room, there is no lamp. They would shine through walls too.
-		if((l.flags & LIGHT_SHADOWS) == 0) continue;
 		float start = 0.0, end = surface * scale;
 		if(!FindPart(l, origin, direction, start, end)) continue;
 
 		float strength = (l.flags & LIGHT_SPOT) != 0 ? 1.0 : POINT_PART;
 		strength *= mix(HAND_PART, 1.0, smoothstep(1.0, 3.0, distance(l.position, origin)));
 		float size = (end - start) / float(SAMPLES), offset = fract(noise + float(n) * 0.381966);
-		for(int k = 0; k < SAMPLES; ++k)
+		for(int p = 0; p < SAMPLES; ++p)
 		{
-			float dist = start + (float(k) + offset) * size;
+			float dist = start + (float(p) + offset) * size;
 			vec3 position = origin + direction * dist;
 			LightSample s;
 			if(!SampleLight(l, position, s)) continue;

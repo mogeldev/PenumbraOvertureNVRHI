@@ -844,6 +844,7 @@ namespace hpl {
 		constants.mvParticles[0] = (uint32_t)(mvLightLists.size() - mvParticleRows.size());
 		constants.mvParticles[1] = bModernLight && GetBetterWater() ? 1 : 0;
 		constants.mvParticles[2] = (uint32_t)(mvParticleRows.size() / 3);
+		constants.mvParticles[3] = mlBeamLights;
 		for(size_t i=0; i<mvChangedLights.size(); ++i)
 		{
 			const cLastLight &light = mvChangedLights[i].first;
@@ -1057,8 +1058,9 @@ namespace hpl {
 
 	void cRayTracingNVRHI::OnTextureDestroyed()
 	{
-		// The next picture adds the textures again that it needs.
+		// The next picture adds the textures again that it needs, and the materials of an old level go too.
 		mTextures.Clear(mvReleasedResources);
+		m_mapMaterialNames.clear();
 	}
 
 	//-----------------------------------------------------------------------
@@ -1125,8 +1127,8 @@ namespace hpl {
 
 		// The backend does not know what the shaders read through addresses and arrays.
 		mpGraphics->GetGeometryHeap()->PrepareForShaders(pCommandList);
-		for(const nvrhi::TextureHandle &pTexture : mTextures.GetTextures())
-			pCommandList->setTextureState(pTexture, nvrhi::AllSubresources, nvrhi::ResourceStates::ShaderResource);
+		// Every command list leaves the textures readable, so only the ones that this one has written are missing.
+		mpGraphics->PrepareChangedTextures();
 		pCommandList->commitBarriers();
 	}
 
@@ -1342,7 +1344,33 @@ namespace hpl {
 			}
 		}
 		if(bReflectEffects || (GetModernLight() && GetLitParticles())) CollectSprites(apWorld, apSettings);
+		CollectBeamLights(apSettings->mpCamera);
 		mvLightLists.insert(mvLightLists.end(), mvParticleRows.begin(), mvParticleRows.end());
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::CollectBeamLights(cCamera3D *apCamera)
+	{
+		mlBeamLights = (uint32_t)mvLightLists.size();
+		mvLightLists.push_back(0);
+		if(!GetModernLight() || !GetLightBeams()) return;
+
+		// Without the far plane, it is hardly ever the one that matters.
+		cPlanef vPlanes[5];
+		for(int i=0; i<5; ++i) vPlanes[i] = apCamera->GetFrustum()->GetPlane((eFrustumPlane)(eFrustumPlane_Left + i));
+		for(size_t i=0; i<mvLights.size(); ++i)
+		{
+			const cRayLight &light = mvLights[i];
+			// The others only brighten a room, there is no lamp. They would shine through walls too.
+			if((light.mlFlags & eRayLightFlag_Shadows) == 0) continue;
+			const cVector3f position(light.mvPosition[0], light.mvPosition[1], light.mvPosition[2]);
+			// The beams start at the camera and not at the near plane.
+			const float fReach = light.mfRange + apCamera->GetNearClipPlane();
+			if(std::all_of(vPlanes, vPlanes + 5, [&](const cPlanef &aPlane) { return cMath::PlaneToPointDist(aPlane, position) >= -fReach; }))
+				mvLightLists.push_back((uint32_t)i);
+		}
+		mvLightLists[mlBeamLights] = (uint32_t)mvLightLists.size() - mlBeamLights - 1;
 	}
 
 	//-----------------------------------------------------------------------
@@ -1495,6 +1523,24 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	const cRayTracingNVRHI::cMaterialNames& cRayTracingNVRHI::GetMaterialNames(iMaterial *apMaterial)
+	{
+		const tString sOriginal = apMaterial->GetName();
+		cMaterialNames &names = m_mapMaterialNames[apMaterial];
+		if(names.msName == sOriginal && names.msPhysicsMaterial == apMaterial->GetPhysicsMaterial() && !sOriginal.empty()) return names;
+
+		names.msName = sOriginal;
+		names.msPhysicsMaterial = apMaterial->GetPhysicsMaterial();
+		const tString sName = cString::ToLowerCase(sOriginal), sPhysics = cString::ToLowerCase(names.msPhysicsMaterial);
+		names.mbWater = HasWord(sName, { "water" }) && !HasWord(sName, { "splash", "decal", "drop", "ripple", "halo" });
+		names.mbFence = HasWord(sPhysics, { "fence", "chain" });
+		names.mbMetal = HasWord(sPhysics, { "metal", "chain" });
+		names.mfRoughness = GetRoughness(sPhysics);
+		return names;
+	}
+
+	//-----------------------------------------------------------------------
+
 	const cRayTracingNVRHI::cRayMaterial& cRayTracingNVRHI::GetMaterial(iMaterial *apMaterial)
 	{
 		auto it = m_mapMaterials.find(apMaterial);
@@ -1503,8 +1549,8 @@ namespace hpl {
 		cRayMaterial &material = m_mapMaterials[apMaterial];
 		material = cRayMaterial();
 		material.mlDiffuseMap = GetTextureNumber(apMaterial->GetTexture(eMaterialTexture_Diffuse));
-		const tString sName = cString::ToLowerCase(apMaterial->GetName());
-		material.mbWater = apMaterial->IsTransperant() && HasWord(sName, { "water" }) && !HasWord(sName, { "splash", "decal", "drop", "ripple", "halo" });
+		const cMaterialNames &names = GetMaterialNames(apMaterial);
+		material.mbWater = apMaterial->IsTransperant() && names.mbWater;
 		if(apMaterial->IsTransperant())
 		{
 			uint32_t lBlend = eRayBlend_None;
@@ -1518,8 +1564,7 @@ namespace hpl {
 			}
 			material.mlFlags = lBlend << eRayInstanceFlag_BlendShift;
 		}
-		const tString sPhysics = cString::ToLowerCase(apMaterial->GetPhysicsMaterial());
-		material.mbFence = HasWord(sPhysics, { "fence", "chain" });
+		material.mbFence = names.mbFence;
 		if(!apMaterial->UsesLights()) return material;
 
 		material.mlFlags |= eRayInstanceFlag_Lit;
@@ -1527,9 +1572,9 @@ namespace hpl {
 		if(apMaterial->VertexProgramUsesEye(eMaterialRenderType_Light, 0, NULL))
 		{
 			material.mlFlags |= eRayInstanceFlag_Specular;
-			fRoughness = GetRoughness(sPhysics);
+			fRoughness = names.mfRoughness;
 		}
-		if(HasWord(sPhysics, { "metal", "chain" })) material.mlFlags |= eRayInstanceFlag_Metal;
+		if(names.mbMetal) material.mlFlags |= eRayInstanceFlag_Metal;
 		material.mlFlags |= (uint32_t)(fRoughness * 255.0f) << eRayInstanceFlag_RoughnessShift;
 
 		// Materials can have textures that their type does not use.
@@ -1555,6 +1600,15 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	/** Linear like in the shaders */
+	static float GetBrightness(const cColor &aColor)
+	{
+		auto pLinear = [](float afX) { return std::pow(std::max(afX, 0.0f), 2.2f); };
+		return 0.2126f*pLinear(aColor.r) + 0.7152f*pLinear(aColor.g) + 0.0722f*pLinear(aColor.b);
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cRayTracingNVRHI::CollectLightData(cWorld3D *apWorld)
 	{
 		CollectLights(apWorld, mvLightDefinitions);
@@ -1575,6 +1629,7 @@ namespace hpl {
 			data.mvColor[1] = light.mColor.g;
 			data.mvColor[2] = light.mColor.b;
 			data.mfSpecular = light.mfSpecular;
+			data.mfBrightness = GetBrightness(light.mColor);
 			data.mfCosMaxAngle = light.mfCosMaxAngle;
 			data.mlFalloffMap = GetTextureNumber(light.mpFalloffMap);
 			if(light.mbCastShadows) data.mlFlags |= eRayLightFlag_Shadows;
@@ -1602,12 +1657,10 @@ namespace hpl {
 		mvChangedLights.clear();
 		for(const cLightDefinition &light : mvLightDefinitions)
 		{
-			// Linear like in the shaders
-			auto pLinear = [](float afX) { return std::pow(std::max(afX, 0.0f), 2.2f); };
 			cLastLight now;
 			now.mvPosition = light.mvPosition;
 			now.mfRange = light.mfRange;
-			now.mfBrightness = 0.2126f*pLinear(light.mColor.r) + 0.7152f*pLinear(light.mColor.g) + 0.0722f*pLinear(light.mColor.b);
+			now.mfBrightness = GetBrightness(light.mColor);
 			mapLights[light.mpSource] = now;
 
 			float fLast = 0;
@@ -1774,18 +1827,21 @@ namespace hpl {
 
 	bool cRayTracingNVRHI::BuildScene()
 	{
+		// Every ray goes through this, and it is small enough to build it well in every frame.
+		const nvrhi::rt::AccelStructBuildFlags flags = nvrhi::rt::AccelStructBuildFlags::PreferFastTrace;
 		if(!mpScene || mvSceneInstances.size() > mlSceneCapacity)
 		{
 			if(mpScene) mvReleasedResources.push_back(mpScene.Get());
 			mlSceneCapacity = std::max<size_t>(mvSceneInstances.size() * 3 / 2, 256);
 			nvrhi::rt::AccelStructDesc desc;
 			desc.setTopLevelMaxInstances(mlSceneCapacity);
+			desc.buildFlags = flags;
 			desc.debugName = "Ray scene";
 			mpScene = mpGraphics->GetDevice()->createAccelStruct(desc);
 			mpBindings = nullptr;
 			if(!mpScene) return false;
 		}
-		mpGraphics->GetCommandList()->buildTopLevelAccelStruct(mpScene, mvSceneInstances.data(), mvSceneInstances.size());
+		mpGraphics->GetCommandList()->buildTopLevelAccelStruct(mpScene, mvSceneInstances.data(), mvSceneInstances.size(), flags);
 		return true;
 	}
 

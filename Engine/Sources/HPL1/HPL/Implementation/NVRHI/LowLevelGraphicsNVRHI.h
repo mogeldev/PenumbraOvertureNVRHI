@@ -312,6 +312,10 @@ namespace hpl {
 
 		/** Has to be called after data was added to the command list, so that not too much piles up. */
 		void OnUpload(size_t alSize);
+		/** Has to be called after a texture was written. Shaders that find it in an array need to know. */
+		void OnTextureChanged(nvrhi::ITexture *apTexture){ if(mpRayTracing) mvChangedTextures.push_back(apTexture); }
+		/** Makes all textures readable that the open command list has written. */
+		void PrepareChangedTextures();
 
 		nvrhi::ISampler* GetCachedSampler(const nvrhi::SamplerDesc &aDesc);
 		void OnTextureDestroyed(iTexture *apTexture);
@@ -481,6 +485,7 @@ namespace hpl {
 
 		unsigned int mlFrame;
 		size_t mlPendingUpload;
+		std::vector<nvrhi::TextureHandle> mvChangedTextures;
 		bool mbQueryActive;
 		bool mbVsync;
 		int mlMultisampling;

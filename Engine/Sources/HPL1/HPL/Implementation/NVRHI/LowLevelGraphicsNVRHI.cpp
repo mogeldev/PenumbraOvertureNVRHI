@@ -356,6 +356,7 @@ namespace hpl {
 
 		// Undefined memory until now
 		mpCommandList->clearTextureFloat(mpBlackTexture, nvrhi::AllSubresources, nvrhi::Color(0,0,0,1));
+		OnTextureChanged(mpBlackTexture);
 		mpCommandList->clearTextureFloat(mpBlackCube, nvrhi::AllSubresources, nvrhi::Color(0,0,0,1));
 		const unsigned char vBlack[4] = {0,0,0,255};
 		mpCommandList->writeTexture(mpBlackVolume, 0, 0, vBlack, 4, 4);
@@ -1097,7 +1098,9 @@ namespace hpl {
 		destSlice.x = lDestX; destSlice.y = lDestY; destSlice.width = lW; destSlice.height = lH;
 		nvrhi::ITexture *pPicture = GetFinishedPicture();
 		pDest = static_cast<cTextureNVRHI*>(apTex)->UseFormat(pPicture->getDesc().format);
-		if(pDest) mpCommandList->copyTexture(pDest, destSlice, pPicture, srcSlice);
+		if(pDest == NULL) return;
+		mpCommandList->copyTexture(pDest, destSlice, pPicture, srcSlice);
+		OnTextureChanged(pDest);
 	}
 
 	//-----------------------------------------------------------------------
@@ -1200,6 +1203,15 @@ namespace hpl {
 	{
 		mlPendingUpload += alSize;
 		if(mlPendingUpload > klMaxPendingUpload && !mbQueryActive) Submit();
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cLowLevelGraphicsNVRHI::PrepareChangedTextures()
+	{
+		for(const nvrhi::TextureHandle &pTexture : mvChangedTextures)
+			mpCommandList->setTextureState(pTexture, nvrhi::AllSubresources, nvrhi::ResourceStates::ShaderResource);
+		mvChangedTextures.clear();
 	}
 
 	//-----------------------------------------------------------------------
@@ -1610,6 +1622,8 @@ namespace hpl {
 		}
 		++mlCommandListId;
 		mlPendingUpload = 0;
+		// The old command list has made them readable at its end.
+		mvChangedTextures.clear();
 		mlDrawsInCommandList = 0;
 		mbConstantsLost = true;
 	}

@@ -26,6 +26,7 @@ float KnownLight(vec3 position, vec3 normal, out vec3 light)
 	return effects.w == 0 ? 0.0 : FindLight(indirectLight, indirectSurface, lastCamera, position, normal, light);
 }
 
+#define BOUNCE_ONE_LAMP
 #include "RayBounce.glsl"
 
 void main()

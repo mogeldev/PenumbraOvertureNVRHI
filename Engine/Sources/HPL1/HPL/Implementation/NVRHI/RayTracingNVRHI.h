@@ -450,6 +450,17 @@ namespace hpl {
 			bool mbFence = false;
 		};
 
+		/** What the names of a material say. Looking for words is slow, so this is kept from frame to frame. */
+		struct cMaterialNames
+		{
+			// To see if there is another material at the same address now
+			tString msName, msPhysicsMaterial;
+			bool mbWater = false;
+			bool mbFence = false;
+			bool mbMetal = false;
+			float mfRoughness = 1;
+		};
+
 		struct cRayLight
 		{
 			float mvPosition[3];
@@ -463,7 +474,9 @@ namespace hpl {
 			uint32_t mlProjectionMap;
 			uint32_t mlSector;
 			float mfSize;
-			float mvPadding[3];
+			/** Linear, of the color */
+			float mfBrightness;
+			float mvPadding[2];
 			// Column major
 			float mvWorldToProjection[16];
 		};
@@ -547,12 +560,15 @@ namespace hpl {
 		/** Fills in where shaders find the vertices. */
 		static void SetAddresses(cRayInstance &aInstance, const cRayGeometryNVRHI &aGeometry);
 		void CollectLightData(cWorld3D *apWorld);
+		/** Adds the list of the lights that can have a beam in the picture. */
+		void CollectBeamLights(cCamera3D *apCamera);
 		/** Finds the lights that got brighter or darker since the last picture. */
 		void FindChangedLights();
 		uint32_t SelectLights(cSubMeshEntity *apSub, const cRayMeshNVRHI &aMesh, const cMatrixf *apMatrix);
 		/** \param avCenter, avHalfSize A box in the world */
 		uint32_t SelectLights(iRenderable *apObject, const cVector3f &avCenter, const cVector3f &avHalfSize);
 		const cRayMaterial& GetMaterial(iMaterial *apMaterial);
+		const cMaterialNames& GetMaterialNames(iMaterial *apMaterial);
 		bool UpdateMesh(cRayMeshNVRHI &aMesh, const cRayGeometryNVRHI &aGeometry, bool abTransparent);
 		bool AllocMemory(cRayMeshNVRHI &aMesh);
 		bool BuildScene();
@@ -626,7 +642,9 @@ namespace hpl {
 		std::vector<uint32_t> mvLightLists;
 		/** Three values for every row with the light of particles: instance, first row of it and number of its vertices */
 		std::vector<uint32_t> mvParticleRows;
+		uint32_t mlBeamLights = 0;
 		std::unordered_map<iMaterial*, cRayMaterial> m_mapMaterials;
+		std::unordered_map<iMaterial*, cMaterialNames> m_mapMaterialNames;
 		std::unordered_map<cSubMeshEntity*, cMatrixf> m_mapTransforms;
 		std::unordered_map<cSubMeshEntity*, cMatrixf> m_mapLastTransforms;
 
