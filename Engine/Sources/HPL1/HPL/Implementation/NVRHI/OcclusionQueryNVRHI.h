@@ -26,7 +26,11 @@ namespace hpl {
 
 	class cLowLevelGraphicsNVRHI;
 
-	/** NVRHI has no occlusion queries, so this uses Vulkan directly. */
+	/**
+	 * NVRHI has no occlusion queries, so this uses Vulkan directly. The results are one frame older
+	 * than with OpenGL. Waiting for the frame that was just sent to the GPU would leave the CPU
+	 * without work until it is done.
+	 */
 	class cOcclusionQueryNVRHI : public iOcclusionQuery
 	{
 	public:
@@ -39,13 +43,23 @@ namespace hpl {
 		unsigned int GetSampleCount(){ return mlLastSampleCount; }
 
 	private:
+		struct cPendingQuery
+		{
+			/** 0 if there is no result to wait for */
+			unsigned int mlFrame = 0;
+			uint64_t mlCommandListId = 0;
+		};
+
+		/** Waits for the result if the GPU is not done. */
+		void Read(uint32_t alQuery);
+
 		cLowLevelGraphicsNVRHI *mpGraphics;
 		// They take turns, so that the next one is always finished when it is reset.
 		static const uint32_t klQueryNum = 4;
 		VkQueryPool mPool;
+		cPendingQuery mvPending[klQueryNum];
 		uint32_t mlQuery;
-		// The command list with the query, 0 if there is no result to wait for
-		uint64_t mlCommandListId;
+		unsigned int mlLastFrame;
 		unsigned int mlLastSampleCount;
 	};
 
