@@ -1,0 +1,13 @@
+// Test level for held planks, made by tools/test-levels/planks.py
+void OnStart()
+{
+}
+
+void OnLoad()
+{
+	SetAmbientColor(0.2, 0.2, 0.2);
+}
+
+void OnUpdate()
+{
+}

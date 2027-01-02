@@ -1,0 +1,6 @@
+<Material>
+  <Main Type="Flat" PhysicsMaterial="Generic_Hard" UseAlpha="False" DepthTest="True" />
+  <TextureUnits>
+    <Diffuse File="showcase_night.tga" Compress="false" Type="2D" Mipmaps="true" Wrap="ClampToEdge" AnimMode="None" AnimFrameTime="1" />
+  </TextureUnits>
+</Material>

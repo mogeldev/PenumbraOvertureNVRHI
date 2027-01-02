@@ -1,0 +1,6 @@
+<Material>
+  <Main Type="Modulative" PhysicsMaterial="NormalWater" UseAlpha="False" DepthTest="True" />
+  <TextureUnits>
+    <Diffuse File="showcase_puddlewater.tga" Compress="false" Type="2D" Mipmaps="true" Wrap="ClampToEdge" AnimMode="None" AnimFrameTime="1" />
+  </TextureUnits>
+</Material>

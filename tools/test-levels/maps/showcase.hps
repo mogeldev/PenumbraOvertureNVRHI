@@ -1,0 +1,61 @@
+// Showcase level, made by tools/test-levels/showcase.py
+
+// Says once what there is to see
+void EnterZone(string asParent, string asChild)
+{
+	if(asChild == "zonestart") AddSubTitle("Ray traced light: soft shadows and light that comes back from the walls", 6);
+	if(asChild == "zonebath") AddSubTitle("Reflections, light beams and clear water", 6);
+	if(asChild == "zonehall") AddSubTitle("Moving shadows in the air, shadows of fences and lit steam. The switch next to the door turns the big lamps off", 6);
+	if(asChild == "zonepass") AddSubTitle("The only lamp here shines on the gate. Everything else is light that comes back from it", 6);
+	if(asChild == "zonefire") AddSubTitle("Fire light and smoke. You can carry the lamp on the table", 6);
+	if(asChild == "zonecave") AddSubTitle("Moonlight on deep water, with snow and wet rock", 6);
+	RemoveEntityCollideCallback("Enter", "Player", asChild);
+}
+
+// The switch in the machine hall
+void UseSwitch(string asEntity)
+{
+	bool bOn = GetLocalVar("dark") == 1;
+	if(bOn) SetLocalVar("dark", 0);
+	else SetLocalVar("dark", 1);
+	SetLight3DVisible("fanlight", bOn);
+	SetLight3DVisible("skylight", bOn);
+	SetLampLit("tube2", bOn, true);
+	SetLampLit("work1", bOn, true);
+}
+
+void OnStart()
+{
+	GiveItem("flashlight", "item_flashlight.ent", -1);
+	GiveItem("glowstick", "item_glowstick.ent", -1);
+	GiveItem("flare01", "items_flare.ent", -1);
+	GiveItem("flare02", "items_flare.ent", -1);
+	CreateLocalVar("dark", 0);
+	AddEntityCollideCallback("Enter", "Player", "zonestart", "EnterZone");
+	AddEntityCollideCallback("Enter", "Player", "zonebath", "EnterZone");
+	AddEntityCollideCallback("Enter", "Player", "zonehall", "EnterZone");
+	AddEntityCollideCallback("Enter", "Player", "zonepass", "EnterZone");
+	AddEntityCollideCallback("Enter", "Player", "zonefire", "EnterZone");
+	AddEntityCollideCallback("Enter", "Player", "zonecave", "EnterZone");
+	AddEntityCallback("PlayerInteract", "switch1", "UseSwitch");
+}
+
+void OnLoad()
+{
+	SetMapGameName("Showcase");
+	SetAmbientColor(0.04, 0.045, 0.055);
+	SetupLiquidArea("water", 70, 1, 1, "NormalWater", 0.5, 0.65, 1, true);
+	// The fire is never still
+	for(int i=1; i<=2; i++)
+	{
+		SetLight3DFlicker("firelight"+i, 1.05, 0.47, 0.14, 1, 10.5, 0.05, 0.3, "", "", 0.05, 0.25, "", "", true, 0.12, 0.16);
+		SetLight3DFlickerActive("firelight"+i, true);
+	}
+	// The lamp inside of this model ends up at the start of the level
+	SetLight3DVisible("furnace1_pointLight1", false);
+	PlayGameMusic("penumbra_music_E1_A6", 0.45, 0.2, true, 0);
+}
+
+void OnUpdate()
+{
+}

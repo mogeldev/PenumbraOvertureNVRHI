@@ -1,0 +1,26 @@
+// Test level for lit particles, made by tools/test-levels/particles.py
+void Explode(string asTimer)
+{
+	CreateParticleSystem("explor", "particle_expl_tnt", "explor", 1,1,1);
+	CreateParticleSystem("explol", "particle_expl_tnt", "explol", 1,1,1);
+	if(asTimer == "exploA") CreateTimer("exploB", 6, "Explode", false);
+	else CreateTimer("exploA", 6, "Explode", false);
+	DestroyTimer(asTimer);
+}
+
+void OnStart()
+{
+	GiveItem("flashlight", "item_flashlight.ent", -1);
+	GiveItem("glowstick", "item_glowstick.ent", -1);
+	GiveItem("flare01", "items_flare.ent", -1);
+	CreateTimer("exploA", 2, "Explode", false);
+}
+
+void OnLoad()
+{
+	SetAmbientColor(0.05, 0.05, 0.05);
+}
+
+void OnUpdate()
+{
+}
