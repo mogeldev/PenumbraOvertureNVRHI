@@ -28,6 +28,8 @@
 
 #include <SDL3/SDL.h>
 
+#include "Graphics/LowLevelGraphics.h"
+
 #include <string>
 #include <vector>
 
@@ -51,7 +53,8 @@ namespace hpl {
 		F(vkDestroySwapchainKHR) F(vkGetSwapchainImagesKHR) F(vkAcquireNextImageKHR) \
 		F(vkQueuePresentKHR) F(vkCreateSemaphore) F(vkDestroySemaphore) F(vkWaitSemaphores) \
 		F(vkCreateQueryPool) F(vkDestroyQueryPool) F(vkResetQueryPool) F(vkCmdBeginQuery) \
-		F(vkCmdEndQuery) F(vkGetQueryPoolResults) F(vkCmdClearAttachments) F(vkCmdPipelineBarrier2)
+		F(vkCmdEndQuery) F(vkGetQueryPoolResults) F(vkCmdClearAttachments) F(vkCmdPipelineBarrier2) \
+		F(vkSetLatencySleepModeNV) F(vkLatencySleepNV) F(vkSetLatencyMarkerNV) F(vkGetLatencyTimingsNV)
 
 	/** Size of the arrays of textures and samplers for ray tracing */
 	const uint32_t klRayTracingTextures = 4096;
@@ -105,6 +108,17 @@ namespace hpl {
 		 */
 		void EndPresent(uint64_t alSubmission);
 
+		// NVIDIA Reflex, all of this does nothing without VK_NV_low_latency2.
+
+		void SetLowLatency(eLowLatency aMode);
+		/** \return eLowLatency_Off also if the driver does not have it */
+		eLowLatency GetLowLatency() const { return mbLowLatency ? mLowLatency : eLowLatency_Off; }
+		/** See iLowLevelGraphics::WaitForInput */
+		void WaitForInput();
+		void SetLatencyMarker(eLatencyMarker aMarker);
+		/** \return See cRenderStats::mfLatency */
+		float GetLatency();
+
 		/** Wait until the submitted work with this id is done. */
 		void WaitForSubmission(uint64_t alId);
 		bool IsSubmissionDone(uint64_t alId);
@@ -150,10 +164,14 @@ namespace hpl {
 		bool CheckRayTracing(std::string &asReason);
 		/** Turns on the extensions if all of them are there. */
 		bool AddDeviceExtensions(const char* const *apNames, size_t alNum);
+		/** \return 0 if the GPU does not have it */
+		uint32_t GetDeviceExtensionVersion(const char *apName);
 		bool CreateDevice();
 		bool CreateSwapchain();
 		bool RecreateSwapchain();
 		void DestroySwapchain();
+		/** Tells the driver the mode for the current swapchain. */
+		void ApplyLowLatency();
 		/** The GPU can draw into pictures with 16 bits per color. */
 		bool SupportsDeepColor() const;
 		/** The screen with the window has HDR and it is turned on. */
@@ -213,6 +231,18 @@ namespace hpl {
 		size_t mlNextAcquire;
 		uint32_t mlCurrentImage;
 		bool mbSwapchainOutdated;
+
+		bool mbLowLatency = false;
+		bool mbLatencyTimings = false;
+		eLowLatency mLowLatency = eLowLatency_Off;
+		VkSemaphore mInputSemaphore = VK_NULL_HANDLE;
+		uint64_t mlInputValue = 0;
+		int mlLateInputs = 0;
+		/** A number for every picture that is shown, 0 is not allowed */
+		uint64_t mlLatencyFrame = 1;
+		bool mbInputWaited = false;
+		/** One bit for each marker that the current frame already has */
+		unsigned int mlLatencyMarkers = 0;
 	};
 
 };

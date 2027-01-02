@@ -133,6 +133,10 @@ namespace hpl {
 		int GetCaps(eGraphicCaps aType);
 
 		void SetVsyncActive(bool abX);
+		void SetLowLatency(eLowLatency aMode){ mContext.SetLowLatency(aMode); }
+		eLowLatency GetLowLatency(){ return mContext.GetLowLatency(); }
+		void WaitForInput(){ mContext.WaitForInput(); }
+		void SetLatencyMarker(eLatencyMarker aMarker){ mContext.SetLatencyMarker(aMarker); }
 		void SetMultisamplingActive(bool abX){}
 		int GetMultisampling(){ return mlMultisampling; }
 

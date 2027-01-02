@@ -520,6 +520,8 @@ bool cInit::Init(tString asCommandLine)
 	// reports software mixing even when the user requested hardware.
 
 	mpGame->GetGraphics()->GetLowLevel()->SetVsyncActive(mbVsync);
+	const tString sReflex = cString::ToLowerCase(mpConfig->GetString("Graphics","Reflex","On"));
+	mpGame->GetGraphics()->GetLowLevel()->SetLowLatency(sReflex == "off" ? eLowLatency_Off : sReflex == "boost" ? eLowLatency_Boost : eLowLatency_On);
 	mpGame->GetGraphics()->GetLowLevel()->SetHdrOutput(mpConfig->GetBool("Graphics","HdrOutput",false),
 		mpConfig->GetBool("Graphics","HdrSystemBrightness",true),
 		(float)mpConfig->GetInt("Graphics","HdrPaperWhite",200), (float)mpConfig->GetInt("Graphics","HdrPeak",1000));
@@ -961,6 +963,7 @@ void cInit::Exit()
 	mpConfig->SetBool("Graphics","HdrSystemBrightness",mpConfig->GetBool("Graphics","HdrSystemBrightness",true));
 	mpConfig->SetInt("Graphics","HdrPaperWhite",mpConfig->GetInt("Graphics","HdrPaperWhite",200));
 	mpConfig->SetInt("Graphics","HdrPeak",mpConfig->GetInt("Graphics","HdrPeak",1000));
+	mpConfig->SetString("Graphics","Reflex",mpConfig->GetString("Graphics","Reflex","On"));
 	mpConfig->SetString("Graphics","AmbientLight",mpConfig->GetString("Graphics","AmbientLight","Off"));
 	mpConfig->SetBool("Graphics","AntiAliasing",mpConfig->GetBool("Graphics","AntiAliasing",true));
 	mpConfig->SetBool("Graphics","Reflections",mpConfig->GetBool("Graphics","Reflections",true));

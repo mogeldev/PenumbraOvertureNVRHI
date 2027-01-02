@@ -51,6 +51,12 @@ namespace hpl {
 		VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME
 	};
 
+	static const char* const gvLowLatencyExtensions[] = {
+		// Not used, but the second one needs it.
+		VK_KHR_PRESENT_ID_EXTENSION_NAME,
+		VK_NV_LOW_LATENCY_2_EXTENSION_NAME
+	};
+
 	// VulkanDispatcher.cpp
 	void InitVulkanDispatcher(PFN_vkGetInstanceProcAddr apGetProc, VkInstance aInstance, VkDevice aDevice);
 
@@ -142,6 +148,8 @@ namespace hpl {
 		{
 			vkDeviceWaitIdle(mVkDevice);
 			DestroySwapchain();
+			if(mInputSemaphore) vkDestroySemaphore(mVkDevice, mInputSemaphore, NULL);
+			mInputSemaphore = VK_NULL_HANDLE;
 			if(mpDevice) mpDevice->runGarbageCollection();
 			mpDevice = nullptr;
 			mpVulkanDevice = nullptr;
@@ -276,13 +284,122 @@ namespace hpl {
 		info.pImageIndices = &mlCurrentImage;
 
 		// Some drivers wait for the screen here.
+		SetLatencyMarker(eLatencyMarker_PresentStart);
 		const Uint64 lStart = SDL_GetTicksNS();
 		VkResult result = vkQueuePresentKHR(mQueue, &info);
 		mlWaitTime += SDL_GetTicksNS() - lStart;
+		SetLatencyMarker(eLatencyMarker_PresentEnd);
+		++mlLatencyFrame;
+		mlLatencyMarkers = 0;
+		mbInputWaited = false;
 		if(result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
 			mbSwapchainOutdated = true;
 		else if(result != VK_SUCCESS)
 			Error("vkQueuePresentKHR failed: %s\n", nvrhi::vulkan::resultToString(result));
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cVulkanContext::SetLowLatency(eLowLatency aMode)
+	{
+		mLowLatency = aMode;
+		if(!mbLowLatency)
+		{
+			if(aMode != eLowLatency_Off) Log("  Reflex: not possible, VK_NV_low_latency2 is missing\n");
+			return;
+		}
+		ApplyLowLatency();
+		Log("  Reflex: %s\n", aMode == eLowLatency_Off ? "off" : aMode == eLowLatency_Boost ? "on, with boost" : "on");
+	}
+
+	void cVulkanContext::ApplyLowLatency()
+	{
+		if(!mbLowLatency || mSwapchain == VK_NULL_HANDLE) return;
+
+		VkLatencySleepModeInfoNV info = { VK_STRUCTURE_TYPE_LATENCY_SLEEP_MODE_INFO_NV };
+		info.lowLatencyMode = mLowLatency != eLowLatency_Off;
+		info.lowLatencyBoost = mLowLatency == eLowLatency_Boost;
+		VkResult result = vkSetLatencySleepModeNV(mVkDevice, mSwapchain, &info);
+		if(result != VK_SUCCESS) Warning("vkSetLatencySleepModeNV failed: %s\n", nvrhi::vulkan::resultToString(result));
+	}
+
+	void cVulkanContext::WaitForInput()
+	{
+		// The driver expects it once between two pictures. NVIDIA wants it also while Reflex is off, it does not wait then.
+		if(!mbLowLatency || mSwapchain == VK_NULL_HANDLE || mbInputWaited) return;
+		mbInputWaited = true;
+
+		VkLatencySleepInfoNV sleepInfo = { VK_STRUCTURE_TYPE_LATENCY_SLEEP_INFO_NV };
+		sleepInfo.signalSemaphore = mInputSemaphore;
+		sleepInfo.value = ++mlInputValue;
+		VkResult result = vkLatencySleepNV(mVkDevice, mSwapchain, &sleepInfo);
+		if(result == VK_SUCCESS)
+		{
+			VkSemaphoreWaitInfo waitInfo = { VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO };
+			waitInfo.semaphoreCount = 1;
+			waitInfo.pSemaphores = &mInputSemaphore;
+			waitInfo.pValues = &mlInputValue;
+			// Never freeze the game because of it.
+			result = vkWaitSemaphores(mVkDevice, &waitInfo, 500000000);
+		}
+
+		if(result == VK_SUCCESS)
+		{
+			mlLateInputs = 0;
+		}
+		else if(++mlLateInputs == 3)
+		{
+			Warning("Reflex is turned off, because the driver does not answer: %s\n", nvrhi::vulkan::resultToString(result));
+			mLowLatency = eLowLatency_Off;
+			ApplyLowLatency();
+			mbLowLatency = false;
+		}
+	}
+
+	void cVulkanContext::SetLatencyMarker(eLatencyMarker aMarker)
+	{
+		if(!mbLowLatency || mSwapchain == VK_NULL_HANDLE) return;
+
+		if(aMarker != eLatencyMarker_Click)
+		{
+			if(mlLatencyMarkers & (1u << aMarker)) return;
+			mlLatencyMarkers |= 1u << aMarker;
+		}
+
+		const VkLatencyMarkerNV vMarkers[] = {
+			VK_LATENCY_MARKER_SIMULATION_START_NV, VK_LATENCY_MARKER_SIMULATION_END_NV,
+			VK_LATENCY_MARKER_RENDERSUBMIT_START_NV, VK_LATENCY_MARKER_RENDERSUBMIT_END_NV,
+			VK_LATENCY_MARKER_PRESENT_START_NV, VK_LATENCY_MARKER_PRESENT_END_NV, VK_LATENCY_MARKER_TRIGGER_FLASH_NV
+		};
+		VkSetLatencyMarkerInfoNV info = { VK_STRUCTURE_TYPE_SET_LATENCY_MARKER_INFO_NV };
+		info.presentID = mlLatencyFrame;
+		info.marker = vMarkers[aMarker];
+		vkSetLatencyMarkerNV(mVkDevice, mSwapchain, &info);
+	}
+
+	float cVulkanContext::GetLatency()
+	{
+		if(!mbLowLatency || !mbLatencyTimings || mSwapchain == VK_NULL_HANDLE) return 0;
+
+		VkGetLatencyMarkerInfoNV info = { VK_STRUCTURE_TYPE_GET_LATENCY_MARKER_INFO_NV };
+		vkGetLatencyTimingsNV(mVkDevice, mSwapchain, &info);
+		VkLatencyTimingsFrameReportNV empty = { VK_STRUCTURE_TYPE_LATENCY_TIMINGS_FRAME_REPORT_NV };
+		std::vector<VkLatencyTimingsFrameReportNV> vFrames(info.timingCount, empty);
+		if(vFrames.empty()) return 0;
+		info.pTimings = vFrames.data();
+		vkGetLatencyTimingsNV(mVkDevice, mSwapchain, &info);
+
+		double fSum = 0;
+		int lNum = 0;
+		for(uint32_t i=0; i<info.timingCount; ++i)
+		{
+			// The newest ones may not be done yet.
+			const VkLatencyTimingsFrameReportNV &frame = vFrames[i];
+			if(frame.simStartTimeUs == 0 || frame.gpuRenderEndTimeUs <= frame.simStartTimeUs) continue;
+			fSum += (double)(frame.gpuRenderEndTimeUs - frame.simStartTimeUs) / 1000.0;
+			++lNum;
+		}
+		return lNum > 0 ? (float)(fSum / lNum) : 0;
 	}
 
 	//-----------------------------------------------------------------------
@@ -717,6 +834,19 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	uint32_t cVulkanContext::GetDeviceExtensionVersion(const char *apName)
+	{
+		uint32_t lNum = 0;
+		vkEnumerateDeviceExtensionProperties(mPhysicalDevice, NULL, &lNum, NULL);
+		std::vector<VkExtensionProperties> vExtensions(lNum);
+		vkEnumerateDeviceExtensionProperties(mPhysicalDevice, NULL, &lNum, vExtensions.data());
+		for(const VkExtensionProperties &extension : vExtensions)
+			if(strcmp(extension.extensionName, apName) == 0) return extension.specVersion;
+		return 0;
+	}
+
+	//-----------------------------------------------------------------------
+
 	PFN_vkGetInstanceProcAddr cVulkanContext::GetInstanceProcAddr()
 	{
 		return (PFN_vkGetInstanceProcAddr)SDL_Vulkan_GetVkGetInstanceProcAddr();
@@ -758,6 +888,10 @@ namespace hpl {
 		const char* const pFullScreen = VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME;
 		mbFullScreenControl = mbFullScreenControl && AddDeviceExtensions(&pFullScreen, 1);
 #endif
+
+		mbLowLatency = AddDeviceExtensions(gvLowLatencyExtensions, sizeof(gvLowLatencyExtensions) / sizeof(gvLowLatencyExtensions[0]));
+		// The function for the timings had other parameters in the first version.
+		mbLatencyTimings = mbLowLatency && GetDeviceExtensionVersion(VK_NV_LOW_LATENCY_2_EXTENSION_NAME) >= 2;
 
 		// Only if wanted, so that everybody else gets the same device as before.
 		VkPhysicalDeviceRayTracingPipelineFeaturesKHR pipeline = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR };
@@ -804,6 +938,17 @@ namespace hpl {
 		#define HPL_VULKAN_LOAD(name) name = (PFN_##name)vkGetDeviceProcAddr(mVkDevice, #name);
 		HPL_VULKAN_DEVICE_FUNCTIONS(HPL_VULKAN_LOAD)
 		#undef HPL_VULKAN_LOAD
+
+		if(mbLowLatency)
+		{
+			VkSemaphoreTypeCreateInfo typeInfo = { VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO };
+			typeInfo.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
+			VkSemaphoreCreateInfo semaphoreInfo = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+			semaphoreInfo.pNext = &typeInfo;
+			mlInputValue = 0;
+			mbLowLatency = vkSetLatencySleepModeNV && vkLatencySleepNV && vkSetLatencyMarkerNV && vkGetLatencyTimingsNV &&
+							vkCreateSemaphore(mVkDevice, &semaphoreInfo, NULL, &mInputSemaphore) == VK_SUCCESS;
+		}
 
 		vkGetDeviceQueue(mVkDevice, mlQueueFamily, 0, &mQueue);
 
@@ -937,6 +1082,11 @@ namespace hpl {
 		if(mbFullScreenControl) info.pNext = &fullScreen;
 #endif
 
+		VkSwapchainLatencyCreateInfoNV latency = { VK_STRUCTURE_TYPE_SWAPCHAIN_LATENCY_CREATE_INFO_NV };
+		latency.pNext = info.pNext;
+		latency.latencyModeEnable = VK_TRUE;
+		if(mbLowLatency) info.pNext = &latency;
+
 		result = vkCreateSwapchainKHR(mVkDevice, &info, NULL, &mSwapchain);
 		if(result != VK_SUCCESS)
 		{
@@ -944,6 +1094,9 @@ namespace hpl {
 			mSwapchain = VK_NULL_HANDLE;
 			return false;
 		}
+		// The new one knows nothing about the frame that was started with the old one.
+		mbInputWaited = false;
+		ApplyLowLatency();
 
 		vkGetSwapchainImagesKHR(mVkDevice, mSwapchain, &lNum, NULL);
 		std::vector<VkImage> vImages(lNum);

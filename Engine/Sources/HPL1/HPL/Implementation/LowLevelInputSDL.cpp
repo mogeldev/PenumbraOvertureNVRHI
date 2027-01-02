@@ -102,6 +102,8 @@ namespace hpl {
 			{
 				static_cast<iLowLevelGraphicsWindowSDL *>(mpLowLevelGraphics)->RefreshScreenSize();
 			}
+			if (sdlEvent.type == SDL_EVENT_MOUSE_BUTTON_DOWN && sdlEvent.button.button == SDL_BUTTON_LEFT)
+				mpLowLevelGraphics->SetLatencyMarker(eLatencyMarker_Click);
 			mlstEvents.push_back(sdlEvent);
 		}
 	}

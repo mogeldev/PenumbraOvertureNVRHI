@@ -392,13 +392,20 @@ namespace hpl {
 
 		//cMemoryManager::SetLogCreation(true);
 
+		iLowLevelGraphics *pLowLevelGraphics = mpGraphics->GetLowLevel();
+
 		while(!mbGameIsDone)
 		{
 			//Log("-----------------\n");
+			//The updates read the input, so wait before them and not after them.
+			pLowLevelGraphics->WaitForInput();
+
 			//////////////////////////
 			//Update logic.
 			while(mpLogicTimer->WantUpdate() && !mbGameIsDone)
 			{
+				pLowLevelGraphics->SetLatencyMarker(eLatencyMarker_UpdateStart);
+
 				unsigned int lUpdateTime = GetApplicationTime();
 				const double fUpdateStart = GetExactTime();
 
@@ -435,6 +442,13 @@ namespace hpl {
 
 
 			const double fRenderStart = GetExactTime();
+			if(mbLimitFPS==false || mbIsUpdated)
+			{
+				//Without a limit there can be frames without an update.
+				pLowLevelGraphics->SetLatencyMarker(eLatencyMarker_UpdateStart);
+				pLowLevelGraphics->SetLatencyMarker(eLatencyMarker_UpdateEnd);
+				pLowLevelGraphics->SetLatencyMarker(eLatencyMarker_RenderStart);
+			}
 			if(mbIsUpdated)
 			{
 				mpScene->UpdateRenderList(mfFrameTime);

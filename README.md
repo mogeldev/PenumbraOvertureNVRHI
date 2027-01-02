@@ -28,6 +28,7 @@ This is a fork of [NakedPenumbra](https://github.com/atsb/NakedPenumbra) by atsb
 - **Vulkan 1.3 renderer**, built on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI), the rendering interface from NVIDIA
 - **Ray tracing** with soft shadows, indirect light, reflections and smooth edges, and a modern light with exposure, light beams, lit smoke and steam, better water, HDR bloom and shadows of fences
 - **DLSS** Super Resolution with the models of DLSS 4 and 4.5, and optional Ray Reconstruction
+- **NVIDIA Reflex** for a shorter time between the mouse and the picture
 - **Launcher** with a setup for the first start, all settings, key bindings and gamepad buttons. It also shows roughly how much frame rate the ray tracing effects cost
 - **Display modes:** window, borderless window and exclusive full screen
 - **Fixes**, for example for black surfaces and for objects that stayed on the ground under water
@@ -43,7 +44,7 @@ macOS and Android are not supported.
 | Ray tracing | Optional, needs the Vulkan renderer |
 
 - **Tested:** all three run in the real game on Windows with a GeForce RTX 2080 Ti. At the start of the levels tested so far, Vulkan looks the same as OpenGL. With ray tracing and without its effects, only highlights on large surfaces look different, see [docs/RayTracing.md](docs/RayTracing.md#test).
-- **Untested:** DLSS with other cards than a GeForce RTX 2080 Ti, the launcher on Linux, videos, a longer playthrough, and Linux on a real GPU.
+- **Untested:** Reflex on a real card, DLSS with other cards than a GeForce RTX 2080 Ti, the launcher on Linux, videos, a longer playthrough, and Linux on a real GPU.
 
 ## Running the game
 
@@ -107,9 +108,10 @@ The most important entries:
 | `Refractions` | `Graphics` | `false` | Refractions, off in the original game. DLSS then only works as `DLAA` |
 | `TextureAnisotropy` | `Graphics` | `1` | `16` makes textures sharper that are seen from the side, with every renderer |
 | `LimitFPS` | `Graphics` | `true` | Frame rate limit |
+| `Reflex` | `Graphics` | `On` | `Off`, `On` or `Boost`, needs `RenderBackend="Vulkan"`, see [Reflex](#reflex) |
 | `ShowFPS` | `Debug` | `false` | Show the frame rate in the game |
 | `ShowFrameTime` | `Debug` | `false` | Show the average and the longest frame of the last second |
-| `ShowCPUGPUTime` | `Debug` | `false` | Show how long the CPU and the GPU work for a frame, the GPU only with Vulkan |
+| `ShowCPUGPUTime` | `Debug` | `false` | Show how long the CPU and the GPU work for a frame, the GPU only with Vulkan. With Reflex also the latency |
 | `ShowDrawCalls` | `Debug` | `false` | Show the draw calls and triangles of a frame |
 | `ShowVideoMemory` | `Debug` | `false` | Show the used video memory, only with Vulkan |
 | `ShowRenderer` | `Debug` | `false` | Show the renderer, the graphics card, the resolution and if DLSS is used |
@@ -122,6 +124,17 @@ The most important entries:
 ### Vulkan
 
 Needs a GPU with Vulkan 1.3, otherwise the game uses OpenGL. The log shows which renderer is used.
+
+### Reflex
+
+Needs the Vulkan renderer and an NVIDIA card whose driver has `VK_NV_low_latency2`. No extra files are needed. The log says `Reflex: on` or why it is not possible.
+
+Without it, the CPU prepares frames in advance, and they wait for the GPU while the mouse moves on. Reflex starts a frame later, so that it gets the newest input. This only helps when the GPU is the slowest part, for example with ray tracing. `Boost` also keeps the clock of the GPU high, which uses more power.
+
+With `ShowCPUGPUTime` or `F3`, the game shows the latency: the time from the start of a frame, just before it reads the mouse, until the GPU is done with it. The mouse and the screen add their own time.
+
+- The game logic reads the mouse 60 times per second. With `LimitFPS="false"` a higher frame rate does not change that.
+- This is Reflex Low Latency. Frame Warp of Reflex 2 is not included, because NVIDIA has not published an SDK for it yet.
 
 ### Ray tracing
 

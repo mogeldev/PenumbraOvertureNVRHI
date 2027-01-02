@@ -242,8 +242,32 @@ namespace hpl {
 		/** The size of the world before DLSS, 0 without DLSS */
 		cVector2l mvWorldSize;
 		bool mbRayReconstruction = false;
+		/** From the start of a frame, before the input is read, until the GPU is done with it, in milliseconds. 0 if it is not known */
+		float mfLatency = 0;
 		/** The backend and the graphics card */
 		tString msDevice;
+	};
+
+	/** NVIDIA Reflex */
+	enum eLowLatency
+	{
+		eLowLatency_Off,
+		eLowLatency_On,
+		/** The GPU also keeps its clock high when it has little to do. */
+		eLowLatency_Boost
+	};
+
+	/** How far the current frame is */
+	enum eLatencyMarker
+	{
+		eLatencyMarker_UpdateStart,
+		eLatencyMarker_UpdateEnd,
+		eLatencyMarker_RenderStart,
+		eLatencyMarker_RenderEnd,
+		eLatencyMarker_PresentStart,
+		eLatencyMarker_PresentEnd,
+		/** The left mouse button went down, for tools that measure the latency */
+		eLatencyMarker_Click
 	};
 
 	/** The first two have the values of the old switch for full screen. */
@@ -303,6 +327,17 @@ namespace hpl {
 		 * \param abX
 		 */
 		virtual void SetVsyncActive(bool abX)=0;
+
+		/** Does nothing if the backend or the graphics card does not have it. */
+		virtual void SetLowLatency(eLowLatency aMode){}
+		virtual eLowLatency GetLowLatency(){ return eLowLatency_Off;}
+		/**
+		 * Waits until the GPU is almost ready for the next frame, so that it gets the newest input.
+		 * Call it before the input is read. Only the first call in a frame waits.
+		 */
+		virtual void WaitForInput(){}
+		/** Only the first call with the same marker counts in a frame, except for the click. */
+		virtual void SetLatencyMarker(eLatencyMarker aMarker){}
 
 		virtual void SetMultisamplingActive(bool abX)=0;
 

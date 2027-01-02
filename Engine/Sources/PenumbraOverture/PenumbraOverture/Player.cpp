@@ -1754,6 +1754,10 @@ void cPlayer::DrawInfo()
 	{
 		if(pCounter->mfGpuTime > 0)	pLine(_W("CPU: %.1f ms, GPU: %.1f ms"), pCounter->mfCpuTime, pCounter->mfGpuTime);
 		else						pLine(_W("CPU: %.1f ms"), pCounter->mfCpuTime);
+		const eLowLatency reflex = mpGraphics->GetLowLevel()->GetLowLatency();
+		if(pStats->mfLatency > 0)
+			pLine(_W("Latency: %.1f ms, Reflex: %ls"), pStats->mfLatency,
+				reflex == eLowLatency_Off ? _W("off") : reflex == eLowLatency_Boost ? _W("on + boost") : _W("on"));
 	}
 	if(pShow(eInfoLine_DrawCalls)) pLine(_W("Draw calls: %d, triangles: %d"), pCounter->mlDrawCalls, pCounter->mlTriangles);
 	if(pShow(eInfoLine_VideoMemory) && pStats->mfVideoMemoryLimit > 0)

@@ -1164,6 +1164,7 @@ namespace hpl {
 		}
 
 		const uint64_t lSubmission = Submit();
+		mContext.SetLatencyMarker(eLatencyMarker_RenderEnd);
 		if(pWindow) mContext.EndPresent(lSubmission);
 		UpdateSystemBrightness();
 		mpGeometryHeap->EndFrame(lSubmission);
@@ -1178,7 +1179,11 @@ namespace hpl {
 		}
 
 		mStats.mfWaitTime += mContext.TakeWaitTime();
-		if(mStats.mbActive && mlFrame % 32 == 0) mContext.GetVideoMemory(mStats.mfVideoMemory, mStats.mfVideoMemoryLimit);
+		if(mStats.mbActive && mlFrame % 32 == 0)
+		{
+			mContext.GetVideoMemory(mStats.mfVideoMemory, mStats.mfVideoMemoryLimit);
+			mStats.mfLatency = mContext.GetLatency();
+		}
 
 		++mlFrame;
 		if(mlFrame == 0) ++mlFrame;
