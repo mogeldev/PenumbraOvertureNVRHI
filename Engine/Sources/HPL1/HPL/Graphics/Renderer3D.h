@@ -95,6 +95,10 @@ namespace hpl {
 		float mfFogEnd;
 		cColor mFogColor;
 
+		/** NULL if there is no sky box */
+		iTexture *mpSkyBoxTexture;
+		cColor mSkyBoxColor;
+
 		eRendererShowShadows mShowShadows;
 		bool mbLog;
 		tRendererDebugFlag mDebugFlags;
@@ -115,6 +119,9 @@ namespace hpl {
 		iGpuProgram* mpFragmentProgram;
 
 		bool mbMatrixWasNULL;
+
+		/** The water that is drawn has no waves, because the ray tracing draws it again without them. */
+		bool mbFlatWater;
 
 		bool mbUsesLight;
 		bool mbUsesEye;

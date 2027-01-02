@@ -104,6 +104,10 @@ layout(std140, set = 0, binding = 256) uniform RayConstants
 	// x: where the list with the rows of particleLight starts in lightLists, y: 1 for the better water,
 	// z: number of these rows, w: where the list of the lights for the light beams starts
 	uvec4 particles;
+	// The pixels with a copy of the picture without the water that is drawn, left, bottom, right and top
+	vec4 waterPart;
+	// Color of the sky box, 1 + number of its sampler or 0 if there is none
+	vec4 sky;
 };
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
@@ -112,6 +116,7 @@ layout(std430, set = 0, binding = 1) readonly buffer Instances { Instance instan
 layout(std430, set = 0, binding = 3) readonly buffer LightLists { uint lightLists[]; };
 // The light of every corner of the lit particles, see RayParticles.frag
 layout(set = 0, binding = 8) uniform texture2D particleLight;
+layout(set = 0, binding = 9) uniform textureCube skyBox;
 
 layout(set = 1, binding = 0) uniform texture2D textures[];
 // The size must match klRayTracingSamplers.
@@ -213,6 +218,14 @@ bool TraceObject(uint flags, uint mask, vec3 origin, vec3 direction, float tMin,
 bool TraceVisible(vec3 origin, vec3 direction, float tMin, float tMax, out Hit hit)
 {
 	return TraceObject(gl_RayFlagsCullBackFacingTrianglesEXT, MASK_VISIBLE, origin, direction, tMin, tMax, hit);
+}
+
+/** Is there something that the camera would draw? Faster than TraceVisible, but it does not find the nearest one. */
+bool TraceHidden(vec3 origin, vec3 direction, float tMin, float tMax)
+{
+	Hit hit;
+	return TraceObject(gl_RayFlagsCullBackFacingTrianglesEXT | gl_RayFlagsTerminateOnFirstHitEXT, MASK_VISIBLE,
+						origin, direction, tMin, tMax, hit);
 }
 
 /** Is there a shadow caster between the two points? Without the ones that have holes */

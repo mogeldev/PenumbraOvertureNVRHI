@@ -33,6 +33,11 @@ namespace hpl {
 	// VERTEX PRORGAM SETUP
 	//////////////////////////////////////////////////////////////////////////
 
+	static void SetWaveHeight(iGpuProgram *apProgram, cRenderSettings *apRenderSettings)
+	{
+		apProgram->SetFloat("waveHeight", apRenderSettings->mbFlatWater ? 0.0f : 0.04f);
+	}
+
 	//-----------------------------------------------------------------------
 
 	class cFogWaterProgramSetup : public iMaterialProgramSetup
@@ -42,6 +47,7 @@ namespace hpl {
 		{
 			apProgram->SetFloat("fogStart",apRenderSettings->mfFogStart);
 			apProgram->SetFloat("fogEnd",apRenderSettings->mfFogEnd);
+			SetWaveHeight(apProgram, apRenderSettings);
 			//apProgram->SetFloat("timeCount",mfTime);
 			//Log("Setting %f\n",mfTime);
 		}
@@ -58,6 +64,7 @@ namespace hpl {
 		void Setup(iGpuProgram *apProgram,cRenderSettings* apRenderSettings)
 		{
 			apProgram->SetFloat("timeCount",mfTime);
+			SetWaveHeight(apProgram, apRenderSettings);
 		}
 
 		float mfTime;

@@ -552,6 +552,7 @@ static void ScenePrograms()
 		pVtx->SetFloat("fogEnd", 9.0f);
 		pVtx->SetVec3f("fogColor", 0.6f,0.7f,0.8f);
 		pVtx->SetFloat("timeCount", 0.0f);
+		pVtx->SetFloat("waveHeight", 0.04f);
 		DrawWorld();
 		if(pFrag) pFrag->UnBind();
 		pVtx->UnBind();

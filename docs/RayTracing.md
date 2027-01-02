@@ -131,15 +131,16 @@ In the game, smoke, dust and snow always have the color of their texture, also w
 
 The water of the game is a flat picture over the floor. It looks the same at every depth, and the one of the ice cave also glows in the dark.
 
-1. `BeforeTransparentDrawn` copies the picture before the normal renderer draws the water.
-2. `RayWaterBelow.frag` replaces the water. It bends the view at the waves, follows it to the floor with a ray and reads the color of that place from the copy. Places that the camera does not see show what is straight behind the water.
-3. `RayWater.frag` blends the reflections over it, if they are on.
+1. `BeforeTransparentDrawn` copies the picture around the water before the normal renderer draws it, and turns off the waves of the original water. They would stick out at the edges.
+2. `RayWater.frag` replaces the water. It bends the view at the waves, follows it to the floor with a ray and reads the color of that place from the copy. Places that the camera does not see show what is straight behind the water.
+3. If reflections are on, the same shader blends them over it.
 
 - `GetWater` makes the values from the material: acid and dirty puddles (`Modulative`, `Water`) take the color of their texture, dark water (`Alpha`) its alpha channel, and everything else is clear water.
 - `film` is water that is added everywhere, or flat puddles would have no color.
 - `BEND` in `RayWater.glsl` is how strong the waves bend the view.
-- Seen from below, flat views show a mirror, like in real water.
-- `FindWater` also sets safe values for pixels without water. The GPU can run on after a `discard`, and reading vertices through undefined addresses crashed it.
+- Seen from below, flat views show a mirror, like in real water. Without reflections they show what is straight behind the surface.
+- `ExposedColor` in `RayToneMapping.glsl` is the color that the normal renderer gives the fog. Water has to use the same one, or it is darker than the fog around it.
+- The shader has to return after `discard`. The GPU can run on, which is slow, and reading vertices through undefined addresses crashed it.
 
 ## HDR bloom
 
@@ -162,9 +163,10 @@ Bright things like lamps spread light around them. This needs the modern light a
 - The game has no values for this, so they come from what is there. `GetRoughness` in `RayTracingNVRHI.cpp` looks at the name of the physics material: glass and ice are the smoothest, then wet rock and flesh, then metal, then wood. Snow, paper and dirt do not reflect.
 - The map for the highlights says how much a surface reflects. Metal gives the reflection its own color.
 - Things with an illumination map glow in reflections.
+- Rays that hit nothing show the sky box. Without one it is black there, as in the normal picture.
 - `RayTransparent.glsl` adds fog and the nearest 4 transparent objects, particles, billboards and beams on the way of the ray. Particles face the camera there too, and the ones more than 40 meters away are left out. `SetReflectionEffects` turns all of them off except the fog, which needs no ray of its own.
 
-**Water:** The normal renderer draws it, or `RayWaterBelow.frag` with the [better water](#better-water). `RayWater.frag` blends sharp reflections with small waves over it. Water is every transparent material with `water` in its name, apart from splashes, drops and signs, and only where the surface is flat. The reflections of each surface are drawn right after the surface itself, so things in front of the water stay in front.
+**Water:** The normal renderer draws it, or `RayWater.frag` with the [better water](#better-water). The same shader blends sharp reflections with small waves over it. No ray can hit a lamp, because it is only a point, so `LampReflection` adds the lamps with shadows. Water is every transparent material with `water` in its name, apart from splashes, drops and signs, and only where the surface is flat. The reflections of each surface are drawn right after the surface itself, so things in front of the water stay in front.
 
 Water and wet rock reflect more than real ones. Real water only sends back 2 to 4 percent from above, in the dark levels that could not be seen.
 
@@ -218,8 +220,8 @@ Raster depth, fog, transparent objects, water, light beams and bloom stay at dis
 | `shaders/RayToneMapping.glsl` | `ToDisplay` and `FromDisplay`, between light and display values |
 | `shaders/RayBeamsTrace.frag` | The light in the air |
 | `shaders/RayParticles.frag` | The light for particles |
-| `shaders/RayWater.glsl` | What the two passes for water have in common |
-| `shaders/RayWaterBelow.frag` | What is under the better water |
+| `shaders/RayWater.glsl` | `FindWater` and `LightBehind`, the surface of water and what is below it |
+| `shaders/RayWater.frag` | Water and its reflections |
 | `shaders/RayBloom.glsl` | What the passes of the bloom have in common |
 | `shaders/RayLitObjects.frag` | Puts it together for every pixel |
 

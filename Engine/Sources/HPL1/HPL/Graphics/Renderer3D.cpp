@@ -60,6 +60,7 @@ namespace hpl {
 		mfFogEnd = 5.0f;
 		mFogColor = cColor(1,1);
 		mbFogCulling = false;
+		mpSkyBoxTexture = NULL;
 	}
 
 	//-----------------------------------------------------------------------
@@ -294,6 +295,7 @@ namespace hpl {
 		mbUsesEye = false;
 
 		mbMatrixWasNULL = false;
+		mbFlatWater = false;
 
 		for(int i=0;i<MAX_TEXTUREUNITS;i++)
 		{
@@ -512,6 +514,8 @@ namespace hpl {
 		mpLowLevelGraphics->SetDepthTestFunc(eDepthTestFunc_Equal);
 
 		if(mbLog) Log("Rendering Lighting:\n");
+		mRenderSettings.mpSkyBoxTexture = mbSkyBoxActive ? mpSkyBoxTexture : NULL;
+		mRenderSettings.mSkyBoxColor = mSkyBoxColor;
 		if(pRayTracing == NULL || !pRayTracing->DrawLitObjects(apWorld, &mRenderSettings))
 			RenderLight(apCamera);
 
@@ -1098,7 +1102,9 @@ namespace hpl {
 
 			iTexture *pRefraction = pMaterial->GetTexture(eMaterialTexture_Refraction);
 
-			if(pRayTracing) pRayTracing->BeforeTransparentDrawn(pObject);
+			const bool bFlatWater = pRayTracing && pRayTracing->BeforeTransparentDrawn(pObject, apCamera);
+			const bool bFlatWaterChanged = bFlatWater != mRenderSettings.mbFlatWater;
+			mRenderSettings.mbFlatWater = bFlatWater;
 
 			if(mRenderSettings.mbDepthTest != bDepthTest)
 			{
@@ -1465,7 +1471,7 @@ namespace hpl {
 
 			/////////////////////////////////////////////////
 			// Vertex program
-			if(pVtxProgram != mRenderSettings.mpVertexProgram)
+			if(pVtxProgram != mRenderSettings.mpVertexProgram || bFlatWaterChanged)
 			{
 				if(bLog){
 					if(pVtxProgram)	Log("  Set vtx program '%s' (%d)\n",pVtxProgram->GetName().c_str(), pVtxProgram);

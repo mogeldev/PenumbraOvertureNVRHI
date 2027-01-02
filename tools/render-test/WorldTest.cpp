@@ -38,6 +38,7 @@
 #include "Implementation/SDLGameSetup.h"
 #include "Math/Math.h"
 #include "Resources/Resources.h"
+#include "Resources/TextureManager.h"
 #include "Scene/Camera3D.h"
 #include "Scene/Light3DPoint.h"
 #include "Scene/Light3DSpot.h"
@@ -267,12 +268,15 @@ static void RunLightScenes(const std::string &asOutput, const std::string &asPre
 {
 	cRenderer3D *pRenderer = gpGame->GetGraphics()->GetRenderer3D();
 	cScene *pScene = gpGame->GetScene();
+	cCamera3D *pCamera = static_cast<cCamera3D*>(pScene->GetCamera());
+	const cVector3f vCameraPosition = pCamera->GetPosition();
+	const float fCameraPitch = pCamera->GetPitch();
 	const cColor white(1,1,1,0), warm(1.0f,0.85f,0.6f,0);
 
 	const char *vScenes[] = {
 		"ambient", "off", "point", "point_shadow", "static_shadow", "no_caster", "spot", "spot_shadow", "spot_shape",
 		"moving", "fading", "many", "overbright", "highlight", "alpha_test", "scaled", "deforming", "sectors", "removed",
-		"switched", "glow_dark", "glow_bright", "water", "water_fog", "flying_glow", "animated"
+		"switched", "glow_dark", "glow_bright", "water", "water_fog", "water_below", "water_sky", "flying_glow", "animated"
 	};
 	for(const char *pName : vScenes)
 	{
@@ -283,6 +287,8 @@ static void RunLightScenes(const std::string &asOutput, const std::string &asPre
 		pRenderer->SetAmbientColor(cColor(0.1f,0.1f,0.14f,1));
 		pRenderer->SetFogActive(false);
 		pRenderer->SetSkyBoxActive(false);
+		pCamera->SetPosition(vCameraPosition);
+		pCamera->SetPitch(fCameraPitch);
 		pRenderer->SetShowShadows(sScene == "static_shadow" ? eRendererShowShadows_Static : eRendererShowShadows_All);
 
 		const std::string sDiffuse = "matte", sHoles = asPrefix + "solid0",
@@ -292,7 +298,7 @@ static void RunLightScenes(const std::string &asOutput, const std::string &asPre
 		{
 			AddBox(pWorld, sDiffuse, cVector3f(16,0.5f,14), Place(cVector3f(0,-0.25f,0)));
 			// The glow needs a black background to be measured.
-			if(!bGlow) AddBox(pWorld, sDiffuse, cVector3f(16,8,0.5f), Place(cVector3f(0,4,-6)));
+			if(!bGlow && sScene != "water_sky") AddBox(pWorld, sDiffuse, cVector3f(16,8,0.5f), Place(cVector3f(0,4,-6)));
 			for(int i=0; i<5; ++i)
 			{
 				cMatrixf mtx = Place(cVector3f(-3.2f + i*1.6f, 0.9f, (i%2) ? -1.5f : 0.8f), 0.4f + i*0.3f);
@@ -349,7 +355,7 @@ static void RunLightScenes(const std::string &asOutput, const std::string &asPre
 			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), cColor(1.5f,1.3f,0.9f,0), 9, true);
 			AddPoint(pWorld, cVector3f(3.0f,2.5f,2.5f), cColor(0.3f,0.4f,0.7f,0), 8, true);
 		}
-		else if(sScene == "water" || sScene == "water_fog")
+		else if(sScene.find("water") == 0)
 		{
 			pRenderer->SetFogActive(sScene == "water_fog");
 			pRenderer->SetFogStart(4);
@@ -357,7 +363,19 @@ static void RunLightScenes(const std::string &asOutput, const std::string &asPre
 			pRenderer->SetFogColor(cColor(0.35f,0.4f,0.45f,1));
 			// The reflections of the water belong behind the glow in front of it.
 			AddPoint(pWorld, cVector3f(-2.5f,3,1.5f), warm, 9, true);
-			AddBox(pWorld, "test_water", cVector3f(12,0.02f,10), Place(cVector3f(0,0.4f,0)));
+			// From below, flat views only show a mirror.
+			if(sScene == "water_below")
+			{
+				pCamera->SetPosition(cVector3f(0,0.6f,6.5f));
+				pCamera->SetPitch(0.3f);
+			}
+			// There is no wall behind the boxes, and the reflections have to show the sky too.
+			if(sScene == "water_sky")
+			{
+				pRenderer->SetSkyBox(gpGame->GetResources()->GetTextureManager()->CreateCubeMap("test_cube", false), true);
+				pRenderer->SetSkyBoxActive(true);
+			}
+			AddBox(pWorld, "test_water", cVector3f(12,0.02f,10), Place(cVector3f(0,sScene == "water_below" ? 1.4f : 0.4f,0)));
 			cBillboard *pGlow = pWorld->CreateBillboard("glow", cVector2f(1.2f,1.2f), asPrefix + "halo.mat");
 			pGlow->SetPosition(cVector3f(0,1.0f,3.5f));
 			pGlow->SetColor(cColor(0.8f,0.6f,0.3f,1));

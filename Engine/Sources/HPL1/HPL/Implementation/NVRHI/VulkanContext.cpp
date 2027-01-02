@@ -641,8 +641,8 @@ namespace hpl {
 	bool cVulkanContext::SupportsRayPass(uint32_t alColorAttachments) const
 	{
 		const VkPhysicalDeviceLimits &limits = mProperties.limits;
-		// The texture array, particle light and four pass inputs share the fragment stage.
-		const uint32_t lImages = klRayTracingTextures + 1 + 4;
+		// The texture array, particle light, sky box and four pass inputs share the fragment stage.
+		const uint32_t lImages = klRayTracingTextures + 2 + 4;
 		const uint32_t lStorageBuffers = 3; // Instances, lights and light lists.
 		const uint32_t lResources = lImages + lStorageBuffers + 1 + alColorAttachments; // One uniform buffer.
 		return limits.maxPerStageDescriptorSampledImages >= lImages && limits.maxDescriptorSetSampledImages >= lImages &&

@@ -7,6 +7,7 @@ varying vec4 hplTexCoord1;
 varying vec4 hplTexCoord2;
 varying vec4 hplTexCoord3;
 uniform float timeCount;
+uniform float waveHeight;
 uniform mat4 worldViewProj;
 void main() {
     vec4 position = gl_Vertex;
@@ -15,7 +16,7 @@ void main() {
     vec4 oPosition = vec4(0.0);
     vec3 oColor = vec3(0.0);
     vec3 oUv = vec3(0.0);
-float amp = 0.04;
+float amp = waveHeight;
 	float freq = 15;
 	float speed = 3;
 

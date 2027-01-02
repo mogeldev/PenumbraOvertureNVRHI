@@ -292,6 +292,7 @@ namespace hpl {
 		cRayTracingNVRHI* GetRayTracingNVRHI(){ return mpRayTracing.get(); }
 		nvrhi::IFramebuffer* GetFramebuffer(){ return mpFramebuffer; }
 		nvrhi::ITexture* GetBlackTexture(){ return mpBlackTexture; }
+		nvrhi::ITexture* GetBlackCube(){ return mpBlackCube; }
 		/** The rendered picture with one sample per pixel. */
 		nvrhi::ITexture* GetFinishedPicture();
 		/**

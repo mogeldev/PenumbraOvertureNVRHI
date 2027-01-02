@@ -354,7 +354,7 @@ namespace hpl {
 
 		void SetDlss(eDlssMode aMode, int alModel);
 		bool DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings);
-		void BeforeTransparentDrawn(iRenderable *apObject);
+		bool BeforeTransparentDrawn(iRenderable *apObject, cCamera3D *apCamera);
 		void OnTransparentDrawn(iRenderable *apObject, cCamera3D *apCamera);
 		void BeginWorld(bool abNeedsDepth, bool abNeedsSize);
 		bool EndWorld(bool abBloom);
@@ -507,6 +507,8 @@ namespace hpl {
 			float mvFog[4];
 			float mvBeams[4];
 			uint32_t mvParticles[4];
+			float mvWaterPart[4];
+			float mvSky[4];
 		};
 
 		/** What is needed to see if a light got brighter or darker */
@@ -543,8 +545,10 @@ namespace hpl {
 		cRayPassContextNVRHI GetContext(nvrhi::IDescriptorTable *apTextures);
 		/** Writes the constants and makes everything readable that shaders find through addresses and arrays. */
 		void PrepareShaders();
-		/** \param apPart The pixels that the water can cover, NULL for all */
-		void DrawWater(uint32_t alInstance, const nvrhi::Rect *apPart);
+		/** The pixels that the object can cover and some around them, all if the camera is too close to it. */
+		nvrhi::Rect GetScreenPart(iRenderable *apObject, cCamera3D *apCamera, int alBorder);
+		/** \param aPart The pixels that the water can cover */
+		void DrawWater(uint32_t alInstance, const nvrhi::Rect &aPart);
 		void DrawDlss();
 		/** Adds the light in the air to everything that is drawn. */
 		void DrawBeams();
@@ -574,6 +578,9 @@ namespace hpl {
 		bool BuildScene();
 		bool Upload(cDataBuffer &aBuffer, const void *apData, size_t alSize);
 		uint32_t GetTextureNumber(iTexture *apTexture);
+		uint32_t GetSamplerNumber(nvrhi::ISampler *apSampler);
+		/** Sets the sky box that reflections show. */
+		void SetSky(cRenderSettings *apSettings);
 
 		cLowLevelGraphicsNVRHI *mpGraphics;
 
@@ -582,7 +589,6 @@ namespace hpl {
 		cRayPassNVRHI mLitPass;
 		cRayPassNVRHI mModernLitPass;
 		cRayPassNVRHI mWaterPass;
-		cRayPassNVRHI mWaterBelowPass;
 		cRayPassNVRHI mParticlePass;
 		nvrhi::FramebufferHandle mpParticleTarget;
 		nvrhi::BindingLayoutHandle mpLayout;
@@ -618,6 +624,9 @@ namespace hpl {
 		/** What is behind the water that is drawn next */
 		nvrhi::TextureHandle mpWaterBackground;
 		bool mbHasTransparent = false;
+		/** A cube map, NULL without a sky box */
+		nvrhi::TextureHandle mpSky;
+		float mvSky[4] = {};
 
 		cTextureArrayNVRHI mTextures;
 		// The backend keeps them until the end.

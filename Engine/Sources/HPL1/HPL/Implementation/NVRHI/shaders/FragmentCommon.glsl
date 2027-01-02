@@ -25,8 +25,6 @@ layout(std140, set = 0, binding = 259) uniform hplFragmentState
 
 // The exposure of the modern light, one pixel
 layout(set = 0, binding = 20) uniform texture2D hplExposure;
-// With this exposure the colors stay as they are.
-const float hplNeutralExposure = 0.8;
 
 // Specialized, so that passes without alpha test keep the early depth test.
 layout(constant_id = 0) const bool hplAlphaTest = false;
@@ -71,9 +69,5 @@ void hplFinishFragment()
 		hplOutColor.rgb = ToDisplay(pow(clamp(hplFragColor.rgb, 0.0, 1.0), vec3(2.2)) * hplLight, texelFetch(hplExposure, ivec2(0), 0).r);
 		return;
 	}
-	// The exposure is for linear light and these are display values. Never darker than in
-	// the game, or the sky and the fog would be darker than the bright ground below them.
-	if(hplState.alphaRef.y != 0.0)
-		hplOutColor.rgb = clamp(hplFragColor.rgb, 0.0, 1.0) *
-							pow(max(texelFetch(hplExposure, ivec2(0), 0).r / hplNeutralExposure, 1.0), 1.0 / 2.2);
+	if(hplState.alphaRef.y != 0.0) hplOutColor.rgb = ExposedColor(hplFragColor.rgb, texelFetch(hplExposure, ivec2(0), 0).r);
 }

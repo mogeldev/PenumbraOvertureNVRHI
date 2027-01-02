@@ -129,8 +129,11 @@ namespace hpl {
 		 */
 		virtual bool DrawLitObjects(cWorld3D *apWorld, cRenderSettings *apSettings)=0;
 
-		/** Has to be called before each transparent object is drawn. Water needs the picture without it. */
-		virtual void BeforeTransparentDrawn(iRenderable *apObject)=0;
+		/**
+		 * Has to be called before each transparent object is drawn. Water needs the picture without it.
+		 * \return true if OnTransparentDrawn replaces this water. Then it must not move, or it sticks out.
+		 */
+		virtual bool BeforeTransparentDrawn(iRenderable *apObject, cCamera3D *apCamera)=0;
 
 		/**
 		 * Has to be called after each transparent object was drawn, from back to front.

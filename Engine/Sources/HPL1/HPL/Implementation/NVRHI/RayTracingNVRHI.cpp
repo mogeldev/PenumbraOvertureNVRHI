@@ -217,9 +217,13 @@ namespace hpl {
 		return apDevice->createTexture(desc);
 	}
 
-	/** A pass can not read the picture that it draws into. \param aCopy Is made again if the size changes. */
+	/**
+	 * A pass can not read the picture that it draws into.
+	 * \param aCopy Is made again if the size changes.
+	 * \param apPart Only these pixels, NULL for all
+	 */
 	static nvrhi::ITexture* CopyPicture(const cRayPassContextNVRHI &aContext, nvrhi::ITexture *apPicture,
-										nvrhi::TextureHandle &aCopy, const char *apName)
+										nvrhi::TextureHandle &aCopy, const char *apName, const nvrhi::Rect *apPart=NULL)
 	{
 		const nvrhi::TextureDesc &source = apPicture->getDesc();
 		if(!aCopy || aCopy->getDesc().width != source.width || aCopy->getDesc().height != source.height ||
@@ -235,7 +239,15 @@ namespace hpl {
 			aCopy = aContext.mpDevice->createTexture(desc);
 			if(!aCopy) return NULL;
 		}
-		aContext.mpCommandList->copyTexture(aCopy, nvrhi::TextureSlice(), apPicture, nvrhi::TextureSlice());
+		nvrhi::TextureSlice slice;
+		if(apPart)
+		{
+			slice.x = (uint32_t)apPart->minX;
+			slice.y = (uint32_t)apPart->minY;
+			slice.width = (uint32_t)apPart->width();
+			slice.height = (uint32_t)apPart->height();
+		}
+		aContext.mpCommandList->copyTexture(aCopy, slice, apPicture, slice);
 		return aCopy;
 	}
 
@@ -663,7 +675,7 @@ namespace hpl {
 
 		if(!mVertexStage.Create(pDevice, "Present.vert", eGpuProgramType_Vertex) ||
 			!mLitPass.Create(pDevice, "RayLitObjects.frag") || !mModernLitPass.Create(pDevice, "RayLitObjects.frag") ||
-			!mWaterPass.Create(pDevice, "RayWater.frag") || !mWaterBelowPass.Create(pDevice, "RayWaterBelow.frag") || !mParticlePass.Create(pDevice, "RayParticles.frag") || !mIndirectLight.Init(pDevice, "RayIndirectTrace.frag", 3) ||
+			!mWaterPass.Create(pDevice, "RayWater.frag") || !mParticlePass.Create(pDevice, "RayParticles.frag") || !mIndirectLight.Init(pDevice, "RayIndirectTrace.frag", 3) ||
 			!mReflections.Init(pDevice, "RayReflectionTrace.frag", 1) || !mModernLight.Init(pDevice) ||
 			!mLightBeams.Init(pDevice) || !mAntiAliasing.Init(pDevice) || !mBloom.Init(pDevice) ||
 			!mMotionPass.Create(pDevice, "RayMotion.frag")) return false;
@@ -688,6 +700,7 @@ namespace hpl {
 			nvrhi::BindingLayoutItem::StructuredBuffer_SRV(3),
 			// 4 to 7 are the pictures of the passes.
 			nvrhi::BindingLayoutItem::Texture_SRV(8),
+			nvrhi::BindingLayoutItem::Texture_SRV(9),
 			nvrhi::BindingLayoutItem::Sampler(0).setSize(klRayTracingSamplers)
 		};
 		mpLayout = pDevice->createBindingLayout(desc);
@@ -747,6 +760,7 @@ namespace hpl {
 		RaySceneBarrier(mpGraphics->GetContext(), pCommandList, true);
 		CollectObjects(apWorld, apSettings);
 		if(mvInstances.empty()) return false;
+		SetSky(apSettings);
 
 		if(!BuildScene()) return false;
 		RaySceneBarrier(mpGraphics->GetContext(), pCommandList, false);
@@ -766,7 +780,8 @@ namespace hpl {
 				nvrhi::BindingSetItem::StructuredBuffer_SRV(1, mInstanceBuffer.mpBuffer),
 				nvrhi::BindingSetItem::StructuredBuffer_SRV(2, mLightBuffer.mpBuffer),
 				nvrhi::BindingSetItem::StructuredBuffer_SRV(3, mLightListBuffer.mpBuffer),
-				nvrhi::BindingSetItem::Texture_SRV(8, mpGraphics->GetParticleLight())
+				nvrhi::BindingSetItem::Texture_SRV(8, mpGraphics->GetParticleLight()),
+				nvrhi::BindingSetItem::Texture_SRV(9, mpSky ? mpSky.Get() : mpGraphics->GetBlackCube())
 			};
 			for(uint32_t i=0; i<klRayTracingSamplers; ++i)
 				desc.addItem(nvrhi::BindingSetItem::Sampler(0, mvSamplers[i < mvSamplers.size() ? i : 0]).setArrayElement(i));
@@ -845,6 +860,7 @@ namespace hpl {
 		constants.mvParticles[1] = bModernLight && GetBetterWater() ? 1 : 0;
 		constants.mvParticles[2] = (uint32_t)(mvParticleRows.size() / 3);
 		constants.mvParticles[3] = mlBeamLights;
+		std::copy(mvSky, mvSky + 4, constants.mvSky);
 		for(size_t i=0; i<mvChangedLights.size(); ++i)
 		{
 			const cLastLight &light = mvChangedLights[i].first;
@@ -997,11 +1013,38 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cRayTracingNVRHI::BeforeTransparentDrawn(iRenderable *apObject)
+	nvrhi::Rect cRayTracingNVRHI::GetScreenPart(iRenderable *apObject, cCamera3D *apCamera, int alBorder)
 	{
-		if(!mbDrawn || mConstants.mvParticles[1] == 0 || m_mapWater.find(apObject) == m_mapWater.end()) return;
-		if(!CopyPicture(GetContext(NULL), mpGraphics->GetFinishedPicture(), mpWaterBackground, "Picture without water"))
+		const cVector2f vSize = mpGraphics->GetScreenSize();
+		const cVector2l vScreen((int)vSize.x, (int)vSize.y);
+		cRect2l rect;
+		if(!cMath::GetClipRectFromBV(rect, *apObject->GetBoundingVolume(), apCamera->GetViewMatrix(),
+									apCamera->GetProjectionMatrix(), apCamera->GetNearClipPlane(), vScreen))
+			return nvrhi::Rect(vScreen.x, vScreen.y);
+		// The first row of the picture is at the bottom.
+		const int lBottom = vScreen.y - rect.y - rect.h;
+		return nvrhi::Rect(std::max(rect.x - alBorder, 0), std::min(rect.x + rect.w + alBorder, vScreen.x),
+							std::max(lBottom - alBorder, 0), std::min(lBottom + rect.h + alBorder, vScreen.y));
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cRayTracingNVRHI::BeforeTransparentDrawn(iRenderable *apObject, cCamera3D *apCamera)
+	{
+		if(!mbDrawn || mConstants.mvParticles[1] == 0 || m_mapWater.find(apObject) == m_mapWater.end()) return false;
+		// The waves also show things next to the water.
+		const nvrhi::Rect part = GetScreenPart(apObject, apCamera, (int)mpGraphics->GetScreenSize().y / 4);
+		if(part.minX >= part.maxX || part.minY >= part.maxY) return true;
+		if(!CopyPicture(GetContext(NULL), mpGraphics->GetFinishedPicture(), mpWaterBackground, "Picture without water", &part))
+		{
 			mConstants.mvParticles[1] = 0;
+			return false;
+		}
+		mConstants.mvWaterPart[0] = (float)part.minX;
+		mConstants.mvWaterPart[1] = (float)part.minY;
+		mConstants.mvWaterPart[2] = (float)part.maxX;
+		mConstants.mvWaterPart[3] = (float)part.maxY;
+		return true;
 	}
 
 	//-----------------------------------------------------------------------
@@ -1012,20 +1055,9 @@ namespace hpl {
 		auto it = m_mapWater.find(apObject);
 		if(it == m_mapWater.end()) return;
 
-		const cVector2f vSize = mpGraphics->GetScreenSize();
-		const cVector2l vScreen((int)vSize.x, (int)vSize.y);
-		cRect2l rect;
-		if(!cMath::GetClipRectFromBV(rect, *apObject->GetBoundingVolume(), apCamera->GetViewMatrix(),
-									apCamera->GetProjectionMatrix(), apCamera->GetNearClipPlane(), vScreen))
-		{
-			DrawWater(it->second, NULL);
-			return;
-		}
-		// The first row of the picture is at the bottom. One more pixel for the jitter and rounding.
-		const int lBottom = vScreen.y - rect.y - rect.h;
-		const nvrhi::Rect part(std::max(rect.x - 2, 0), std::min(rect.x + rect.w + 2, vScreen.x),
-								std::max(lBottom - 2, 0), std::min(lBottom + rect.h + 2, vScreen.y));
-		if(part.minX < part.maxX && part.minY < part.maxY) DrawWater(it->second, &part);
+		// Two more pixels for the jitter and rounding
+		const nvrhi::Rect part = GetScreenPart(apObject, apCamera, 2);
+		if(part.minX < part.maxX && part.minY < part.maxY) DrawWater(it->second, part);
 	}
 
 	//-----------------------------------------------------------------------
@@ -1134,7 +1166,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cRayTracingNVRHI::DrawWater(uint32_t alInstance, const nvrhi::Rect *apPart)
+	void cRayTracingNVRHI::DrawWater(uint32_t alInstance, const nvrhi::Rect &aPart)
 	{
 		nvrhi::IDescriptorTable *pTextures = mTextures.GetTable(mvReleasedResources);
 		if(!pTextures) return;
@@ -1146,8 +1178,7 @@ namespace hpl {
 			bIndirectLight ? mIndirectLight.GetLight() : NULL, bIndirectLight ? mIndirectLight.GetSurfaces() : NULL,
 			mConstants.mvLook[0] != 0 ? mModernLight.GetExposure() : NULL,
 			mConstants.mvParticles[1] != 0 ? mpWaterBackground.Get() : NULL);
-		if(mConstants.mvParticles[1] != 0) mWaterBelowPass.Draw(context, mpGraphics->GetFramebuffer(), pPictures, true, false, apPart);
-		if(mConstants.mvMirror[0] != 0) mWaterPass.Draw(context, mpGraphics->GetFramebuffer(), pPictures, true, true, apPart);
+		mWaterPass.Draw(context, mpGraphics->GetFramebuffer(), pPictures, true, true, &aPart);
 	}
 
 	//-----------------------------------------------------------------------
@@ -1316,7 +1347,7 @@ namespace hpl {
 				////////////////////////////////
 				// Place in the world
 				nvrhi::rt::InstanceDesc desc;
-				if(((lMask & eRayMask_Visible) && (instance.mlFlags & eRayInstanceFlag_Lit)) || ((lMask & eRayMask_Water) && bBetterWater))
+				if(((lMask & eRayMask_Visible) && (instance.mlFlags & eRayInstanceFlag_Lit)) || (lMask & eRayMask_Water))
 					instance.mlLightList = SelectLights(pSub, mesh, pMatrix);
 				if(pMatrix)
 				{
@@ -1874,19 +1905,39 @@ namespace hpl {
 		nvrhi::ITexture *pData = pTexture ? pTexture->GetCurrentTexture() : NULL;
 		nvrhi::ISampler *pSampler = pData ? pTexture->GetSampler() : mpGraphics->GetCachedSampler(nvrhi::SamplerDesc());
 		if(pData == NULL) pData = mpGraphics->GetBlackTexture();
+		return (uint32_t)mTextures.GetNumber(pData) | (GetSamplerNumber(pSampler) << 24);
+	}
 
-		size_t lSampler = std::find(mvSamplers.begin(), mvSamplers.end(), pSampler) - mvSamplers.begin();
-		if(lSampler == mvSamplers.size())
+	//-----------------------------------------------------------------------
+
+	uint32_t cRayTracingNVRHI::GetSamplerNumber(nvrhi::ISampler *apSampler)
+	{
+		const size_t lSampler = std::find(mvSamplers.begin(), mvSamplers.end(), apSampler) - mvSamplers.begin();
+		if(lSampler < mvSamplers.size()) return (uint32_t)lSampler;
+		// There are only a few combinations of filter and wrap mode.
+		if(lSampler >= klRayTracingSamplers) return 0;
+		mvSamplers.push_back(apSampler);
+		mpBindings = nullptr;
+		return (uint32_t)lSampler;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::SetSky(cRenderSettings *apSettings)
+	{
+		cTextureNVRHI *pTexture = static_cast<cTextureNVRHI*>(apSettings->mpSkyBoxTexture);
+		nvrhi::ITexture *pData = pTexture ? pTexture->GetCurrentTexture() : NULL;
+		if(pData && pData->getDesc().dimension != nvrhi::TextureDimension::TextureCube) pData = NULL;
+		if(mpSky != pData)
 		{
-			// There are only a few combinations of filter and wrap mode.
-			if(lSampler >= klRayTracingSamplers) lSampler = 0;
-			else
-			{
-				mvSamplers.push_back(pSampler);
-				mpBindings = nullptr;
-			}
+			if(mpSky) mvReleasedResources.push_back(mpSky.Get());
+			mpSky = pData;
+			mpBindings = nullptr;
 		}
-		return (uint32_t)mTextures.GetNumber(pData) | ((uint32_t)lSampler << 24);
+		mvSky[0] = apSettings->mSkyBoxColor.r;
+		mvSky[1] = apSettings->mSkyBoxColor.g;
+		mvSky[2] = apSettings->mSkyBoxColor.b;
+		mvSky[3] = pData ? 1.0f + (float)GetSamplerNumber(pTexture->GetSampler()) : 0.0f;
 	}
 
 	//-----------------------------------------------------------------------

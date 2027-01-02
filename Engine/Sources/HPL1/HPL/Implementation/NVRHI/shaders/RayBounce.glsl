@@ -22,16 +22,23 @@ vec3 DisplayToLight(vec3 color)
 	return c / (1.0 - c) / 0.8;
 }
 
+/** What the normal renderer draws where there is no object */
+vec3 SkyLight(vec3 direction)
+{
+	if(sky.w == 0.0) return vec3(0.0);
+	return DisplayToLight(textureLod(samplerCube(skyBox, samplers[uint(sky.w) - 1u]), direction, 0.0).rgb * sky.rgb);
+}
+
 /**
  * The light that a solid surface in this direction sends back.
- * \param sharp For reflections, with the details and the things that glow
+ * \param sharp For reflections, with the details, the things that glow and the sky
  * \param dist The way to it, 0 behind a wall
  */
 vec3 SolidLight(vec3 origin, vec3 direction, bool sharp, out float dist)
 {
 	Hit hit;
 	dist = view.y;
-	if(!TraceObject(gl_RayFlagsNoneEXT, MASK_VISIBLE, origin, direction, 0.0, view.y, hit)) return vec3(0.0);
+	if(!TraceObject(gl_RayFlagsNoneEXT, MASK_VISIBLE, origin, direction, 0.0, view.y, hit)) return sharp ? SkyLight(direction) : vec3(0.0);
 	dist = hit.front ? hit.dist : 0.0;
 	if(!hit.front) return vec3(0.0);
 	Instance i = instances[hit.instance];
