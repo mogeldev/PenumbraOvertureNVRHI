@@ -239,8 +239,10 @@ namespace hpl {
 		/** In MB, 0 if it is not known */
 		float mfVideoMemory;
 		float mfVideoMemoryLimit;
-		/** The size of the world before DLSS, 0 without DLSS */
+		/** The size of the world before DLSS or FSR, 0 without them */
 		cVector2l mvWorldSize;
+		/** Which of them is used */
+		tString msUpscaler;
 		bool mbRayReconstruction = false;
 		/** From the start of a frame, before the input is read, until the GPU is done with it, in milliseconds. 0 if it is not known */
 		float mfLatency = 0;

@@ -14,6 +14,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       bundle_dlss: true
+      bundle_fsr: true
 
   publish-release:
     name: Publish GitHub Release

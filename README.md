@@ -28,6 +28,7 @@ This is a fork of [NakedPenumbra](https://github.com/atsb/NakedPenumbra) by atsb
 - **Vulkan 1.3 renderer**, built on [NVRHI](https://github.com/NVIDIA-RTX/NVRHI), the rendering interface from NVIDIA
 - **Ray tracing** with soft shadows, indirect light, reflections and smooth edges, and a modern light with exposure, light beams, lit smoke and steam, better water, HDR bloom and shadows of fences
 - **DLSS** Super Resolution with the models of DLSS 4 and 4.5, and optional Ray Reconstruction
+- **AMD FSR** for all other cards: FSR 4 on a Radeon that can run it, FSR 3.1 on the rest
 - **NVIDIA Reflex** for a shorter time between the mouse and the picture
 - **Launcher** with a setup for the first start, all settings, key bindings and gamepad buttons. It also shows roughly how much frame rate the ray tracing effects cost
 - **Display modes:** window, borderless window and exclusive full screen
@@ -44,7 +45,7 @@ macOS and Android are not supported.
 | Ray tracing | Optional, needs the Vulkan renderer |
 
 - **Tested:** all three run in the real game on Windows with a GeForce RTX 2080 Ti. At the start of the levels tested so far, Vulkan looks the same as OpenGL. With ray tracing and without its effects, only highlights on large surfaces look different, see [docs/RayTracing.md](docs/RayTracing.md#test).
-- **Untested:** Reflex on a real card, DLSS with other cards than a GeForce RTX 2080 Ti, the launcher on Linux, videos, a longer playthrough, and Linux on a real GPU.
+- **Untested:** FSR 4 and ray tracing on a Radeon, FSR 3.1 on a real card, Reflex on a real card, DLSS with other cards than a GeForce RTX 2080 Ti, the launcher on Linux, videos, a longer playthrough, and Linux on a real GPU.
 
 ## Running the game
 
@@ -54,7 +55,7 @@ This repository has no textures, models, levels or sounds of the game. You need 
   1. **Original game:** the folder of your copy. The one from Steam is found automatically.
   2. **Install to:** a new folder for this version, about 1 GB. Your original game is only read, never changed. Both use the same saved games and settings.
   3. **Graphics:** `Original`, `Modern` or `Ray tracing` low, medium or high. You can change everything later in the launcher.
-  4. **DLSS** and **Ray Reconstruction:** only with ray tracing and a GeForce RTX, see [DLSS](#dlss).
+  4. **Upscaling** and **Ray Reconstruction:** only with ray tracing. A GeForce RTX uses [DLSS](#dlss), other cards use [FSR](#fsr). Ray Reconstruction needs a GeForce RTX.
   5. **Desktop shortcut:** opens the launcher of the new folder.
 
   When it is done, the setup closes. Use the shortcut or `PenumbraLauncher.exe` in the new folder from then on. You can delete the zip and the unpacked files.
@@ -99,13 +100,14 @@ The most important entries:
 | `Reflections` | `Graphics` | `true` | Reflections on metal, wet rock, glass and water, only with ray tracing |
 | `ReflectionEffects` | `Graphics` | `true` | Particles and transparent objects in reflections. `false` gives a higher frame rate |
 | `AntiAliasing` | `Graphics` | `true` | Smooth edges, only with ray tracing |
-| `DLSS` | `Graphics` | `Performance` | `Off`, `DLAA`, `Quality`, `Balanced`, `Performance` or `UltraPerformance`, see [DLSS](#dlss) |
+| `Upscaler` | `Graphics` | `Auto` | `DLSS`, `FSR` or `Auto` for DLSS if it is possible and FSR otherwise |
+| `DLSS` | `Graphics` | `Performance` | `Off`, `DLAA`, `Quality`, `Balanced`, `Performance` or `UltraPerformance`, for [DLSS](#dlss) and [FSR](#fsr) |
 | `DLSSModel` | `Graphics` | `Auto` | `4`, `4.5` or `Auto` for the choice of NVIDIA |
 | `RayReconstruction` | `Graphics` | `false` | Experimental DLSS Ray Reconstruction for HDR lighting and reflections. Needs DLSS, Modern light and an available RR model |
 | `PostEffects` | `Graphics` | `true` | Bloom, motion blur, depth of field and the image trail |
 | `Bloom` | `Graphics` | `true` | Bloom, needs `PostEffects` |
-| `MotionBlur` | `Graphics` | `false` | Motion blur, needs `PostEffects`. Turns off DLSS and `AntiAliasing` |
-| `Refractions` | `Graphics` | `false` | Refractions, off in the original game. DLSS then only works as `DLAA` |
+| `MotionBlur` | `Graphics` | `false` | Motion blur, needs `PostEffects`. Turns off DLSS, FSR and `AntiAliasing` |
+| `Refractions` | `Graphics` | `false` | Refractions, off in the original game. DLSS and FSR then only work as `DLAA` |
 | `TextureAnisotropy` | `Graphics` | `1` | `16` makes textures sharper that are seen from the side, with every renderer |
 | `LimitFPS` | `Graphics` | `true` | Limits the frame rate to 60. With `false` the view follows the mouse in every frame |
 | `Reflex` | `Graphics` | `On` | `Off`, `On` or `Boost`, needs `RenderBackend="Vulkan"`, see [Reflex](#reflex) |
@@ -114,7 +116,7 @@ The most important entries:
 | `ShowCPUGPUTime` | `Debug` | `false` | Show how long the CPU and the GPU work for a frame, the GPU only with Vulkan. With Reflex also the latency |
 | `ShowDrawCalls` | `Debug` | `false` | Show the draw calls and triangles of a frame |
 | `ShowVideoMemory` | `Debug` | `false` | Show the used video memory, only with Vulkan |
-| `ShowRenderer` | `Debug` | `false` | Show the renderer, the graphics card, the resolution and if DLSS is used |
+| `ShowRenderer` | `Debug` | `false` | Show the renderer, the graphics card, the resolution and if DLSS or FSR is used |
 | `ShowPosition` | `Debug` | `false` | Show the level and the position in it |
 
 `F3` switches in the game between the chosen lines and all of them.
@@ -148,9 +150,18 @@ Needs Windows, a GeForce RTX with a current driver, ray tracing, and the file `n
 
 - `Performance` draws a quarter of the pixels and `Quality` a bit less than half of them. `DLAA` draws all of them and only smooths edges.
 - With `Auto`, DLSS chooses its model: 4.5 for `Performance` and `UltraPerformance`, 4 for the others. The setup always chooses 4 for a GeForce RTX 20 or 30.
-- **Ray Reconstruction** is optional. Turn it on on the launcher's **DLSS** page. `F3` shows `DLSS RR` when active. It uses its own model. If the driver doesn't supply it, put `nvngx_dlssd.dll` from the same SDK folder next to `nvngx_dlss.dll`. If unavailable, the game tries regular DLSS.
+- **Ray Reconstruction** is optional. Turn it on on the launcher's **Upscaling** page. `F3` shows `DLSS RR` when active. It uses its own model. If the driver doesn't supply it, put `nvngx_dlssd.dll` from the same SDK folder next to `nvngx_dlss.dll`. If unavailable, the game tries regular DLSS.
 - The model of 4.5 needs a lot of time on a GeForce RTX 20 or 30. On a GeForce RTX 2080 Ti in 2560 x 1440 it changes the frame rate by about -50% with `DLAA`, 0% with `Quality`, +20% with `Balanced`, +50% with `Performance` and +135% with `UltraPerformance`, compared to `AntiAliasing` without DLSS. With `Quality`, model 4 is faster there.
 - While motion blur or depth of field is active, there is neither DLSS nor `AntiAliasing`. With `Refractions="true"` there is only `DLAA`.
+
+### FSR
+
+FSR of AMD does the same as DLSS and works with every card that has ray tracing. It needs Windows, ray tracing, and the files `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll` next to `PenumbraOverture.exe`. The Windows zip of a release has them. They belong to AMD and have a license of their own, `AMD-FSR-LICENSE.txt`, they are not under the GPL. For your own build, use `-DPENUMBRA_BUNDLE_FSR=ON` or take them from the [FSR SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) 2.4 or newer under `Kits/FidelityFX/signedbin`.
+
+- With `Upscaler="Auto"` the game uses FSR when DLSS is not possible. `Upscaler="FSR"` also uses it on a GeForce RTX.
+- The files of AMD choose the version. **FSR 4** uses a neural network and needs a Radeon RX 6000, 7000, 9000 or some Ryzen chips, and the driver AMD Software 26.10.1 or newer. All other cards, also the ones of NVIDIA, get **FSR 3.1**, which works without one.
+- `F3` and the log show the version, for example `FSR 4.1.2`. The setting `DLSS` chooses the number of pixels for FSR too. `DLAA` is the same as the native anti-aliasing of FSR.
+- Ray Reconstruction only works with DLSS. The counterpart of AMD, FSR Ray Regeneration, does not support Vulkan yet.
 
 ## Building
 
@@ -202,6 +213,7 @@ The license texts of the libraries are in `THIRD-PARTY-LICENSES.txt` next to the
 | `PENUMBRA_COPY_CORE_ASSETS` | `ON` | Copy `core/` next to the executable |
 | `PENUMBRA_USE_SOURCE_NEWTON_PENUMBRA` | `ON` | Build the physics library `NewtonPenumbra` from source |
 | `PENUMBRA_BUNDLE_DLSS` | `OFF` | Download the DLSS files of NVIDIA and put them next to the game, only for Windows |
+| `PENUMBRA_BUNDLE_FSR` | `OFF` | Download the FSR files of AMD and put them next to the game, only for Windows |
 | `PENUMBRA_AUTO_VCPKG` | `ON` | Download `vcpkg` if it is not found |
 
 ### Shaders
@@ -212,7 +224,7 @@ Both renderers use the GLSL shaders in `core/programs/`. For Vulkan, the build t
 
 Pushing a version tag like `v0.1.0` starts [`release.yml`](.github/workflows/release.yml). It builds both platforms and publishes a GitHub Release with these files:
 
-- `PenumbraOverture-windows-x64.zip`, with the DLSS files of NVIDIA
+- `PenumbraOverture-windows-x64.zip`, with the DLSS files of NVIDIA and the FSR files of AMD
 - `PenumbraOverture-linux-x86_64.AppImage`
 - `SHA256SUMS.txt`
 
@@ -287,6 +299,6 @@ The original game was a 32-bit program with SDL 1.2, NVIDIA Cg, FLTK and a close
 
 - **Frictional Games** for the original game and its source code: [HPL1Engine](https://github.com/FrictionalGames/HPL1Engine), [OALWrapper](https://github.com/FrictionalGames/OALWrapper) and [PenumbraOverture](https://github.com/FrictionalGames/PenumbraOverture)
 - **atsb** for the project that this fork is based on
-- **NVIDIA** for DLSS. This project is not sponsored or endorsed by NVIDIA
+- **NVIDIA** for DLSS and **AMD** for FSR. This project is not sponsored or endorsed by them
 
 The code is under the [GPLv3](COPYING.txt), like the original releases. The game assets remain the property of Frictional Games.

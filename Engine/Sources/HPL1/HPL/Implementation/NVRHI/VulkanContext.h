@@ -53,7 +53,7 @@ namespace hpl {
 		F(vkDestroySwapchainKHR) F(vkGetSwapchainImagesKHR) F(vkAcquireNextImageKHR) \
 		F(vkQueuePresentKHR) F(vkCreateSemaphore) F(vkDestroySemaphore) F(vkWaitSemaphores) \
 		F(vkCreateQueryPool) F(vkDestroyQueryPool) F(vkResetQueryPool) F(vkCmdBeginQuery) \
-		F(vkCmdEndQuery) F(vkGetQueryPoolResults) F(vkCmdClearAttachments) F(vkCmdPipelineBarrier2) \
+		F(vkCmdEndQuery) F(vkGetQueryPoolResults) F(vkCmdClearAttachments) F(vkCmdPipelineBarrier2) F(vkCmdBlitImage) \
 		F(vkSetLatencySleepModeNV) F(vkLatencySleepNV) F(vkSetLatencyMarkerNV) F(vkGetLatencyTimingsNV)
 
 	/** Size of the arrays of textures and samplers for ray tracing */
@@ -134,6 +134,8 @@ namespace hpl {
 		int GetMaxSamples(int alWanted) const;
 		float GetMaxAnisotropy() const { return mProperties.limits.maxSamplerAnisotropy; }
 		int GetErrorCount() const { return mlErrorCount; }
+		/** Everything is checked for errors, see PENUMBRA_VULKAN_VALIDATION. */
+		bool HasValidation() const { return mbValidation; }
 		const char* GetDeviceName() const { return mProperties.deviceName; }
 
 		/** What this program uses and what it can use in MB. \return false if the driver does not tell */

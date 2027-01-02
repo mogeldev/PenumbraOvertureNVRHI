@@ -18,6 +18,7 @@
  */
 #include "Implementation/NVRHI/VulkanContext.h"
 
+#include "Implementation/NVRHI/FsrNVRHI.h"
 #include "System/LowLevelSystem.h"
 
 #include <nvrhi/validation.h>
@@ -893,6 +894,36 @@ namespace hpl {
 		// The function for the timings had other parameters in the first version.
 		mbLatencyTimings = mbLowLatency && GetDeviceExtensionVersion(VK_NV_LOW_LATENCY_2_EXTENSION_NAME) >= 2;
 
+		// The shaders of FSR need more than the ones of the game, and its files do not say what.
+		// The sample of AMD turns on everything, so this does too, but only if the files are there.
+		VkPhysicalDeviceVulkan11Features features11 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES };
+		VkPhysicalDeviceCooperativeMatrixFeaturesKHR matrix = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR };
+		VkPhysicalDeviceShaderFloat8FeaturesEXT float8 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT8_FEATURES_EXT };
+		VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR derivatives = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COMPUTE_SHADER_DERIVATIVES_FEATURES_KHR };
+		if(mbRayTracingWanted && cFsrNVRHI::IsInstalled())
+		{
+			features.pNext = &features11;
+			features11.pNext = &features12;
+			VkBaseOutStructure *pLast = (VkBaseOutStructure*)&features13;
+			auto add = [&](const char *apExtension, void *apFeatures)
+			{
+				if(!AddDeviceExtensions(&apExtension, 1)) return;
+				pLast->pNext = (VkBaseOutStructure*)apFeatures;
+				pLast = pLast->pNext;
+			};
+			add(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME, &matrix);
+			add(VK_EXT_SHADER_FLOAT8_EXTENSION_NAME, &float8);
+			add(VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME, &derivatives);
+			vkGetPhysicalDeviceFeatures2(mPhysicalDevice, &features);
+			// These make everything slower or are for tools, and nobody needs them.
+			features.features.robustBufferAccess = VK_FALSE;
+			features11.protectedMemory = VK_FALSE;
+			features12.bufferDeviceAddressCaptureReplay = VK_FALSE;
+			features12.bufferDeviceAddressMultiDevice = VK_FALSE;
+			features13.robustImageAccess = VK_FALSE;
+			matrix.cooperativeMatrixRobustBufferAccess = VK_FALSE;
+		}
+
 		// Only if wanted, so that everybody else gets the same device as before.
 		VkPhysicalDeviceRayTracingPipelineFeaturesKHR pipeline = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR };
 		VkPhysicalDeviceRayQueryFeaturesKHR rayQuery = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
@@ -913,6 +944,7 @@ namespace hpl {
 			rayQuery.rayQuery = VK_TRUE;
 			accelStruct.accelerationStructure = VK_TRUE;
 			accelStruct.pNext = &rayQuery;
+			pipeline.pNext = features13.pNext;
 			features13.pNext = &accelStruct;
 			features12.bufferDeviceAddress = VK_TRUE;
 			features12.runtimeDescriptorArray = VK_TRUE;

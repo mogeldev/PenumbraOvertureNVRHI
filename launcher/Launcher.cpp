@@ -195,7 +195,7 @@ static bool Save()
 // OPTIONS
 //////////////////////////////////////////////////////////////////////////
 
-enum eTab { eTab_Display, eTab_Graphics, eTab_RayTracing, eTab_Dlss, eTab_Sound, eTab_Game, eTab_Controls, eTab_Advanced };
+enum eTab { eTab_Display, eTab_Graphics, eTab_RayTracing, eTab_Upscaling, eTab_Sound, eTab_Game, eTab_Controls, eTab_Advanced };
 enum eOption { eOption_Bool, eOption_Int, eOption_Float, eOption_Choice, eOption_Text };
 
 struct cOption
@@ -217,8 +217,14 @@ static bool UseVulkan() { return SDL_strcasecmp(Get("Graphics", "RenderBackend",
 static bool UseHdrOutput() { return UseVulkan() && GetBool("Graphics", "HdrOutput", false); }
 static bool UseOwnHdrBrightness() { return UseHdrOutput() && !GetBool("Graphics", "HdrSystemBrightness", true); }
 static bool UseRayTracing() { return UseVulkan() && GetBool("Graphics", "RayTracing", false); }
-static bool UseDlss() { return UseRayTracing() && SDL_strcasecmp(Get("Graphics", "DLSS", "Performance").c_str(), "off") != 0; }
-static bool UseMultisampling() { return !UseDlss() || !FileExists(gsGameDir + "nvngx_dlss.dll"); }
+static bool IsUpscaler(const char *apName) { return SDL_strcasecmp(Get("Graphics", "Upscaler", "Auto").c_str(), apName) == 0; }
+static bool UseUpscaling() { return UseRayTracing() && SDL_strcasecmp(Get("Graphics", "DLSS", "Performance").c_str(), "off") != 0; }
+static bool UseDlss() { return UseUpscaling() && !IsUpscaler("FSR"); }
+static bool UseMultisampling()
+{
+	return !(UseDlss() && FileExists(gsGameDir + "nvngx_dlss.dll")) &&
+		!(UseUpscaling() && !IsUpscaler("DLSS") && FileExists(gsGameDir + "amd_fidelityfx_upscaler_vk.dll"));
+}
 static bool UsePostEffects() { return GetBool("Graphics", "PostEffects", true); }
 static bool UseMotionBlur() { return UsePostEffects() && GetBool("Graphics", "MotionBlur", false); }
 static bool SkipsMenu() { return !GetBool("Game", "ShowPreMenu", true) && !GetBool("Game", "ShowMenu", true); }
@@ -244,7 +250,7 @@ static std::vector<cOption> gvOptions = {
 	{eTab_Display, "Show CPU and GPU time", "Debug", "ShowCPUGPUTime", eOption_Bool, "false", "How long they work for a frame. The time of the GPU needs Vulkan. With Reflex also the latency."},
 	{eTab_Display, "Show draw calls", "Debug", "ShowDrawCalls", eOption_Bool, "false", "With the number of triangles."},
 	{eTab_Display, "Show video memory", "Debug", "ShowVideoMemory", eOption_Bool, "false", "Needs Vulkan.", 0, 0, {}, UseVulkan},
-	{eTab_Display, "Show renderer", "Debug", "ShowRenderer", eOption_Bool, "false", "With the graphics card, the resolution and DLSS."},
+	{eTab_Display, "Show renderer", "Debug", "ShowRenderer", eOption_Bool, "false", "With the graphics card, the resolution and DLSS or FSR."},
 	{eTab_Display, "Show position", "Debug", "ShowPosition", eOption_Bool, "false", "The level and the position in it."},
 
 	{eTab_Graphics, "Renderer", "Graphics", "RenderBackend", eOption_Choice, "OpenGL",
@@ -260,7 +266,7 @@ static std::vector<cOption> gvOptions = {
 		"Makes textures sharper that are seen from the side.", 0, 0,
 		{{"Off", "0"}, {"2x", "2"}, {"4x", "4"}, {"8x", "8"}, {"16x", "16"}}},
 	{eTab_Graphics, "Multisampling", "Graphics", "FSAA", eOption_Choice, "0",
-		"Smooth edges with every renderer. With ray tracing, Smooth edges on the page Ray tracing is better. DLSS does not use it.", 0, 0,
+		"Smooth edges with every renderer. With ray tracing, Smooth edges on the page Ray tracing is better. DLSS and FSR do not use it.", 0, 0,
 		{{"Off", "0"}, {"2x", "2"}, {"4x", "4"}}, UseMultisampling},
 	{eTab_Graphics, "Shadows", "Graphics", "Shadows", eOption_Choice, "0", "", 0, 0,
 		{{"On", "0"}, {"Only static", "1"}, {"Off", "2"}}},
@@ -301,16 +307,19 @@ static std::vector<cOption> gvOptions = {
 	{eTab_RayTracing, "Particles in reflections", "Graphics", "ReflectionEffects", eOption_Bool, "true",
 		"Reflections also show particles and transparent objects. Part of the cost of Reflections.", 0, 0, {},
 		[] { return UseRayTracing() && GetBool("Graphics", "Reflections", true); }, "-5%"},
-	{eTab_RayTracing, "Smooth edges", "Graphics", "AntiAliasing", eOption_Bool, "true", "DLSS takes its place if it is on.", 0, 0, {}, UseRayTracing, "-13%"},
-	{eTab_Dlss, "DLSS", "Graphics", "DLSS", eOption_Choice, "Performance",
-		"Draws fewer pixels and lets a neural network do the rest. Needs a GeForce RTX and the file nvngx_dlss.dll next to the game.", 0, 0,
+	{eTab_RayTracing, "Smooth edges", "Graphics", "AntiAliasing", eOption_Bool, "true", "DLSS or FSR takes its place if it is on.", 0, 0, {}, UseRayTracing, "-13%"},
+	{eTab_Upscaling, "Upscaling", "Graphics", "DLSS", eOption_Choice, "Performance",
+		"Draws fewer pixels and puts the picture together from several of them. Quality is sharper, Performance is faster.", 0, 0,
 		{{"Off", "Off"}, {"DLAA, all pixels (-50%)", "DLAA"}, {"Quality (0%)", "Quality"}, {"Balanced (+20%)", "Balanced"},
 		 {"Performance (+50%)", "Performance"}, {"Ultra performance (+135%)", "UltraPerformance"}}, UseRayTracing},
-	{eTab_Dlss, "DLSS model", "Graphics", "DLSSModel", eOption_Choice, "Auto",
+	{eTab_Upscaling, "Upscaler", "Graphics", "Upscaler", eOption_Choice, "Auto",
+		"DLSS needs a GeForce RTX. FSR works with every card: FSR 4 with a Radeon RX 6000 or newer, FSR 3.1 with the others. Automatic takes DLSS if it is possible.", 0, 0,
+		{{"Automatic", "Auto"}, {"NVIDIA DLSS", "DLSS"}, {"AMD FSR", "FSR"}}, UseUpscaling},
+	{eTab_Upscaling, "DLSS model", "Graphics", "DLSSModel", eOption_Choice, "Auto",
 		"Super Resolution only. NVIDIA uses 4.5 for Performance and Ultra performance, and 4 for the others. Ray Reconstruction chooses its own model.", 0, 0,
 		{{"Like NVIDIA", "Auto"}, {"DLSS 4", "4"}, {"DLSS 4.5", "4.5"}}, UseDlss},
-	{eTab_Dlss, "Ray Reconstruction", "Graphics", "RayReconstruction", eOption_Bool, "false",
-		"Denoises reflections before tone mapping. Needs Modern light and the RR model from the driver or nvngx_dlssd.dll.", 0, 0, {},
+	{eTab_Upscaling, "Ray Reconstruction", "Graphics", "RayReconstruction", eOption_Bool, "false",
+		"Denoises reflections before tone mapping. Only with DLSS. Needs Modern light and the RR model from the driver or nvngx_dlssd.dll.", 0, 0, {},
 		[] { return UseDlss() && GetBool("Graphics", "ModernLight", true); }, "-45%"},
 
 	{eTab_Sound, "Volume", "Sound", "Volume", eOption_Float, "1.000000", "", 0.0f, 1.0f},
@@ -626,7 +635,7 @@ struct cRayLevel
 	tChoices mvValues; // Name in the section Graphics, value
 };
 
-// Only effects. DLSS is a choice of its own, and the ambient light is a matter of taste.
+// Only effects. Upscaling is a choice of its own, and the ambient light is a matter of taste.
 static const std::vector<cRayLevel> gvRayLevels = {
 	{"Low", {{"IndirectLight", "true"}, {"ModernLight", "true"}, {"LitParticles", "true"}, {"HdrBloom", "true"}, {"SoftShadows", "false"}, {"LightBeams", "false"}, {"BetterWater", "false"},
 		{"Reflections", "false"}, {"FenceShadows", "false"}, {"ReflectionEffects", "false"}}},
@@ -651,7 +660,7 @@ static void SetRayLevel(const cRayLevel &aLevel)
 static void DrawRayLevel()
 {
 	ImGui::BeginDisabled(!UseRayTracing());
-	BeginRow("Quality", "Chooses the effects below. DLSS has its own page.");
+	BeginRow("Quality", "Chooses the effects below. Upscaling has its own page.");
 	const char *pNow = "Custom";
 	for(const cRayLevel &level : gvRayLevels) if(IsRayLevel(level)) pNow = level.mpName;
 	if(ImGui::BeginCombo("##quality", pNow))
@@ -693,7 +702,7 @@ static void DrawCostNote()
 	// Averages of two levels with DLSS model 4.5, each setting alone was turned off or changed.
 	ImGui::Spacing();
 	Note("Percentages: rough change of the frame rate, measured with a GeForce RTX 2080 Ti at 2560 x 1440 and DLSS Quality with model 4.5. "
-		"The ones of DLSS are compared to Off with smooth edges. They depend on the level and the graphics card.");
+		"The ones of upscaling are for DLSS, compared to Off with smooth edges. They depend on the level and the graphics card.");
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -950,15 +959,15 @@ static std::string GetSummary()
 {
 	std::string sText = Get("Screen", "Width", "800") + " x " + Get("Screen", "Height", "600") + "   |   " + (UseVulkan() ? "Vulkan" : "OpenGL");
 	if(UseRayTracing()) sText += "   |   Ray tracing";
-	if(UseDlss())
+	if(UseUpscaling())
 	{
 		std::string sMode = GetChoiceText(FindOption("DLSS").mvChoices, Get("Graphics", "DLSS", "Performance"));
-		sText += "   |   DLSS " + sMode.substr(0, sMode.find_first_of(",("));
+		sText += std::string("   |   ") + (IsUpscaler("DLSS") ? "DLSS " : IsUpscaler("FSR") ? "FSR " : "Upscaling: ") + sMode.substr(0, sMode.find_first_of(",("));
 	}
 	return sText;
 }
 
-static const char *gvPages[] = {"Display", "Graphics", "Ray tracing", "DLSS", "Sound", "Game", "Controls", "Keys", "Gamepad", "Advanced", "Debug"};
+static const char *gvPages[] = {"Display", "Graphics", "Ray tracing", "Upscaling", "Sound", "Game", "Controls", "Keys", "Gamepad", "Advanced", "Debug"};
 static int glPage = 0;
 
 static void DrawPage(const std::string &asPage)
@@ -971,9 +980,9 @@ static void DrawPage(const std::string &asPage)
 	{
 		// The first pages have the same order as the tabs of the options.
 		if(glPage == eTab_RayTracing && !UseVulkan()) Note("Choose the Vulkan renderer on the page Graphics first.");
-		if(glPage == eTab_Dlss && !UseRayTracing()) Note("Turn on ray tracing on the page Ray tracing first.");
+		if(glPage == eTab_Upscaling && !UseRayTracing()) Note("Turn on ray tracing on the page Ray tracing first.");
 		DrawOptions((eTab)glPage);
-		if(glPage == eTab_RayTracing || glPage == eTab_Dlss) DrawCostNote();
+		if(glPage == eTab_RayTracing || glPage == eTab_Upscaling) DrawCostNote();
 	}
 }
 
@@ -1042,8 +1051,8 @@ struct cSetup
 	std::string msData; // Empty if there is no game in msSource
 	bool mbHasSettings = false, mbLink = true;
 	eRtxCard mCard = eRtxCard_None;
-	int mlPreset = -1; // -1 keeps the settings, also the ones of DLSS
-	std::string msDlss = "Off";
+	int mlPreset = -1; // -1 keeps the settings, also the ones of upscaling
+	std::string msUpscaling = "Off";
 	bool mbRayReconstruction = false;
 	std::string msError;
 	cInstall mInstall;
@@ -1079,19 +1088,16 @@ static void StartSetup()
 	gSetup.mbHasSettings = !Get("Graphics", "RenderBackend", "").empty();
 	gSetup.mCard = FindRtxCard();
 	gSetup.mlPreset = gSetup.mbHasSettings ? -1 : gSetup.mCard != eRtxCard_None ? 3 : 1;
-	if(gSetup.mCard != eRtxCard_None)
-	{
-		// 4K has so many pixels that fewer of them are enough.
-		const SDL_DisplayMode *pMode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
-		const float fPixels = pMode ? pMode->w * pMode->h * pMode->pixel_density * pMode->pixel_density : 0.0f;
-		gSetup.msDlss = fPixels > 6000000.0f ? "Performance" : "Quality";
-	}
+	// 4K has so many pixels that fewer of them are enough.
+	const SDL_DisplayMode *pMode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+	const float fPixels = pMode ? pMode->w * pMode->h * pMode->pixel_density * pMode->pixel_density : 0.0f;
+	gSetup.msUpscaling = fPixels > 6000000.0f ? "Performance" : "Quality";
 	CheckSetup();
 }
 
 // The presets without ray tracing keep the choice for later, the game does not use it then.
-static bool CanUseDlss() { return gSetup.mlPreset >= 0 && gvPresets[gSetup.mlPreset].mlRayLevel >= 0 && gSetup.mCard != eRtxCard_None; }
-static bool CanUseRayReconstruction() { return CanUseDlss() && gSetup.msDlss != "Off"; }
+static bool CanUseUpscaling() { return gSetup.mlPreset >= 0 && gvPresets[gSetup.mlPreset].mlRayLevel >= 0; }
+static bool CanUseRayReconstruction() { return CanUseUpscaling() && gSetup.mCard != eRtxCard_None && gSetup.msUpscaling != "Off"; }
 
 static void FinishSetup()
 {
@@ -1109,7 +1115,8 @@ static void FinishSetup()
 		const cPreset &preset = gvPresets[gSetup.mlPreset];
 		for(const auto &value : preset.mvValues) Set("Graphics", value.first, value.second);
 		if(preset.mlRayLevel >= 0) SetRayLevel(gvRayLevels[preset.mlRayLevel]);
-		Set("Graphics", "DLSS", gSetup.msDlss);
+		Set("Graphics", "Upscaler", "Auto");
+		Set("Graphics", "DLSS", gSetup.msUpscaling);
 		Set("Graphics", "DLSSModel", gSetup.mCard == eRtxCard_Old ? "4" : "Auto");
 		Set("Graphics", "RayReconstruction", CanUseRayReconstruction() && gSetup.mbRayReconstruction ? "true" : "false");
 	}
@@ -1258,7 +1265,7 @@ static bool DrawSetup(SDL_Window *apWindow, bool abClose)
 			SetupText("Graphics", (sPreset + " You can change everything later.").c_str(), "");
 
 			const bool bKeep = gSetup.mlPreset < 0;
-			const auto GetDlssText = [](const std::string &asValue)
+			const auto GetUpscalingText = [](const std::string &asValue)
 			{
 				// The costs in the list are for another model.
 				const std::string sText = GetChoiceText(FindOption("DLSS").mvChoices, asValue);
@@ -1267,16 +1274,17 @@ static bool DrawSetup(SDL_Window *apWindow, bool abClose)
 			ImGui::TableNextRow();
 			ImGui::TableNextColumn();
 			ImGui::SetNextItemWidth(-FLT_MIN);
-			ImGui::BeginDisabled(!CanUseDlss());
-			if(ImGui::BeginCombo("##dlss", GetDlssText(bKeep ? Get("Graphics", "DLSS", "Performance") : gSetup.msDlss).c_str()))
+			ImGui::BeginDisabled(!CanUseUpscaling());
+			if(ImGui::BeginCombo("##upscaling", GetUpscalingText(bKeep ? Get("Graphics", "DLSS", "Performance") : gSetup.msUpscaling).c_str()))
 			{
 				for(const auto &choice : FindOption("DLSS").mvChoices)
-					if(ImGui::Selectable(GetDlssText(choice.second).c_str(), choice.second == gSetup.msDlss)) gSetup.msDlss = choice.second;
+					if(ImGui::Selectable(GetUpscalingText(choice.second).c_str(), choice.second == gSetup.msUpscaling)) gSetup.msUpscaling = choice.second;
 				ImGui::EndCombo();
 			}
 			ImGui::EndDisabled();
-			SetupText("DLSS", bKeep ? "From your settings." : gSetup.mCard == eRtxCard_None ? "Needs a GeForce RTX." : !CanUseDlss() ? "Only with ray tracing." :
-				"Draws fewer pixels and lets a neural network do the rest. Quality is sharper, Performance is faster.", "");
+			SetupText("Upscaling", bKeep ? "From your settings." : !CanUseUpscaling() ? "Only with ray tracing." : gSetup.mCard != eRtxCard_None ?
+				"DLSS draws fewer pixels and lets a neural network do the rest. Quality is sharper, Performance is faster." :
+				"FSR draws fewer pixels and puts the picture together from several of them. Quality is sharper, Performance is faster.", "");
 
 			ImGui::TableNextRow();
 			ImGui::TableNextColumn();

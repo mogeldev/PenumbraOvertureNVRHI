@@ -166,16 +166,13 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cDlssNVRHI::cDlssNVRHI(cVulkanContext *apContext)
+	cDlssNVRHI::cDlssNVRHI(cVulkanContext *apContext) : cUpscalerNVRHI(apContext)
 	{
-		mpContext = apContext;
 		mbLoaded = false;
 		mbInitialized = false;
 		mbFailed = false;
 		mpParameters = NULL;
 		mpFeature = NULL;
-		mvScreenSize = mvSize = cVector2l(1,1);
-		mMode = eDlssMode_Off;
 		mlModel = 0;
 	}
 
@@ -224,8 +221,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	nvrhi::ITexture* cDlssNVRHI::Draw(nvrhi::ICommandList *apCommandList, const cVector2f &avJitter, bool abReset,
-									const cMatrixf *apView, const cMatrixf *apProjection)
+	nvrhi::ITexture* cDlssNVRHI::Draw(nvrhi::ICommandList *apCommandList, const cUpscalerFrame &aFrame)
 	{
 		// All resource descriptions and matrices must outlive the NGX evaluate call.
 		const char *vNames[] = { "Color", "Depth", "MotionVectors", "GBuffer.Normals",
@@ -244,8 +240,8 @@ namespace hpl {
 		{
 			// NGX uses row vectors, depth 0..1 and a top-left origin. HPL uses
 			// column vectors, OpenGL depth and stores the bottom scanline first.
-			view = apView->GetTranspose();
-			projection = apProjection->GetTranspose();
+			view = aFrame.mpView->GetTranspose();
+			projection = aFrame.mpProjection->GetTranspose();
 			for(int i=0; i<4; ++i)
 			{
 				projection.m[i][1] *= -1;
@@ -257,11 +253,11 @@ namespace hpl {
 			mpParameters->Set("DLSS.Exposure.Scale", 1.0f);
 		}
 		mpParameters->Set("Output", (void*)&result);
-		mpParameters->Set("Jitter.Offset.X", avJitter.x);
-		mpParameters->Set("Jitter.Offset.Y", avJitter.y);
+		mpParameters->Set("Jitter.Offset.X", aFrame.mvJitter.x);
+		mpParameters->Set("Jitter.Offset.Y", aFrame.mvJitter.y);
 		mpParameters->Set("MV.Scale.X", 1.0f);
 		mpParameters->Set("MV.Scale.Y", 1.0f);
-		mpParameters->Set("Reset", abReset || mbReset ? 1 : 0);
+		mpParameters->Set("Reset", aFrame.mbReset || mbReset ? 1 : 0);
 		mbReset = false;
 		mpParameters->Set("DLSS.Render.Subrect.Dimensions.Width", (unsigned int)mvSize.x);
 		mpParameters->Set("DLSS.Render.Subrect.Dimensions.Height", (unsigned int)mvSize.y);
@@ -365,9 +361,10 @@ namespace hpl {
 			return false;
 		}
 		mvSize = cVector2l((int)lWidth, (int)lHeight);
+		mpReconstruction = nullptr;
 		// Avoid releasing a newly recorded feature before submission if an
 		// allocation fails and we have to fall back to Super Resolution.
-		if(!CreatePictures(mpContext->GetDepthFormat())) return false;
+		if(!(mbReconstruction ? CreateReconstructionPictures() : CreatePictures(mpContext->GetColorFormat()))) return false;
 
 		////////////////////////////////
 		// The feature itself
@@ -399,6 +396,7 @@ namespace hpl {
 			mpFeature = NULL;
 			return false;
 		}
+		msName = mbReconstruction ? "DLSS RR" : "DLSS";
 		if(mbReconstruction) Log("DLSS Ray Reconstruction: %d x %d to %d x %d\n", mvSize.x, mvSize.y, mvScreenSize.x, mvScreenSize.y);
 		else Log("DLSS: %d x %d to %d x %d, model %d\n", mvSize.x, mvSize.y, mvScreenSize.x, mvScreenSize.y, mlModel);
 		return true;
@@ -406,7 +404,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool cDlssNVRHI::CreatePictures(nvrhi::Format aDepthFormat)
+	bool cDlssNVRHI::CreateReconstructionPictures()
 	{
 		nvrhi::IDevice *pDevice = mpContext->GetDevice();
 		nvrhi::TextureDesc desc;
@@ -414,69 +412,32 @@ namespace hpl {
 		desc.height = mvSize.y;
 		desc.isRenderTarget = true;
 		desc.keepInitialState = true;
-		mpWorld = mpMotion = mpReconstruction = nullptr;
+		mpWorld = mpMotion = nullptr;
 
-		if(mbReconstruction)
+		using F = nvrhi::Format;
+		const F vFormats[] = { F::RGBA16_FLOAT, F::R32_FLOAT, F::RG16_FLOAT, F::RGBA16_FLOAT,
+								F::RGBA8_UNORM, F::RGBA8_UNORM, F::R16_FLOAT };
+		nvrhi::FramebufferDesc target;
+		nvrhi::TextureHandle vInputs[7];
+		desc.debugName = "DLSS RR input";
+		desc.initialState = nvrhi::ResourceStates::RenderTarget;
+		for(int i=0; i<7; ++i)
 		{
-			using F = nvrhi::Format;
-			const F vFormats[] = { F::RGBA16_FLOAT, F::R32_FLOAT, F::RG16_FLOAT, F::RGBA16_FLOAT,
-									F::RGBA8_UNORM, F::RGBA8_UNORM, F::R16_FLOAT };
-			nvrhi::FramebufferDesc target;
-			nvrhi::TextureHandle vInputs[7];
-			desc.debugName = "DLSS RR input";
-			desc.initialState = nvrhi::ResourceStates::RenderTarget;
-			for(int i=0; i<7; ++i)
-			{
-				desc.format = vFormats[i];
-				vInputs[i] = pDevice->createTexture(desc);
-				if(!vInputs[i]) return false;
-				target.addColorAttachment(vInputs[i]);
-			}
-			mpReconstruction = pDevice->createFramebuffer(target);
-			desc.width = mvScreenSize.x;
-			desc.height = mvScreenSize.y;
-			desc.format = F::RGBA16_FLOAT;
-			desc.isRenderTarget = false;
-			desc.isUAV = true;
-			desc.initialState = nvrhi::ResourceStates::UnorderedAccess;
-			desc.debugName = "DLSS RR result";
-			mpResult = pDevice->createTexture(desc);
-			return mpResult && mpReconstruction;
+			desc.format = vFormats[i];
+			vInputs[i] = pDevice->createTexture(desc);
+			if(!vInputs[i]) return false;
+			target.addColorAttachment(vInputs[i]);
 		}
-
-		// The same formats as for the screen, so that all pipelines fit.
-		desc.format = mpContext->GetColorFormat();
-		desc.initialState = nvrhi::ResourceStates::RenderTarget;
-		desc.debugName = "World color";
-		nvrhi::TextureHandle pColor = pDevice->createTexture(desc);
-		desc.format = aDepthFormat;
-		desc.isShaderResource = false;
-		desc.initialState = nvrhi::ResourceStates::DepthWrite;
-		desc.debugName = "World depth";
-		nvrhi::TextureHandle pDepthTarget = pDevice->createTexture(desc);
-
-		desc.isShaderResource = true;
-		desc.initialState = nvrhi::ResourceStates::RenderTarget;
-		desc.format = nvrhi::Format::R32_FLOAT;
-		desc.debugName = "DLSS depth";
-		nvrhi::TextureHandle pDepth = pDevice->createTexture(desc);
-		desc.format = nvrhi::Format::RG16_FLOAT;
-		desc.debugName = "DLSS motion";
-		nvrhi::TextureHandle pMotion = pDevice->createTexture(desc);
-
+		mpReconstruction = pDevice->createFramebuffer(target);
 		desc.width = mvScreenSize.x;
 		desc.height = mvScreenSize.y;
-		desc.format = mpContext->GetColorFormat();
+		desc.format = F::RGBA16_FLOAT;
 		desc.isRenderTarget = false;
 		desc.isUAV = true;
 		desc.initialState = nvrhi::ResourceStates::UnorderedAccess;
-		desc.debugName = "DLSS result";
+		desc.debugName = "DLSS RR result";
 		mpResult = pDevice->createTexture(desc);
-		if(!pColor || !pDepthTarget || !pDepth || !pMotion || !mpResult) return false;
-
-		mpWorld = pDevice->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(pColor).setDepthAttachment(pDepthTarget));
-		mpMotion = pDevice->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(pDepth).addColorAttachment(pMotion));
-		return mpWorld && mpMotion;
+		return mpResult && mpReconstruction;
 	}
 
 	//-----------------------------------------------------------------------

@@ -3,7 +3,7 @@
 #include "RayScene.glsl"
 #include "RayMotion.glsl"
 
-// Depth and movement of all pixels for DLSS.
+// Depth and movement of all pixels for DLSS and FSR.
 
 layout(location = 0) in vec2 uv;
 layout(location = 0) out float outDepth;

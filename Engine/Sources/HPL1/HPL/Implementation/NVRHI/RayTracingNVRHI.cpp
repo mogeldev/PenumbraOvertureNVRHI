@@ -644,14 +644,14 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cRayTracingNVRHI::cRayTracingNVRHI(cLowLevelGraphicsNVRHI *apGraphics) : mDlss(apGraphics->GetContext())
+	cRayTracingNVRHI::cRayTracingNVRHI(cLowLevelGraphicsNVRHI *apGraphics) : mDlss(apGraphics->GetContext()), mFsr(apGraphics->GetContext())
 	{
 		mLastCamera = cRayCamera();
 		mConstants = cRayConstants();
 		mvJitter = cVector2f(0,0);
-		mbDlss = false;
+		mpUpscaler = NULL;
 		mbAntiAliasing = false;
-		mlLastDlssFrame = 0;
+		mlLastUpscaledFrame = 0;
 		mbDrawn = false;
 		mpGraphics = apGraphics;
 		mlSceneCapacity = 0;
@@ -842,7 +842,7 @@ namespace hpl {
 		constants.mvJitter[0] = mvJitter.x;
 		constants.mvJitter[1] = mvJitter.y;
 		// The pictures that are put together have more details than one of them.
-		constants.mvJitter[3] = mbDlss ? 0.7f * mDlss.GetScale() : mbAntiAliasing ? 0.7f : 0.0f;
+		constants.mvJitter[3] = mpUpscaler ? 0.7f * mpUpscaler->GetScale() : mbAntiAliasing ? 0.7f : 0.0f;
 		constants.mvMirror[0] = bReflections ? 1.0f : 0.0f;
 		constants.mvMirror[1] = bReflections && mReflections.HasLast() ? 1.0f : 0.0f;
 		constants.mvMirror[3] = mbHasTransparent ? 1.0f : 0.0f;
@@ -908,10 +908,10 @@ namespace hpl {
 				nvrhi::IFramebuffer *pGuides = mDlss.GetReconstructionTarget();
 				mbReconstructionReady = mReconstructionPass.Draw(context, pGuides, pPictures);
 				if(!mbReconstructionReady) return false;
-				const unsigned int lFrame = mpGraphics->GetFrame();
-				nvrhi::ITexture *pResult = mDlss.Draw(pCommandList, mvJitter, mlLastDlssFrame + 1 != lFrame,
-													  &pCamera->GetViewMatrix(), &mtxProjection);
-				mlLastDlssFrame = lFrame;
+				cUpscalerFrame frame = GetUpscalerFrame(false);
+				frame.mpView = &pCamera->GetViewMatrix();
+				frame.mpProjection = &mtxProjection;
+				nvrhi::ITexture *pResult = mDlss.Draw(pCommandList, frame);
 				// On an evaluation failure display the original light for this frame.
 				nvrhi::ITexture *pLight = pGuides->getDesc().colorAttachments[0].texture;
 				constants.mvView[2] = vScreenSize.x;
@@ -973,7 +973,8 @@ namespace hpl {
 	{
 		iRayTracing::SetDlss(aMode, alModel);
 		// Takes some seconds, better now than in the first picture.
-		if(aMode != eDlssMode_Off) mDlss.Load();
+		if(aMode == eDlssMode_Off || (GetUpscaler() != eUpscaler_FSR && mDlss.Load())) return;
+		if(GetUpscaler() != eUpscaler_DLSS) mFsr.Load();
 	}
 
 	//-----------------------------------------------------------------------
@@ -983,18 +984,25 @@ namespace hpl {
 		const cVector2f vScreenSize = mpGraphics->GetScreenSize();
 		eDlssMode mode = GetDlssMode();
 		if(abNeedsSize && mode != eDlssMode_Off) mode = eDlssMode_DLAA;
-		mbDlss = mode != eDlssMode_Off && !abNeedsDepth && !mpGraphics->IsMultisampled() &&
-				mDlss.Prepare(mpGraphics->GetCommandList(), cVector2l((int)vScreenSize.x, (int)vScreenSize.y), mode, GetDlssModel(),
-							GetRayReconstruction() && GetModernLight() && mbReconstructionReady);
-		mbReconstructing = mbDlss && mDlss.IsReconstructing();
-		mbAntiAliasing = GetAntiAliasing() && !abNeedsDepth && !mbDlss;
+		mpUpscaler = NULL;
+		if(mode != eDlssMode_Off && !abNeedsDepth && !mpGraphics->IsMultisampled())
+		{
+			const cVector2l vSize((int)vScreenSize.x, (int)vScreenSize.y);
+			if(GetUpscaler() != eUpscaler_FSR && mDlss.Prepare(mpGraphics->GetCommandList(), vSize, mode, GetDlssModel(),
+															GetRayReconstruction() && GetModernLight() && mbReconstructionReady))
+				mpUpscaler = &mDlss;
+			else if(GetUpscaler() != eUpscaler_DLSS && mFsr.Prepare(vSize, mode))
+				mpUpscaler = &mFsr;
+		}
+		mbReconstructing = mpUpscaler == &mDlss && mDlss.IsReconstructing();
+		mbAntiAliasing = GetAntiAliasing() && !abNeedsDepth && !mpUpscaler;
 
 		mvJitter = cVector2f(0,0);
 		// Without EndWorld to put the pictures together, the world would only shake.
-		if((mbDlss || mbAntiAliasing) && mbDrawn)
+		if((mpUpscaler || mbAntiAliasing) && mbDrawn)
 		{
 			// Every pixel of the screen should get its own points.
-			const float fScale = mbDlss ? mDlss.GetScale() : 1.0f;
+			const float fScale = mpUpscaler ? mpUpscaler->GetScale() : 1.0f;
 			const int lPoints = (int)(8.0f / (fScale * fScale) + 0.5f);
 			const int lIndex = (int)(mpGraphics->GetFrame() % lPoints) + 1;
 			mvJitter = cVector2f(GetHalton(lIndex, 2) - 0.5f, GetHalton(lIndex, 3) - 0.5f);
@@ -1003,11 +1011,12 @@ namespace hpl {
 		mpGraphics->SetJitter(mbReconstructing ? cVector2f(0,0) : mvJitter);
 		mpGraphics->GetStats()->mbRayReconstruction = mbReconstructing;
 		mpGraphics->GetStats()->mvWorldSize = cVector2l(0,0);
-		if(mbDlss)
+		if(mpUpscaler)
 		{
 			// RR upscales just the HDR lighting. Depth and the later passes stay at screen size.
-			if(!mbReconstructing) mpGraphics->SetWorldTarget(mDlss.GetWorldTarget());
-			mpGraphics->GetStats()->mvWorldSize = mDlss.GetInputSize();
+			if(!mbReconstructing) mpGraphics->SetWorldTarget(mpUpscaler->GetWorldTarget());
+			mpGraphics->GetStats()->mvWorldSize = mpUpscaler->GetInputSize();
+			mpGraphics->GetStats()->msUpscaler = mpUpscaler->GetName();
 		}
 	}
 
@@ -1067,10 +1076,10 @@ namespace hpl {
 		mpGraphics->SetJitter(cVector2f(0,0));
 		mpGraphics->SetExposure(NULL);
 		if(mbDrawn && mbBeams) DrawBeams();
-		if(mbDlss && !mbReconstructing)
+		if(mpUpscaler && !mbReconstructing)
 		{
 			mpGraphics->SetWorldTarget(NULL);
-			DrawDlss();
+			DrawUpscaled();
 		}
 		else if(mbDrawn && mbAntiAliasing) DrawSmoothEdges();
 
@@ -1220,27 +1229,42 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cRayTracingNVRHI::DrawDlss()
+	cUpscalerFrame cRayTracingNVRHI::GetUpscalerFrame(bool abReset)
+	{
+		const unsigned int lFrame = mpGraphics->GetFrame();
+		cUpscalerFrame frame;
+		frame.mvJitter = mvJitter;
+		frame.mbReset = abReset || mlLastUpscaledFrame + 1 != lFrame;
+		mlLastUpscaledFrame = lFrame;
+		// There are no values of a camera before the first picture with objects.
+		const bool bCamera = mConstants.mCamera.mvProjection[1] > 0;
+		frame.mfNear = bCamera ? mConstants.mvView[0] : 0.05f;
+		frame.mfFar = bCamera ? mConstants.mvView[1] : 1000.0f;
+		frame.mfFov = 2.0f * atanf(1.0f / (bCamera ? mConstants.mCamera.mvProjection[1] : 1.0f));
+		return frame;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cRayTracingNVRHI::DrawUpscaled()
 	{
 		nvrhi::ICommandList *pCommandList = mpGraphics->GetCommandList();
 		nvrhi::IDescriptorTable *pTextures = mbDrawn ? mTextures.GetTable(mvReleasedResources) : NULL;
 		if(pTextures)
 		{
 			PrepareShaders();
-			mMotionPass.Draw(GetContext(pTextures), mDlss.GetMotionTarget(), GetPictureSet(NULL, NULL, NULL, NULL));
+			mMotionPass.Draw(GetContext(pTextures), mpUpscaler->GetMotionTarget(), GetPictureSet(NULL, NULL, NULL, NULL));
 		}
 		else
 		{
 			// No rays without objects
-			const nvrhi::FramebufferDesc &desc = mDlss.GetMotionTarget()->getDesc();
+			const nvrhi::FramebufferDesc &desc = mpUpscaler->GetMotionTarget()->getDesc();
 			pCommandList->clearTextureFloat(desc.colorAttachments[0].texture, nvrhi::AllSubresources, nvrhi::Color(1.0f));
 			pCommandList->clearTextureFloat(desc.colorAttachments[1].texture, nvrhi::AllSubresources, nvrhi::Color(0.0f));
 		}
 
-		const unsigned int lFrame = mpGraphics->GetFrame();
-		nvrhi::ITexture *pResult = mDlss.Draw(pCommandList, mvJitter, !pTextures || mlLastDlssFrame + 1 != lFrame);
-		mlLastDlssFrame = lFrame;
-		if(pResult) pCommandList->copyTexture(mpGraphics->GetFinishedPicture(), nvrhi::TextureSlice(), pResult, nvrhi::TextureSlice());
+		nvrhi::ITexture *pResult = mpUpscaler->Draw(pCommandList, GetUpscalerFrame(!pTextures));
+		if(pResult) mpUpscaler->Copy(pCommandList, pResult, mpGraphics->GetFinishedPicture());
 	}
 
 	//-----------------------------------------------------------------------

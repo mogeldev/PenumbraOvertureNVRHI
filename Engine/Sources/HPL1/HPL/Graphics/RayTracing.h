@@ -26,7 +26,18 @@ namespace hpl {
 	class cWorld3D;
 	class iRenderable;
 
-	/** How many pixels DLSS starts with. DLAA has as many as the screen and only smooths edges. */
+	/** What makes the picture of the screen out of smaller ones */
+	enum eUpscaler
+	{
+		/** DLSS if it is possible, otherwise FSR */
+		eUpscaler_Auto,
+		/** From NVIDIA, for GeForce RTX */
+		eUpscaler_DLSS,
+		/** From AMD, for all cards. FSR 4 needs a Radeon, others get FSR 3.1. */
+		eUpscaler_FSR
+	};
+
+	/** How many pixels DLSS and FSR start with. DLAA has as many as the screen and only smooths edges. */
 	enum eDlssMode
 	{
 		eDlssMode_Off,
@@ -42,7 +53,7 @@ namespace hpl {
 	{
 	public:
 		iRayTracing() : mbSoftShadows(false), mbIndirectLight(false), mbModernLight(false), mbAntiAliasing(false), mbReflections(false),
-						mDlssMode(eDlssMode_Off), mlDlssModel(0) {}
+						mUpscaler(eUpscaler_Auto), mDlssMode(eDlssMode_Off), mlDlssModel(0) {}
 		virtual ~iRayTracing(){}
 
 		// The effects are off by default, then the picture is the same as without rays.
@@ -95,10 +106,13 @@ namespace hpl {
 		void SetReflectionEffects(bool abX){ mbReflectionEffects = abX;}
 		bool GetReflectionEffects() const { return mbReflectionEffects;}
 
+		/** Has to be called before SetDlss. */
+		void SetUpscaler(eUpscaler aUpscaler){ mUpscaler = aUpscaler;}
+		eUpscaler GetUpscaler() const { return mUpscaler;}
 		/**
-		 * Draws the world with fewer pixels and lets a neural network make the picture out of
+		 * Draws the world with fewer pixels and lets DLSS or FSR make the picture out of
 		 * several of them. Takes the place of the anti aliasing if it is possible.
-		 * \param alModel The preset of NVIDIA, 0 lets DLSS choose.
+		 * \param alModel The preset of NVIDIA, 0 lets DLSS choose. FSR does not use it.
 		 */
 		virtual void SetDlss(eDlssMode aMode, int alModel){ mDlssMode = aMode; mlDlssModel = alModel;}
 		eDlssMode GetDlssMode() const { return mDlssMode;}
@@ -154,6 +168,7 @@ namespace hpl {
 		bool mbReflections;
 		bool mbReflectionEffects = false;
 		bool mbRayReconstruction = false;
+		eUpscaler mUpscaler;
 		eDlssMode mDlssMode;
 		int mlDlssModel;
 	};

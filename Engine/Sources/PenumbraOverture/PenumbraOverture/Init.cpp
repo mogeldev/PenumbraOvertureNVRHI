@@ -466,10 +466,12 @@ bool cInit::Init(tString asCommandLine)
 	const char *pRayTracingEnv = getenv("PENUMBRA_RAYTRACING");
 	if(pRayTracingEnv && pRayTracingEnv[0] != '\0') bRayTracing = pRayTracingEnv[0] != '0';
 
-	// DLSS smooths the edges itself and can not use a picture with several samples per pixel.
+	// DLSS and FSR smooth the edges themselves and can not use a picture with several samples per pixel.
 	const tString sDlss = cString::ToLowerCase(mpConfig->GetString("Graphics","DLSS","Performance"));
-	const bool bDlss = bUseVulkan && bRayTracing && sDlss != "off" && FileExists(_W("nvngx_dlss.dll"));
-	Vars.AddInt("Multisampling",bDlss ? 0 : mlFSAA);
+	const tString sUpscaler = cString::ToLowerCase(mpConfig->GetString("Graphics","Upscaler","Auto"));
+	const bool bUpscaling = bUseVulkan && bRayTracing && sDlss != "off" &&
+							((sUpscaler != "fsr" && FileExists(_W("nvngx_dlss.dll"))) || (sUpscaler != "dlss" && FileExists(_W("amd_fidelityfx_upscaler_vk.dll"))));
+	Vars.AddInt("Multisampling",bUpscaling ? 0 : mlFSAA);
 
 	pSetUp = hplNew( cSDLGameSetup, (bUseVulkan ? eRenderBackend_Vulkan : eRenderBackend_OpenGL, bRayTracing) );
 	mpGame = hplNew( cGame, ( pSetUp,Vars) );
@@ -501,6 +503,7 @@ bool cInit::Init(tString asCommandLine)
 			if(sDlss == cString::ToLowerCase(vDlssModes[i])) lDlssMode = i;
 		// The models of DLSS 4 and 4.5 are the presets K and M, with Auto DLSS chooses.
 		const tString sModel = mpConfig->GetString("Graphics","DLSSModel","Auto");
+		pRayTracing->SetUpscaler(sUpscaler == "dlss" ? eUpscaler_DLSS : sUpscaler == "fsr" ? eUpscaler_FSR : eUpscaler_Auto);
 		pRayTracing->SetDlss((eDlssMode)lDlssMode, sModel == "4.5" ? 13 : sModel == "4" ? 11 : 0);
 	}
     
@@ -968,6 +971,7 @@ void cInit::Exit()
 	mpConfig->SetBool("Graphics","AntiAliasing",mpConfig->GetBool("Graphics","AntiAliasing",true));
 	mpConfig->SetBool("Graphics","Reflections",mpConfig->GetBool("Graphics","Reflections",true));
 	mpConfig->SetBool("Graphics","ReflectionEffects",mpConfig->GetBool("Graphics","ReflectionEffects",true));
+	mpConfig->SetString("Graphics","Upscaler",mpConfig->GetString("Graphics","Upscaler","Auto"));
 	mpConfig->SetString("Graphics","DLSS",mpConfig->GetString("Graphics","DLSS","Performance"));
 	mpConfig->SetString("Graphics","DLSSModel",mpConfig->GetString("Graphics","DLSSModel","Auto"));
 	mpConfig->SetBool("Graphics","RayReconstruction",mpConfig->GetBool("Graphics","RayReconstruction",false));

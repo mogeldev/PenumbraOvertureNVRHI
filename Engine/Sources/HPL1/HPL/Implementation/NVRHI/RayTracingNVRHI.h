@@ -22,6 +22,7 @@
 #include "Graphics/LightDefinition.h"
 #include "Graphics/RayTracing.h"
 #include "Implementation/NVRHI/DlssNVRHI.h"
+#include "Implementation/NVRHI/FsrNVRHI.h"
 #include "Implementation/NVRHI/GeometryHeapNVRHI.h"
 #include "Implementation/NVRHI/GpuProgramNVRHI.h"
 
@@ -549,7 +550,9 @@ namespace hpl {
 		nvrhi::Rect GetScreenPart(iRenderable *apObject, cCamera3D *apCamera, int alBorder);
 		/** \param aPart The pixels that the water can cover */
 		void DrawWater(uint32_t alInstance, const nvrhi::Rect &aPart);
-		void DrawDlss();
+		void DrawUpscaled();
+		/** What the upscaler has to know. \param abReset The last picture has nothing to do with this one. */
+		cUpscalerFrame GetUpscalerFrame(bool abReset);
 		/** Adds the light in the air to everything that is drawn. */
 		void DrawBeams();
 		void DrawSmoothEdges();
@@ -603,6 +606,7 @@ namespace hpl {
 		cAntiAliasingNVRHI mAntiAliasing;
 		cBloomNVRHI mBloom;
 		cDlssNVRHI mDlss;
+		cFsrNVRHI mFsr;
 		cRayPassNVRHI mMotionPass;
 		cRayPassNVRHI mReconstructionPass;
 		cRayPassNVRHI mReconstructionResolvePass;
@@ -611,10 +615,11 @@ namespace hpl {
 		cRayConstants mConstants;
 		cVector2f mvJitter;
 		// What happens with the current world
-		bool mbDlss;
+		/** One of the two above, NULL without */
+		cUpscalerNVRHI *mpUpscaler;
 		bool mbReconstructing = false;
 		bool mbAntiAliasing;
-		unsigned int mlLastDlssFrame;
+		unsigned int mlLastUpscaledFrame;
 		/** DrawLitObjects has drawn the current world. */
 		bool mbDrawn;
 		/** There is light in the air for the current world. */

@@ -218,7 +218,7 @@ void cInstall::Run(const std::string &asData, const std::string &asProgram, cons
 		// Only what belongs to the game, the zip may have been unpacked into a folder with other files.
 		if(!IsFile(program / gpGame)) throw std::runtime_error("PenumbraOverture.exe is missing next to the launcher. Unpack the whole zip first.");
 		AddFolder(mapProgram, program, "core");
-		for(const char *pFile : {gpGame, "PenumbraLauncher.exe", "README.md", "COPYING.txt", "THIRD-PARTY-LICENSES.txt", "NVIDIA-DLSS-LICENSE.txt"})
+		for(const char *pFile : {gpGame, "PenumbraLauncher.exe", "README.md", "COPYING.txt", "THIRD-PARTY-LICENSES.txt", "NVIDIA-DLSS-LICENSE.txt", "AMD-FSR-LICENSE.txt"})
 			if(IsFile(program / pFile)) AddFile(mapProgram, program, pFile);
 		for(const fs::directory_entry &entry : fs::directory_iterator(program))
 			if(entry.is_regular_file() && ToLower(entry.path().extension().wstring()) == L".dll") AddFile(mapProgram, program, entry.path().filename());

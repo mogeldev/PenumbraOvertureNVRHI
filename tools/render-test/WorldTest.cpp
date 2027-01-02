@@ -557,9 +557,9 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 
 	const char *pMetal = asScenes == "world" && asBackend == "modern" ? SDL_getenv("PENUMBRA_TEST_METAL") : nullptr;
 	const std::string sMetal = pMetal ? pMetal : "";
-	if(pMetal && sMetal != "native" && sMetal != "dlss" && sMetal != "rr")
+	if(pMetal && sMetal != "native" && sMetal != "dlss" && sMetal != "rr" && sMetal != "fsr")
 	{
-		printf("PENUMBRA_TEST_METAL must be native, dlss or rr\n");
+		printf("PENUMBRA_TEST_METAL must be native, dlss, rr or fsr\n");
 		return 1;
 	}
 	for(int lVariant=0; lVariant<lVariants; ++lVariant)
@@ -629,10 +629,14 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 		if(pMetal && sMetal != "native")
 		{
 			gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetRayReconstruction(sMetal == "rr");
+			gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetUpscaler(sMetal == "fsr" ? eUpscaler_FSR : eUpscaler_DLSS);
 			gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetDlss(eDlssMode_Quality, 13);
 		}
-		if(!pMetal && SDL_getenv("PENUMBRA_TEST_DLSS"))
+		if(!pMetal && (SDL_getenv("PENUMBRA_TEST_DLSS") || SDL_getenv("PENUMBRA_TEST_FSR")))
+		{
+			gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetUpscaler(SDL_getenv("PENUMBRA_TEST_FSR") ? eUpscaler_FSR : eUpscaler_DLSS);
 			gpGame->GetGraphics()->GetLowLevel()->GetRayTracing()->SetDlss(eDlssMode_Quality, 13);
+		}
 	}
 	cResources *pResources = gpGame->GetResources();
 	pResources->AddResourceDir(sCoreDir + "/programs");
@@ -802,14 +806,14 @@ int RunWorldTest(const std::string &asScenes, const std::string &asBackend, cons
 		pScene->DestroyWorld3D(pWorld);
 	}
 
-	if(sMetal == "dlss")
+	if(sMetal == "dlss" || sMetal == "fsr")
 	{
 		cWorld3D *pEmpty = pScene->CreateWorld3D("Empty");
 		pScene->SetWorld3D(pEmpty);
-		RenderFrames(sOutput, "world_empty_dlss", 2);
+		RenderFrames(sOutput, "world_empty_" + sMetal, 2);
 		if(pGraphics->GetLowLevel()->GetStats()->mvWorldSize.x <= 0)
 		{
-			printf("DLSS failed on an empty world\n");
+			printf("%s failed on an empty world\n", sMetal.c_str());
 			hplDelete(gpGame);
 			return 1;
 		}

@@ -19,11 +19,7 @@
 #ifndef HPL_DLSS_NVRHI_H
 #define HPL_DLSS_NVRHI_H
 
-#include "Graphics/RayTracing.h"
-#include "Implementation/NVRHI/VulkanContext.h"
-#include "Math/MathTypes.h"
-
-#include <nvrhi/nvrhi.h>
+#include "Implementation/NVRHI/UpscalerNVRHI.h"
 
 namespace hpl {
 
@@ -36,48 +32,32 @@ namespace hpl {
 	 * nvngx_dlss.dll next to the game. The interface of the driver is declared in the
 	 * cpp file, so nothing of the SDK is needed to build the game.
 	 */
-	class cDlssNVRHI
+	class cDlssNVRHI : public cUpscalerNVRHI
 	{
 	public:
 		explicit cDlssNVRHI(cVulkanContext *apContext);
-		/** The GPU must be done with all pictures. */
 		~cDlssNVRHI();
 
-		/** Loads DLSS if that did not happen yet. \return false if it is not possible */
-		bool Load();
+		bool Load() override;
+		const std::string& GetName() const override { return msName; }
 
 		/**
 		 * Has to be called before the world is drawn, without anything to do if nothing changed.
 		 * \param alModel see iRayTracing::SetDlssModel
-		 * eturn false if DLSS is not possible
+		 * \return false if DLSS is not possible
 		 */
 		bool Prepare(nvrhi::ICommandList *apCommandList, const cVector2l &avScreenSize, eDlssMode aMode, int alModel, bool abReconstruction);
 		bool IsReconstructing() const { return mbReconstruction; }
-		const cVector2l& GetInputSize() const { return mvSize; }
-
-		/** Where the world has to be drawn, smaller than the screen */
-		nvrhi::IFramebuffer* GetWorldTarget(){ return mpWorld; }
-		/** Depth from 0 to 1, and the way of every pixel to its last place in pixels */
-		nvrhi::IFramebuffer* GetMotionTarget(){ return mpMotion; }
 		/** HDR lighting, depth, motion and material guides, in RayReconstruction.frag order. */
 		nvrhi::IFramebuffer* GetReconstructionTarget(){ return mpReconstruction; }
-		/** Part of the width of the screen */
-		float GetScale() const { return (float)mvSize.x / (float)mvScreenSize.x; }
 
-		/**
-		 * \param avJitter How far the world was moved in pixels
-		 * \param abReset The picture has nothing to do with the last one.
-		 * eturn The finished picture, NULL if something went wrong
-		 */
-		nvrhi::ITexture* Draw(nvrhi::ICommandList *apCommandList, const cVector2f &avJitter, bool abReset,
-							const cMatrixf *apView = nullptr, const cMatrixf *apProjection = nullptr);
+		nvrhi::ITexture* Draw(nvrhi::ICommandList *apCommandList, const cUpscalerFrame &aFrame) override;
 
 	private:
 		bool CreateFeature(nvrhi::ICommandList *apCommandList);
-		bool CreatePictures(nvrhi::Format aDepthFormat);
+		bool CreateReconstructionPictures();
 		void DestroyFeature();
 
-		cVulkanContext *mpContext;
 		/** Loading was tried, and it worked if there are parameters. */
 		bool mbLoaded;
 		bool mbInitialized;
@@ -87,16 +67,10 @@ namespace hpl {
 		bool mbReset = true;
 		iNgxParameters *mpParameters;
 		void *mpFeature;
-
-		cVector2l mvScreenSize;
-		cVector2l mvSize;
-		eDlssMode mMode;
 		int mlModel;
+		std::string msName = "DLSS";
 
-		nvrhi::FramebufferHandle mpWorld;
-		nvrhi::FramebufferHandle mpMotion;
 		nvrhi::FramebufferHandle mpReconstruction;
-		nvrhi::TextureHandle mpResult;
 	};
 
 };

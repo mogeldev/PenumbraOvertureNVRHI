@@ -636,6 +636,24 @@ if(PENUMBRA_BUNDLE_DLSS AND WIN32)
         COMMENT "Copying the DLSS files for PenumbraOverture")
 endif()
 
+# The files of AMD have a license of their own too.
+option(PENUMBRA_BUNDLE_FSR "Download the FSR files of AMD and put them next to the game" OFF)
+if(PENUMBRA_BUNDLE_FSR AND WIN32)
+    set(_fsr_url "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.4.0/Kits/FidelityFX")
+    set(_fsr_dir "${CMAKE_BINARY_DIR}/fsr")
+    file(DOWNLOAD "${_fsr_url}/signedbin/amd_fidelityfx_loader_vk.dll" "${_fsr_dir}/amd_fidelityfx_loader_vk.dll"
+        EXPECTED_HASH SHA256=38a56a01fb3565c0757d9f5c1e4e69de4b65e5f2e5769b323b200dc1f142bab9)
+    file(DOWNLOAD "${_fsr_url}/signedbin/amd_fidelityfx_upscaler_vk.dll" "${_fsr_dir}/amd_fidelityfx_upscaler_vk.dll"
+        EXPECTED_HASH SHA256=4a7e895af6e0b615d40a84d59eb8c2b1054ad91cdd0c739567940270d51bdab7)
+    file(DOWNLOAD "${_fsr_url}/docs/license.md" "${_fsr_dir}/AMD-FSR-LICENSE.txt"
+        EXPECTED_HASH SHA256=32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb)
+    add_custom_command(TARGET PenumbraOverture POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${_fsr_dir}/amd_fidelityfx_loader_vk.dll" "${_fsr_dir}/amd_fidelityfx_upscaler_vk.dll" "${_fsr_dir}/AMD-FSR-LICENSE.txt"
+            "${PENUMBRA_RESOURCES_OUTPUT_DIR}"
+        COMMENT "Copying the FSR files for PenumbraOverture")
+endif()
+
 # Stage the game's runtime data when present.
 if(PENUMBRA_COPY_GAME_DATA)
     set(_penumbra_game_data_root "${PENUMBRA_GAME_DATA_DIR}")

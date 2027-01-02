@@ -22,7 +22,7 @@ It needs the Vulkan backend and a GPU with `VK_KHR_ray_query`, `VK_KHR_accelerat
 | Reflections, on by default | `Reflections="false"` turns them off | |
 | Particles and transparent objects in reflections, on by default | `ReflectionEffects="false"` turns them off | |
 | Smooth edges, on by default | `AntiAliasing="false"` turns them off | |
-| DLSS, on by default if its file is there | `DLSS="Off"` turns it off | |
+| DLSS or FSR, on by default if their files are there | `DLSS="Off"` turns both off, `Upscaler` chooses one | |
 | Ray Reconstruction, off by default, needs DLSS and Modern light | `RayReconstruction="true"` turns it on | |
 | Write all lights to `hpl.log` | | `PENUMBRA_LIGHT_TRACE=1` |
 
@@ -81,7 +81,7 @@ With the modern light and `SetFenceShadows`, materials with holes cast shadows t
 
 ## Effects
 
-`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetFenceShadows`, `SetLightBeams`, `SetLitParticles`, `SetBetterWater`, `SetHdrBloom`, `SetReflections`, `SetReflectionEffects`, `SetAntiAliasing`, `SetDlss` and `SetRayReconstruction` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
+`iRayTracing::SetSoftShadows`, `SetIndirectLight`, `SetModernLight`, `SetFenceShadows`, `SetLightBeams`, `SetLitParticles`, `SetBetterWater`, `SetHdrBloom`, `SetReflections`, `SetReflectionEffects`, `SetAntiAliasing`, `SetUpscaler`, `SetDlss` and `SetRayReconstruction` turn them on. They are off in the engine and the game turns them on, so tests get the plain picture.
 
 **Soft shadows:** `LightVisibility` sends rays to 4 points at the edge of the lamp and to 12 more if they do not agree. With the smooth edges or DLSS, which put several pictures together, 2 and 6 are enough. Many lamps have a cage a few centimeters around the light. With a real lamp its shadow would dissolve, so half shadows have a limit of 3% of the distance to the light.
 
@@ -192,6 +192,14 @@ With DLSS the world is drawn into a smaller picture, and a neural network of NVI
 - Refractions copy parts of the screen while the world is drawn, so with `Refractions="true"` there is only `DLAA`. Depth of field and motion blur need the depth of the world afterwards. While they are active there is neither DLSS nor smooth edges.
 - DLSS needs one sample per pixel. The game leaves out `FSAA` if DLSS is on and its file is there.
 
+### FSR
+
+`cFsrNVRHI` is the same for FSR of AMD. Both classes come from `cUpscalerNVRHI`, which has the pictures, so FSR gets the same color, depth, movement and jitter as DLSS.
+
+- The interface of `amd_fidelityfx_loader_vk.dll` is declared in the cpp file too. The loader finds `amd_fidelityfx_upscaler_vk.dll` and chooses the version: FSR 4 if the card and its driver can run it, otherwise FSR 3.1.
+- FSR does not know the format with 16 bits per color that the modern light uses. Then the world is copied to one with floats before, and the result is copied back.
+- Its shaders need more features of the GPU than the game. `cVulkanContext::CreateDevice` turns on everything that the GPU has, like the sample of AMD, but only with ray tracing and if the files are there.
+
 ### Ray Reconstruction
 
 With `RayReconstruction="true"` and `ModernLight="true"`, the game asks NGX for Ray Reconstruction. The model is in `nvngx_dlssd.dll`, which is also in the Windows zip of a release, or the driver supplies it. The Super Resolution model setting applies only when using regular DLSS.
@@ -240,16 +248,16 @@ PenumbraRenderTest compare vk rays
 
 `effects` instead of `raytracing` turns on soft shadows and indirect light, `modern` also everything else except DLSS. The bloom is only in the picture `world_high_bloom`. There is nothing to compare these pictures with, they are for looking at.
 
-Two environment variables change `modern`: `PENUMBRA_TEST_NO_BEAMS=1` leaves out the light beams, and `PENUMBRA_TEST_DLSS=1` turns on DLSS Quality.
+These environment variables change `modern`: `PENUMBRA_TEST_NO_BEAMS=1` leaves out the light beams, and `PENUMBRA_TEST_DLSS=1` or `PENUMBRA_TEST_FSR=1` turns on DLSS or FSR with Quality.
 
-For a shimmer test, set `PENUMBRA_TEST_METAL` to `native`, `dlss` or `rr` and run `PenumbraRenderTest world modern core <output-directory>`. The test uses a metal floor and captures 32 consecutive frames after warm-up. The last two modes request DLSS Quality and require the corresponding models. The test fails if the requested mode fell back. Compare the same area of the floor across frames with a stationary camera.
+For a shimmer test, set `PENUMBRA_TEST_METAL` to `native`, `dlss`, `rr` or `fsr` and run `PenumbraRenderTest world modern core <output-directory>`. The test uses a metal floor and captures 32 consecutive frames after warm-up. The last three request Quality and require the corresponding files. The test fails if the requested mode fell back. Compare the same area of the floor across frames with a stationary camera.
 
 `world raytracing` draws the bigger scene. There the highlights on the floor are different: the normal shaders calculate their direction per vertex, and the floor has only four of them. The rays do it per pixel. With shader quality `Low` and `Medium` the rays still use the full quality.
 
 ## Known limits
 
 - The silhouettes have no multisampling, `AntiAliasing` is there for them.
-- Particles and fog have no place in the last picture of their own, only the limit for colors keeps them clean. With DLSS they can leave light trails. A ray per pixel that looks for particles was tried, it took 3.4 ms in snow and made no visible difference.
+- Particles and fog have no place in the last picture of their own, only the limit for colors keeps them clean. With DLSS or FSR they can leave light trails. A ray per pixel that looks for particles was tried, it took 3.4 ms in snow and made no visible difference.
 - Materials without lights, for example `Flat` and `EnvironmentMapReflect`, are drawn by the normal renderer. They still cast shadows.
 - Large meshes such as a floor spanning several rooms can still have long light lists. At the start of the levels of the game the longest one has 11 lights, and the average is 2 or less.
 - Light beams are added over transparent objects too, as if those were as far away as the solid surface behind them. Reflections do not show the beams.
